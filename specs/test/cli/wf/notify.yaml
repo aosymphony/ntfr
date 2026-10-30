@@ -1,0 +1,93 @@
+# AO workflow — scenario: notify
+#
+# THE SHARED NOTIFIER OF FAMILY ao (gap round 2026-10-30, user decision C1
+# "use ao"): `aoex ao notify channels | test | send` over the three channel
+# kinds — SMTP mail, a webhook (HTTP POST, JSON, a Bearer token by
+# reference) and a chat incoming webhook (Slack payload) — against LOCAL
+# sinks (fixtures/notify/sink.py: an SMTP server and an HTTP receiver on free
+# loopback ports). With MAILPIT_SMTP=host:port and MAILPIT_API=http://…
+# set, the mail goes to a mailpit instead and is read back through its API.
+# Routes pick the channels by event and severity; a plain secret in the
+# configuration is refused; an event no route names goes nowhere.
+name: notify
+description: |-
+  Scenario: aoex ao notify — mail, webhook and chat channels against local sinks (or mailpit), routes by event and severity, secrets by reference.
+runner: shell
+variables:
+  FIXTURES: ''  # the committed fixtures dir (sink.py). Required.
+  SCRATCH: ''   # the sinks' ports and catches, the configuration. Required.
+sandbox:
+  env:
+    SCRATCH: $CASE_TMP
+    AO_NOTIFY_CONFIG: $CASE_TMP/notify.toml
+    AO_NOTIFY_TEST_TOKEN: tok-123
+tier: journey
+tasks:
+- name: no-configuration-no-channels
+  # an estate without the file has no channels, and says how to write one
+  command: >-
+    AO_NOTIFY_CONFIG="${SCRATCH}/absent.toml" aoex ao notify channels > "${SCRATCH}/none.out"
+    && grep -q 'none — no channels; nothing is sent' "${SCRATCH}/none.out"
+    && grep -q '\[\[route\]\]' "${SCRATCH}/none.out"
+  timeout_secs: 60
+- name: a-plain-secret-is-refused
+  depends_on: [no-configuration-no-channels]
+  command: >-
+    printf '[channel.m]\nkind = "smtp"\nhost = "127.0.0.1"\nfrom = "ao@t"\nto = ["o@t"]\nusername = "u"\npassword = "hunter2"\n' > "${SCRATCH}/plain.toml"
+    && ! AO_NOTIFY_CONFIG="${SCRATCH}/plain.toml" aoex ao notify channels > "${SCRATCH}/plain.out" 2>&1
+    && grep -q 'PROBLEM: channel m: password is a secret' "${SCRATCH}/plain.out"
+    && ! AO_NOTIFY_CONFIG="${SCRATCH}/plain.toml" aoex ao notify test 2> "${SCRATCH}/plain.err"
+    && grep -q 'by reference' "${SCRATCH}/plain.err"
+  timeout_secs: 60
+- name: mail-webhook-chat-delivered
+  depends_on: [a-plain-secret-is-refused]
+  # the sinks live for this step only; the mail goes to mailpit when one
+  # is named
+  command: >-
+    set -e;
+    python3 "${FIXTURES}/notify/sink.py" smtp "${SCRATCH}/smtp.port" "${SCRATCH}/mail" & s1=$!;
+    python3 "${FIXTURES}/notify/sink.py" http "${SCRATCH}/http.port" "${SCRATCH}/http" & s2=$!;
+    trap 'kill $s1 $s2 2>/dev/null' EXIT;
+    for i in $(seq 1 100); do test -s "${SCRATCH}/smtp.port" && test -s "${SCRATCH}/http.port" && break; sleep 0.1; done;
+    SP=$(cat "${SCRATCH}/smtp.port"); HP=$(cat "${SCRATCH}/http.port");
+    MHOST=127.0.0.1; MPORT=$SP;
+    if [ -n "${MAILPIT_SMTP:-}" ]; then MHOST=${MAILPIT_SMTP%:*}; MPORT=${MAILPIT_SMTP##*:}; fi;
+    printf '[channel.ops-mail]\nkind = "smtp"\nhost = "%s"\nport = %s\ntls = "none"\nfrom = "AO <ao@scenario.test>"\nto = ["ops@scenario.test"]\n\n[channel.ops-hook]\nkind = "webhook"\nurl = "http://127.0.0.1:%s/hook"\ntoken = "env:AO_NOTIFY_TEST_TOKEN"\n\n[channel.ops-chat]\nkind = "chat"\nflavor = "slack"\nurl = "http://127.0.0.1:%s/slack"\nusername = "AO"\n\n[[route]]\nevents = ["wfen.run.*"]\nmin_severity = "warning"\nchannels = ["ops-mail", "ops-hook"]\n\n[[route]]\nevents = ["*"]\nmin_severity = "critical"\nchannels = ["ops-chat"]\n' "$MHOST" "$MPORT" "$HP" "$HP" > "${AO_NOTIFY_CONFIG}";
+    aoex ao notify channels > "${SCRATCH}/channels.out";
+    grep -qE '^  ops-mail +smtp +ops@scenario.test' "${SCRATCH}/channels.out";
+    grep -qE '^  ops-chat +chat +slack http://127.0.0.1:[0-9]+/' "${SCRATCH}/channels.out";
+    aoex ao notify test > "${SCRATCH}/test.out";
+    test "$(grep -c ' ok ' "${SCRATCH}/test.out")" = 3;
+    aoex ao notify send --event wfen.run.failed --severity error --title 'run r7 of nightly failed' --text 'step load exited 3' --field run=r7 --field card=nightly > "${SCRATCH}/send.out";
+    grep -qE '^ops-mail +smtp +ok' "${SCRATCH}/send.out";
+    grep -qE '^ops-hook +webhook +ok' "${SCRATCH}/send.out";
+    if grep -q ops-chat "${SCRATCH}/send.out"; then echo 'an error is below the chat route' >&2; false; fi;
+    grep -l '"event":"wfen.run.failed"' "${SCRATCH}"/http/*.json > "${SCRATCH}/hook.file";
+    grep -q 'authorization: Bearer tok-123' "$(head -1 "${SCRATCH}/hook.file")";
+    grep -q '"run":"r7"' "$(head -1 "${SCRATCH}/hook.file")";
+    if [ -n "${MAILPIT_API:-}" ]; then
+      curl -fsS "${MAILPIT_API}/api/v1/search?query=subject:%22run%20r7%20of%20nightly%20failed%22" > "${SCRATCH}/mailpit.json";
+      grep -q '\[AO\] \[error\] run r7 of nightly failed' "${SCRATCH}/mailpit.json";
+    else
+      grep -l 'Subject: \[AO\] \[error\] run r7 of nightly failed' "${SCRATCH}"/mail/*.eml > /dev/null;
+      grep -h 'RCPT TO:<ops@scenario.test>' "${SCRATCH}"/mail/*.eml > /dev/null;
+      grep -h '^run: r7' "${SCRATCH}"/mail/*.eml > /dev/null;
+    fi;
+    aoex ao notify send --event moni.problem.opened --severity critical --title 'disk full on h1' --json > "${SCRATCH}/crit.json";
+    grep -q '"channel":"ops-chat"' "${SCRATCH}/crit.json";
+    grep -l '"text":"\*\[CRITICAL\] disk full on h1\*' "${SCRATCH}"/http/*.json > /dev/null;
+    aoex ao notify send --event moni.problem.opened --severity warning --title 'quiet' > "${SCRATCH}/unrouted.out";
+    grep -q 'no route sends it anywhere' "${SCRATCH}/unrouted.out";
+    aoex ao notify send --event wfen.sla.breached --severity error --title adhoc --webhook-url "http://127.0.0.1:${HP}/adhoc" --mail-to oncall@scenario.test > "${SCRATCH}/adhoc.out";
+    grep -qE '^webhook-url-1 +webhook +ok' "${SCRATCH}/adhoc.out";
+    grep -qE '^mail-to +smtp +ok' "${SCRATCH}/adhoc.out";
+    grep -l '^path: /adhoc' "${SCRATCH}"/http/*.json > /dev/null
+  timeout_secs: 120
+- name: a-dead-channel-fails-the-send
+  depends_on: [mail-webhook-chat-delivered]
+  # nothing listens on port 1: the delivery fails, the verb exits 1, says why
+  command: >-
+    printf '[channel.dead]\nkind = "webhook"\nurl = "http://127.0.0.1:1/x"\ntimeout_secs = 2\n' > "${SCRATCH}/dead.toml"
+    && rc=0 && AO_NOTIFY_CONFIG="${SCRATCH}/dead.toml" aoex ao notify send --event ao.test --title t --channel dead > "${SCRATCH}/dead.out" || rc=$?;
+    test "$rc" = 1 && grep -qE '^dead +webhook +FAILED' "${SCRATCH}/dead.out"
+  timeout_secs: 60
