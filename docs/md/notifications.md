@@ -1,6 +1,6 @@
 # Notifications — the shared notifier of family ao
 
-User decision C1 of the gap round (2026-10-30): **"use ao"**. One notifier,
+One notifier,
 owned by the platform family `ao`, carries every family's notifications —
 mail, webhook, chat and PagerDuty. A family that has to tell a person something hands
 the notifier an *event*; it does not own channels of its own.
@@ -48,8 +48,8 @@ problem and exits 1. A URL may be plain or a reference; a chat incoming
 webhook URL carries its own secret, so a reference is the better choice
 there. `channels` never prints a secret: a referenced URL shows its
 reference, a plain one only its scheme and host. The file belongs under
-`$AO_HOME/config/ao/` (never the account's `~/.config`, fleet rule
-2026-10-19), mode 600 when it names files of secrets.
+`$AO_HOME/config/ao/` (never the account's `~/.config`, a fleet rule),
+mode 600 when it names files of secrets.
 
 ## The events the families raise
 
