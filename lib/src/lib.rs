@@ -2,53 +2,41 @@
 //!
 //! User decision C1 (2026-10-30, gap round): "use ao" — one notifier, owned
 //! by the platform family; the families that must tell a person something
-//! (wfen's failed runs, SLA breaches and held runs; moni's problems; mftr,
-//! ctpl and svif later) hand it an [`Event`] instead of owning channels.
+//! (wfen's failed runs, SLA breaches and held runs; moni's problems; prot's
+//! refused restores and legal holds; mftr's partner errors; ctpl's
+//! approvals) hand it an [`Event`] instead of owning channels.
 //!
-//! ## Channels
+//! ## Configuration (user-approved 2026-10-31)
 //!
-//! | kind | transport | payload |
-//! |---|---|---|
-//! | `smtp` | SMTP (plain, STARTTLS or implicit TLS; AUTH PLAIN) | a text mail |
-//! | `webhook` | HTTP POST | the event as JSON ([`Event::to_json`]) |
-//! | `chat` | HTTP POST to an incoming webhook | typed per `flavor`: `slack`, `mattermost` (`{"text": …}`), `teams` (an Adaptive Card message) |
-//! | `pagerduty` | HTTP POST to the Events API v2 | a `trigger` alert; `routing_key` by reference |
+//! - `$AO_HOME/config/ao/notify.toml` (`AO_NOTIFY_CONFIG` names another
+//!   file): the CHANNELS (every destination, secrets by reference), the
+//!   CALENDARS (business hours) and family ao's ROUTES — the defaults of
+//!   every family.
+//! - `$AO_HOME/config/<family>/notify.toml`: that family's ROUTES only. They
+//!   override the defaults: a route of the same `name` replaces ao's, `off =
+//!   true` switches it off, and for an event the most specific layer with a
+//!   matching route decides (the Configuration window's layering: global
+//!   `ao` < the product the event is for < the family that raised it); a
+//!   `forced` ao route applies whatever the families say.
 //!
-//! ## Configuration
+//! A route selects by event, severity, run / command / card name globs and a
+//! time window (in or out of a calendar's business hours), and may throttle
+//! (at most one message per key per window). See [`routes`].
 //!
-//! `$AO_HOME/config/ao/notify.toml` (`AO_NOTIFY_CONFIG` names another file)
-//! — never the account's `~/.config` (fleet rule 2026-10-19):
+//! ## Destinations
 //!
-//! ```toml
-//! [channel.ops-mail]
-//! kind = "smtp"
-//! host = "mail.example.com"
-//! port = 587
-//! tls = "starttls"                  # none | starttls | tls
-//! from = "ao@example.com"
-//! to = ["ops@example.com"]
-//! username = "ao"
-//! password = "file:$AO_HOME/config/ao/smtp.secret"   # by REFERENCE
+//! `smtp` · `webhook` (JSON, HMAC-SHA256 signed) · `slack` (Block Kit) ·
+//! `teams` (Workflows webhook, Adaptive Card) · `mattermost` · `matrix` ·
+//! `pagerduty` (Events v2, trigger/resolve) · `opsgenie` (Opsgenie or Jira
+//! Service Management alerts, create/close) · `alertmanager` (POST
+//! /api/v2/alerts, resolve by `endsAt`) · `twilio` and `sns` (SMS) · `ntfy` ·
+//! `gotify` · `syslog` (RFC 5424 over UDP, TCP or TLS; CEF payload option) ·
+//! `svif` (an incident in AO's own ITSM, resolved by the resolving event).
+//! See [`channels`].
 //!
-//! [channel.ops-hook]
-//! kind = "webhook"
-//! url = "https://hooks.example.com/ao"
-//! token = "env:AO_NOTIFY_HOOK_TOKEN"                   # sent as a Bearer token
-//!
-//! [channel.ops-chat]
-//! kind = "chat"
-//! flavor = "slack"                  # slack | mattermost | teams
-//! url = "env:AO_NOTIFY_SLACK_URL"   # an incoming-webhook URL is a secret too
-//!
-//! [[route]]
-//! events = ["wfen.run.failed", "wfen.sla.*"]
-//! min_severity = "warning"
-//! channels = ["ops-mail", "ops-chat"]
-//! ```
-//!
-//! SECRETS BY REFERENCE: a password or token is `env:NAME` or `file:PATH`
-//! (`$AO_HOME` / `$AO_DATA` expand); a plain value there is refused when the
-//! configuration is read. A URL may be written plainly or by reference.
+//! SECRETS BY REFERENCE: a password, token or key is `env:NAME` or
+//! `file:PATH` (`$AO_HOME` / `$AO_DATA` expand); a plain value there is
+//! refused when the configuration is read.
 //!
 //! An estate without the file has no channels: [`notify`] delivers nothing
 //! and says so — a notification is never a reason for a run to fail.
@@ -57,19 +45,33 @@
 
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
-use std::time::Duration;
 
 use serde::Deserialize;
 use serde_json::{json, Value};
 
+pub mod channels;
+mod chat;
+mod http;
+mod oncall;
+mod push;
+pub mod routes;
 mod smtp;
+pub mod state;
+mod svif;
+mod syslog;
 
+pub use channels::{send, send_with, Channel, Chat, Flavor, Pagerduty, Smtp, Tls, Webhook, PAGERDUTY_URL};
+pub use chat::chat_payload;
+pub use http::post_json;
+pub use oncall::pagerduty_payload;
+pub use routes::{Calendar, Dispatch, Effective, EffectiveRoute, FamilyRoutes, Route, When};
 pub use smtp::send as send_mail;
+pub use state::State;
 
 // ── the event ──────────────────────────────────────────────────────────
 
 /// How urgent a notification is. Routes filter on it (`min_severity`).
-#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Default, Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Default, Deserialize, serde::Serialize)]
 #[serde(rename_all = "lowercase")]
 pub enum Severity {
     #[default]
@@ -101,6 +103,56 @@ impl Severity {
     }
 }
 
+/// Raise an alert or end it. A destination with resolve semantics
+/// (PagerDuty, Opsgenie, Alertmanager, svif) closes what the trigger of the
+/// same dedup key opened; the others carry the message.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum Action {
+    #[default]
+    Trigger,
+    Resolve,
+}
+
+impl Action {
+    pub fn word(self) -> &'static str {
+        match self {
+            Action::Trigger => "trigger",
+            Action::Resolve => "resolve",
+        }
+    }
+    pub fn parse(s: &str) -> Result<Self, String> {
+        match s.trim().to_ascii_lowercase().as_str() {
+            "trigger" | "" => Ok(Action::Trigger),
+            "resolve" => Ok(Action::Resolve),
+            o => Err(format!("action `{o}`: trigger | resolve")),
+        }
+    }
+}
+
+/// The last segments of an event kind that end what an earlier event of
+/// the same stem started (`moni.problem.resolved`, `prot.legal-hold.released`).
+pub const RESOLVING: &[&str] = &["resolved", "released", "recovered", "cleared"];
+
+/// The fields that name what an event is about, in order: the first one
+/// present is the event's SUBJECT (its dedup key and default throttle key).
+pub const SUBJECT_FIELDS: &[&str] = &["run", "sla", "case", "asset", "partner", "transfer", "request", "package"];
+
+/// THE STANDARD EVENTS (user-approved 2026-10-31): kinds a route names
+/// without a family (`run.failed` matches `wfen.run.failed`); each with the
+/// kinds the families raise for it (`sla.breach` = wfen's `sla.breached`
+/// and `sla.missed`). A family's own events are routed by their names.
+pub const STANDARD_EVENTS: &[(&str, &[&str], &str)] = &[
+    ("run.failed", &["run.failed"], "a run ended in failure"),
+    ("run.held", &["run.held"], "a run was held by an operator"),
+    ("sla.breach", &["sla.breach", "sla.breached", "sla.missed"], "an SLA deadline was breached or missed"),
+    ("sla.warning", &["sla.warning", "sla.at-risk"], "an SLA deadline is at risk"),
+    ("restore.refused", &["restore.refused"], "a restore was refused (malware, an incomplete scan, a legal hold)"),
+    ("legal-hold.placed", &["legal-hold.placed"], "a legal hold was placed"),
+    ("legal-hold.released", &["legal-hold.released"], "a legal hold was released"),
+    ("approval.requested", &["approval.requested"], "a four-eyes approval is waiting for a decision"),
+    ("access.refused", &["access.refused"], "a call was refused for missing rights or a missing approval"),
+];
+
 /// One thing worth telling somebody: `<source>.<kind>` names it
 /// (`wfen.run.failed`, `wfen.sla.breached`, `moni.problem.opened`).
 #[derive(Debug, Clone, PartialEq)]
@@ -114,7 +166,7 @@ pub struct Event {
     pub title: String,
     /// the body (may be empty)
     pub text: String,
-    /// named facts (`run`, `card`, `step`, …), in order
+    /// named facts (`run`, `card`, `command`, …)
     pub fields: BTreeMap<String, String>,
     /// where to look (a GUI link)
     pub link: Option<String>,
@@ -122,10 +174,14 @@ pub struct Event {
     pub at: String,
     /// the host that raised it
     pub host: String,
+    pub action: Action,
+    /// the dedup key given by the caller ([`Event::dedup_key`] otherwise)
+    pub dedup: Option<String>,
 }
 
 impl Event {
     pub fn new(source: &str, kind: &str, severity: Severity, title: &str) -> Self {
+        let action = if kind.rsplit('.').next().is_some_and(|l| RESOLVING.contains(&l)) { Action::Resolve } else { Action::Trigger };
         Event {
             source: source.to_string(),
             kind: kind.to_string(),
@@ -136,6 +192,8 @@ impl Event {
             link: None,
             at: now_rfc3339(),
             host: hostname(),
+            action,
+            dedup: None,
         }
     }
     pub fn text(mut self, t: &str) -> Self {
@@ -152,9 +210,40 @@ impl Event {
         self.link = Some(l.to_string()).filter(|l| !l.is_empty());
         self
     }
+    pub fn action(mut self, a: Action) -> Self {
+        self.action = a;
+        self
+    }
+    pub fn dedup(mut self, k: &str) -> Self {
+        self.dedup = Some(k.to_string()).filter(|k| !k.is_empty());
+        self
+    }
     /// `<source>.<kind>`
     pub fn name(&self) -> String {
         format!("{}.{}", self.source, self.kind)
+    }
+    /// The kind without its last segment (`problem` of `problem.opened`) —
+    /// what a trigger and its resolution share; a one-segment kind is its
+    /// own stem.
+    pub fn stem(&self) -> &str {
+        match self.kind.rsplit_once('.') {
+            Some((s, _)) if !s.is_empty() => s,
+            _ => &self.kind,
+        }
+    }
+    /// What the event is about: the first of [`SUBJECT_FIELDS`] present
+    /// (moni's problems: `<trigger>/<asset>`); empty when none is.
+    pub fn subject(&self) -> String {
+        if let (Some(t), Some(a)) = (self.fields.get("trigger"), self.fields.get("asset")) {
+            return format!("{t}/{a}");
+        }
+        SUBJECT_FIELDS.iter().find_map(|f| self.fields.get(*f)).cloned().unwrap_or_default()
+    }
+    /// The dedup key: the caller's, else `<source>.<stem>:<subject>` — a
+    /// trigger and its resolution share it (`wfen.run:r1`,
+    /// `moni.problem:disk/h1`, `prot.legal-hold:case-7`).
+    pub fn dedup_key(&self) -> String {
+        self.dedup.clone().unwrap_or_else(|| format!("{}.{}:{}", self.source, self.stem(), self.subject()))
     }
     /// The webhook payload.
     pub fn to_json(&self) -> Value {
@@ -163,6 +252,8 @@ impl Event {
             "source": self.source,
             "kind": self.kind,
             "severity": self.severity.word(),
+            "action": self.action.word(),
+            "dedup_key": self.dedup_key(),
             "title": self.title,
             "text": self.text,
             "fields": self.fields,
@@ -187,206 +278,26 @@ impl Event {
         }
         b
     }
+    /// `[SEVERITY] title`, `[RESOLVED] title` for a resolution
+    pub fn head(&self) -> String {
+        match self.action {
+            Action::Resolve => format!("[RESOLVED] {}", self.title),
+            Action::Trigger => format!("[{}] {}", self.severity.word().to_ascii_uppercase(), self.title),
+        }
+    }
 }
 
 // ── the configuration ──────────────────────────────────────────────────
 
-/// `none | starttls | tls`
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Deserialize)]
-#[serde(rename_all = "lowercase")]
-pub enum Tls {
-    /// plain SMTP (a local relay; mailpit in the tests)
-    None,
-    /// upgrade with STARTTLS (port 587) — the default
-    #[default]
-    Starttls,
-    /// TLS from the first byte (port 465)
-    Tls,
-}
-
-#[derive(Debug, Clone, Deserialize)]
-#[serde(deny_unknown_fields)]
-pub struct Smtp {
-    pub host: String,
-    #[serde(default)]
-    pub port: Option<u16>,
-    #[serde(default)]
-    pub tls: Tls,
-    pub from: String,
-    pub to: Vec<String>,
-    #[serde(default)]
-    pub username: Option<String>,
-    /// a REFERENCE: `env:NAME` | `file:PATH`
-    #[serde(default)]
-    pub password: Option<String>,
-    /// put before every subject (default `[AO]`)
-    #[serde(default)]
-    pub subject_prefix: Option<String>,
-    #[serde(default)]
-    pub timeout_secs: Option<u64>,
-}
-
-impl Smtp {
-    pub fn port(&self) -> u16 {
-        self.port.unwrap_or(match self.tls {
-            Tls::None => 25,
-            Tls::Starttls => 587,
-            Tls::Tls => 465,
-        })
-    }
-}
-
-#[derive(Debug, Clone, Deserialize)]
-#[serde(deny_unknown_fields)]
-pub struct Webhook {
-    /// plain or a reference
-    pub url: String,
-    /// a REFERENCE; sent as `Authorization: Bearer …`
-    #[serde(default)]
-    pub token: Option<String>,
-    /// extra headers (plain values — a secret goes in `token`)
-    #[serde(default)]
-    pub headers: BTreeMap<String, String>,
-    #[serde(default)]
-    pub timeout_secs: Option<u64>,
-}
-
-/// The chat products whose incoming webhooks take the payload.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
-#[serde(rename_all = "lowercase")]
-pub enum Flavor {
-    Slack,
-    Mattermost,
-    Teams,
-}
-
-impl Flavor {
-    pub fn word(self) -> &'static str {
-        match self {
-            Flavor::Slack => "slack",
-            Flavor::Mattermost => "mattermost",
-            Flavor::Teams => "teams",
-        }
-    }
-}
-
-#[derive(Debug, Clone, Deserialize)]
-#[serde(deny_unknown_fields)]
-pub struct Chat {
-    pub flavor: Flavor,
-    /// the incoming-webhook URL, plain or a reference
-    pub url: String,
-    /// Slack / Mattermost: post as this name
-    #[serde(default)]
-    pub username: Option<String>,
-    /// Slack / Mattermost: to this channel (when the webhook allows it)
-    #[serde(default)]
-    pub channel: Option<String>,
-    #[serde(default)]
-    pub timeout_secs: Option<u64>,
-}
-
-/// PagerDuty's Events API v2: the event becomes an alert (trigger), its
-/// routing key a secret by reference.
-#[derive(Debug, Clone, Deserialize)]
-#[serde(deny_unknown_fields)]
-pub struct Pagerduty {
-    /// a REFERENCE: the integration's routing key
-    pub routing_key: String,
-    /// default `https://events.pagerduty.com/v2/enqueue` (EU: events.eu.pagerduty.com)
-    #[serde(default)]
-    pub url: Option<String>,
-    #[serde(default)]
-    pub timeout_secs: Option<u64>,
-}
-
-pub const PAGERDUTY_URL: &str = "https://events.pagerduty.com/v2/enqueue";
-
-#[derive(Debug, Clone, Deserialize)]
-#[serde(tag = "kind", rename_all = "lowercase")]
-pub enum Channel {
-    Smtp(Smtp),
-    Webhook(Webhook),
-    Chat(Chat),
-    Pagerduty(Pagerduty),
-}
-
-impl Channel {
-    pub fn kind(&self) -> &'static str {
-        match self {
-            Channel::Smtp(_) => "smtp",
-            Channel::Webhook(_) => "webhook",
-            Channel::Chat(_) => "chat",
-            Channel::Pagerduty(_) => "pagerduty",
-        }
-    }
-    /// Where it delivers, without a secret (a referenced URL shows its
-    /// reference, a plain one its scheme and host).
-    pub fn target(&self) -> String {
-        match self {
-            Channel::Smtp(s) => format!("{} → {}:{} ({})", s.to.join(", "), s.host, s.port(), tls_word(s.tls)),
-            Channel::Webhook(w) => shown_url(&w.url),
-            Channel::Chat(c) => format!("{} {}", c.flavor.word(), shown_url(&c.url)),
-            Channel::Pagerduty(p) => format!("events v2 {}", shown_url(p.url.as_deref().unwrap_or(PAGERDUTY_URL))),
-        }
-    }
-}
-
-fn tls_word(t: Tls) -> &'static str {
-    match t {
-        Tls::None => "no tls",
-        Tls::Starttls => "starttls",
-        Tls::Tls => "tls",
-    }
-}
-
-fn shown_url(u: &str) -> String {
-    if is_reference(u) {
-        return u.to_string();
-    }
-    // scheme://host[:port] only: a path may carry the webhook's token
-    match u.split_once("://") {
-        Some((s, rest)) => format!("{s}://{}/…", rest.split('/').next().unwrap_or_default()),
-        None => u.to_string(),
-    }
-}
-
-/// Which events go to which channels.
-#[derive(Debug, Clone, Deserialize)]
-#[serde(deny_unknown_fields)]
-pub struct Route {
-    /// event names: exact (`wfen.run.failed`), a prefix (`wfen.sla.*`,
-    /// `wfen.*`) or everything (`*`)
-    pub events: Vec<String>,
-    #[serde(default)]
-    pub min_severity: Severity,
-    pub channels: Vec<String>,
-}
-
-impl Route {
-    pub fn matches(&self, ev: &Event) -> bool {
-        ev.severity >= self.min_severity && self.events.iter().any(|p| pattern_matches(p, &ev.name()))
-    }
-}
-
-/// `*`, `prefix.*` or the exact name.
-pub fn pattern_matches(pattern: &str, name: &str) -> bool {
-    let p = pattern.trim();
-    if p == "*" {
-        return true;
-    }
-    match p.strip_suffix('*') {
-        Some(prefix) => name.starts_with(prefix),
-        None => p == name,
-    }
-}
-
-/// The notifier's configuration (`notify.toml`).
+/// The central configuration (`$AO_HOME/config/ao/notify.toml`): the
+/// channels, the calendars and family ao's routes (every family's defaults).
 #[derive(Debug, Clone, Default, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Config {
     #[serde(default)]
     pub channel: BTreeMap<String, Channel>,
+    #[serde(default)]
+    pub calendar: BTreeMap<String, Calendar>,
     #[serde(default)]
     pub route: Vec<Route>,
     /// the file it was read from
@@ -399,7 +310,12 @@ pub fn ao_home() -> PathBuf {
     PathBuf::from(std::env::var("AO_HOME").ok().filter(|h| !h.is_empty()).unwrap_or_else(|| "/appl/ao".into()))
 }
 
-/// The configuration file: `AO_NOTIFY_CONFIG`, else
+/// `$AO_DATA` (default `/dat/ao`).
+pub fn ao_data() -> PathBuf {
+    PathBuf::from(std::env::var("AO_DATA").ok().filter(|h| !h.is_empty()).unwrap_or_else(|| "/dat/ao".into()))
+}
+
+/// The central file: `AO_NOTIFY_CONFIG`, else
 /// `$AO_HOME/config/ao/notify.toml`.
 pub fn config_path() -> PathBuf {
     match std::env::var("AO_NOTIFY_CONFIG").ok().filter(|p| !p.is_empty()) {
@@ -408,10 +324,24 @@ pub fn config_path() -> PathBuf {
     }
 }
 
+/// A family's route file: `$AO_NOTIFY_ROUTES_DIR/<family>/notify.toml` when
+/// that is set (tests), else next to the central file's `config/` dir —
+/// `<config>/<family>/notify.toml`, i.e. `$AO_HOME/config/<family>/notify.toml`.
+pub fn family_routes_path(central: &Path, family: &str) -> PathBuf {
+    if let Some(d) = std::env::var("AO_NOTIFY_ROUTES_DIR").ok().filter(|p| !p.is_empty()) {
+        return PathBuf::from(expand(&d)).join(family).join("notify.toml");
+    }
+    // the central file lives in <config>/ao/: the family's is <config>/<family>/
+    match central.parent().and_then(Path::parent) {
+        Some(cfg) if central.parent().and_then(|p| p.file_name()).is_some_and(|n| n == "ao") => cfg.join(family).join("notify.toml"),
+        _ => ao_home().join("config").join(family).join("notify.toml"),
+    }
+}
+
 impl Config {
     /// Parse and check (a plain secret, a route to no channel: refused).
     pub fn parse(text: &str) -> Result<Self, String> {
-        let c: Config = toml::from_str(text).map_err(|e| e.to_string())?;
+        let c = Self::parse_unchecked(text)?;
         let problems = c.problems();
         if !problems.is_empty() {
             return Err(problems.join("; "));
@@ -444,51 +374,26 @@ impl Config {
     /// What is wrong with it.
     pub fn problems(&self) -> Vec<String> {
         let mut out = Vec::new();
-        let secret = |ch: &str, key: &str, v: &Option<String>, out: &mut Vec<String>| {
-            if let Some(v) = v {
-                if !is_reference(v) {
-                    out.push(format!("channel {ch}: {key} is a secret — give it by reference (env:NAME or file:PATH), never in plain configuration"));
-                }
-            }
-        };
         for (name, c) in &self.channel {
-            match c {
-                Channel::Smtp(s) => {
-                    secret(name, "password", &s.password, &mut out);
-                    if s.to.is_empty() {
-                        out.push(format!("channel {name}: `to` names nobody"));
-                    }
-                    if s.password.is_some() && s.username.is_none() {
-                        out.push(format!("channel {name}: a password without a username"));
-                    }
-                }
-                Channel::Webhook(w) => {
-                    secret(name, "token", &w.token, &mut out);
-                    if w.headers.keys().any(|h| h.eq_ignore_ascii_case("authorization")) {
-                        out.push(format!("channel {name}: an Authorization header is a secret — use `token` (by reference)"));
-                    }
-                }
-                Channel::Chat(_) => {}
-                Channel::Pagerduty(p) => secret(name, "routing_key", &Some(p.routing_key.clone()), &mut out),
-            }
+            out.extend(c.problems().into_iter().map(|p| format!("channel {name}: {p}")));
         }
-        for (i, r) in self.route.iter().enumerate() {
-            for ch in &r.channels {
-                if !self.channel.contains_key(ch) {
-                    out.push(format!("route {}: no channel `{ch}`", i + 1));
-                }
-            }
-            if r.events.is_empty() {
-                out.push(format!("route {}: names no events", i + 1));
-            }
+        for (name, c) in &self.calendar {
+            out.extend(c.problems().into_iter().map(|p| format!("calendar {name}: {p}")));
         }
+        out.extend(routes::route_problems(&self.route, "ao", self, true));
         out
     }
 
-    /// The channels the routes send `ev` to (each once, in route order).
+    /// Advice that refuses nothing (a retired Teams connector URL).
+    pub fn notes(&self) -> Vec<String> {
+        self.channel.iter().flat_map(|(n, c)| c.notes().into_iter().map(move |p| format!("channel {n}: {p}"))).collect()
+    }
+
+    /// The channels family ao's routes send `ev` to (each once, in route
+    /// order) — no families' layers, no window, no throttle.
     pub fn route_of(&self, ev: &Event) -> Vec<String> {
         let mut out: Vec<String> = Vec::new();
-        for r in self.route.iter().filter(|r| r.matches(ev)) {
+        for r in self.route.iter().filter(|r| !r.off && r.matches(ev)) {
             for c in &r.channels {
                 if !out.contains(c) {
                     out.push(c.clone());
@@ -501,18 +406,29 @@ impl Config {
     /// Deliver `ev` to the named channels (an unknown one is a failed
     /// delivery).
     pub fn deliver(&self, ev: &Event, channels: &[String]) -> Vec<Delivery> {
+        let mut st = State::default();
+        self.deliver_with(ev, channels, &mut st)
+    }
+
+    /// [`Config::deliver`] with the state a stateful destination keeps (an
+    /// open svif incident's id, the severity an alert opened with).
+    pub fn deliver_with(&self, ev: &Event, channels: &[String], st: &mut State) -> Vec<Delivery> {
         channels
             .iter()
             .map(|name| match self.channel.get(name) {
-                Some(c) => Delivery::of(name, c.kind(), send(c, ev)),
+                Some(c) => Delivery::of(name, c.kind(), send_with(c, name, ev, st)),
                 None => Delivery { channel: name.clone(), kind: "?".into(), ok: false, detail: format!("no channel `{name}`") },
             })
             .collect()
     }
 
-    /// Deliver `ev` where the routes say.
+    /// Deliver `ev` where the effective routes of its family say
+    /// ([`routes::Dispatch`]), with the estate's state file.
     pub fn notify(&self, ev: &Event) -> Vec<Delivery> {
-        self.deliver(ev, &self.route_of(ev))
+        match Effective::load(self, &ev.source, ev.fields.get("family").map(String::as_str)) {
+            Ok(eff) => eff.dispatch(ev).deliveries,
+            Err(e) => vec![Delivery { channel: "—".into(), kind: "routes".into(), ok: false, detail: e }],
+        }
     }
 }
 
@@ -535,9 +451,10 @@ impl Delivery {
     }
 }
 
-/// THE ONE CALL a family makes: the estate's configuration, the routes,
-/// every delivery. No configuration = nothing delivered (`Ok(vec![])`); a
-/// broken one is the `Err`. Never panics, never fails the caller's work.
+/// THE ONE CALL a family makes: the estate's configuration, the effective
+/// routes of the event's family, every delivery. No configuration = nothing
+/// delivered (`Ok(vec![])`); a broken one is the `Err`. Never panics, never
+/// fails the caller's work.
 pub fn notify(ev: &Event) -> Result<Vec<Delivery>, String> {
     match Config::load()? {
         Some(c) => Ok(c.notify(ev)),
@@ -568,10 +485,11 @@ pub fn is_reference(v: &str) -> bool {
 }
 
 /// `$AO_HOME`, `$AO_DATA` and `${…}` of the environment.
-fn expand(s: &str) -> String {
+pub(crate) fn expand(s: &str) -> String {
     let value = |name: &str| -> String {
         match name {
             "AO_HOME" => ao_home().display().to_string(),
+            "AO_DATA" => ao_data().display().to_string(),
             _ => std::env::var(name).unwrap_or_default(),
         }
     };
@@ -612,120 +530,9 @@ pub fn resolve(v: &str) -> Result<String, String> {
     Ok(v.to_string())
 }
 
-// ── the transports ─────────────────────────────────────────────────────
-
-const TIMEOUT: Duration = Duration::from_secs(10);
-
-fn timeout(secs: Option<u64>) -> Duration {
-    secs.map(Duration::from_secs).unwrap_or(TIMEOUT)
-}
-
-/// Send `ev` through one channel: `Ok(what the far end said)`.
-pub fn send(c: &Channel, ev: &Event) -> Result<String, String> {
-    match c {
-        Channel::Smtp(s) => smtp::send(s, ev),
-        Channel::Webhook(w) => {
-            let url = resolve(&w.url)?;
-            let mut headers: Vec<(String, String)> = w.headers.iter().map(|(k, v)| (k.clone(), v.clone())).collect();
-            if let Some(t) = &w.token {
-                headers.push(("Authorization".into(), format!("Bearer {}", resolve(t)?)));
-            }
-            post_json(&url, &headers, &ev.to_json(), timeout(w.timeout_secs))
-        }
-        Channel::Chat(ch) => {
-            let url = resolve(&ch.url)?;
-            post_json(&url, &[], &chat_payload(ch, ev), timeout(ch.timeout_secs))
-        }
-        Channel::Pagerduty(p) => {
-            let key = resolve(&p.routing_key)?;
-            let url = resolve(p.url.as_deref().unwrap_or(PAGERDUTY_URL))?;
-            post_json(&url, &[], &pagerduty_payload(&key, ev), timeout(p.timeout_secs))
-        }
-    }
-}
-
-/// The Events API v2 trigger: severity in PagerDuty's words, the event's
-/// facts as custom details, one alert per event name and run (dedup key).
-pub fn pagerduty_payload(routing_key: &str, ev: &Event) -> Value {
-    let severity = match ev.severity {
-        Severity::Info => "info",
-        Severity::Warning => "warning",
-        Severity::Error => "error",
-        Severity::Critical => "critical",
-    };
-    let dedup = format!("{}:{}", ev.name(), ev.fields.get("run").or_else(|| ev.fields.get("sla")).or_else(|| ev.fields.get("asset")).cloned().unwrap_or_default());
-    let mut v = json!({
-        "routing_key": routing_key,
-        "event_action": "trigger",
-        "dedup_key": dedup,
-        "payload": {
-            "summary": ev.title, "source": ev.host, "severity": severity, "component": ev.source,
-            "class": ev.kind, "timestamp": ev.at, "custom_details": { "text": ev.text, "fields": ev.fields },
-        },
-    });
-    if let Some(l) = &ev.link {
-        v["links"] = json!([{ "href": l, "text": "AO" }]);
-    }
-    v
-}
-
-/// POST a JSON body; a 2xx answer is a delivery.
-pub fn post_json(url: &str, headers: &[(String, String)], body: &Value, t: Duration) -> Result<String, String> {
-    let agent = ureq::AgentBuilder::new().timeout(t).build();
-    let mut req = agent.post(url).set("Content-Type", "application/json");
-    for (k, v) in headers {
-        req = req.set(k, v);
-    }
-    match req.send_string(&body.to_string()) {
-        Ok(r) => Ok(format!("http {}", r.status())),
-        Err(ureq::Error::Status(code, _)) => Err(format!("http {code}")),
-        Err(e) => Err(e.to_string()),
-    }
-}
-
-/// The chat product's incoming-webhook payload.
-pub fn chat_payload(ch: &Chat, ev: &Event) -> Value {
-    let head = format!("[{}] {}", ev.severity.word().to_ascii_uppercase(), ev.title);
-    match ch.flavor {
-        Flavor::Slack | Flavor::Mattermost => {
-            let mut v = json!({ "text": format!("*{head}*\n{}", ev.body()) });
-            if let Some(u) = &ch.username {
-                v["username"] = json!(u);
-            }
-            if let Some(c) = &ch.channel {
-                v["channel"] = json!(c);
-            }
-            v
-        }
-        // Teams: a workflow's "post to a channel when a webhook request is
-        // received" takes a message with an Adaptive Card attachment
-        Flavor::Teams => {
-            let facts: Vec<Value> = ev
-                .fields
-                .iter()
-                .map(|(k, v)| json!({ "title": k, "value": v }))
-                .chain([json!({ "title": "event", "value": ev.name() }), json!({ "title": "host", "value": ev.host }), json!({ "title": "at", "value": ev.at })])
-                .collect();
-            let mut body = vec![json!({ "type": "TextBlock", "size": "Medium", "weight": "Bolder", "text": head, "wrap": true })];
-            if !ev.text.is_empty() {
-                body.push(json!({ "type": "TextBlock", "text": ev.text, "wrap": true }));
-            }
-            body.push(json!({ "type": "FactSet", "facts": facts }));
-            let mut card = json!({
-                "$schema": "http://adaptivecards.io/schemas/adaptive-card.json",
-                "type": "AdaptiveCard", "version": "1.4", "body": body,
-            });
-            if let Some(l) = &ev.link {
-                card["actions"] = json!([{ "type": "Action.OpenUrl", "title": "Open", "url": l }]);
-            }
-            json!({ "type": "message", "attachments": [{ "contentType": "application/vnd.microsoft.card.adaptive", "content": card }] })
-        }
-    }
-}
-
 // ── small helpers ──────────────────────────────────────────────────────
 
-fn hostname() -> String {
+pub(crate) fn hostname() -> String {
     std::env::var("AO_NODE")
         .ok()
         .filter(|n| !n.is_empty())
@@ -734,29 +541,17 @@ fn hostname() -> String {
         .unwrap_or_else(|| "localhost".into())
 }
 
-/// Now, RFC 3339 UTC (no clock crate).
+/// Now, RFC 3339 UTC, whole seconds.
 pub fn now_rfc3339() -> String {
-    let secs = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs()).unwrap_or(0);
-    let days = secs / 86400;
-    let (h, m, s) = ((secs % 86400) / 3600, (secs % 3600) / 60, secs % 60);
-    let z = days as i64 + 719_468;
-    let era = z.div_euclid(146_097);
-    let doe = z.rem_euclid(146_097);
-    let yoe = (doe - doe / 1460 + doe / 36_524 - doe / 146_096) / 365;
-    let y = yoe + era * 400;
-    let doy = doe - (365 * yoe + yoe / 4 - yoe / 100);
-    let mp = (5 * doy + 2) / 153;
-    let d = doy - (153 * mp + 2) / 5 + 1;
-    let mth = if mp < 10 { mp + 3 } else { mp - 9 };
-    let y = if mth <= 2 { y + 1 } else { y };
-    format!("{y:04}-{mth:02}-{d:02}T{h:02}:{m:02}:{s:02}Z")
+    chrono::Utc::now().format("%Y-%m-%dT%H:%M:%SZ").to_string()
 }
+
+#[cfg(test)]
+pub(crate) mod testkit;
 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use std::io::{BufRead, BufReader, Read, Write};
-    use std::net::TcpListener;
 
     fn ev() -> Event {
         Event::new("wfen", "run.failed", Severity::Error, "run r1 failed").text("step b exited 3").field("run", "r1").field("card", "nightly")
@@ -770,8 +565,7 @@ mod tests {
 kind = "webhook"
 url = "http://127.0.0.1:1/x"
 [channel.b]
-kind = "chat"
-flavor = "slack"
+kind = "slack"
 url = "env:NOPE"
 [[route]]
 events = ["wfen.run.*"]
@@ -789,8 +583,6 @@ channels = ["b", "a"]
         assert_eq!(c.route_of(&crit), vec!["a", "b"]);
         let other = Event::new("moni", "problem.opened", Severity::Warning, "x");
         assert!(c.route_of(&other).is_empty());
-        assert!(pattern_matches("wfen.sla.*", "wfen.sla.breached"));
-        assert!(!pattern_matches("wfen.sla.breached", "wfen.sla.at-risk"));
     }
 
     #[test]
@@ -824,82 +616,22 @@ channels = ["b", "a"]
     }
 
     #[test]
-    fn chat_payloads_are_typed_per_flavor() {
-        let ch = |f| Chat { flavor: f, url: "x".into(), username: Some("AO".into()), channel: None, timeout_secs: None };
-        let s = chat_payload(&ch(Flavor::Slack), &ev());
-        assert!(s["text"].as_str().unwrap().starts_with("*[ERROR] run r1 failed*"));
-        assert_eq!(s["username"], "AO");
-        let t = chat_payload(&ch(Flavor::Teams), &ev());
-        assert_eq!(t["type"], "message");
-        assert_eq!(t["attachments"][0]["contentType"], "application/vnd.microsoft.card.adaptive");
-        let facts = &t["attachments"][0]["content"]["body"][2]["facts"];
-        assert!(facts.as_array().unwrap().iter().any(|f| f["title"] == "run" && f["value"] == "r1"));
-    }
-
-    /// A one-shot HTTP receiver: the request body it got.
-    fn receiver() -> (String, std::thread::JoinHandle<(String, String)>) {
-        let l = TcpListener::bind("127.0.0.1:0").unwrap();
-        let url = format!("http://{}/hook", l.local_addr().unwrap());
-        let h = std::thread::spawn(move || {
-            let (s, _) = l.accept().unwrap();
-            let mut r = BufReader::new(s.try_clone().unwrap());
-            let mut head = String::new();
-            let mut len = 0usize;
-            loop {
-                let mut line = String::new();
-                r.read_line(&mut line).unwrap();
-                if line.to_ascii_lowercase().starts_with("content-length:") {
-                    len = line[15..].trim().parse().unwrap();
-                }
-                head.push_str(&line);
-                if line == "\r\n" {
-                    break;
-                }
-            }
-            let mut body = vec![0u8; len];
-            r.read_exact(&mut body).unwrap();
-            let mut s = s;
-            s.write_all(b"HTTP/1.1 200 OK\r\nContent-Length: 2\r\nConnection: close\r\n\r\nok").unwrap();
-            (head, String::from_utf8(body).unwrap())
-        });
-        (url, h)
+    fn dedup_keys_join_a_trigger_and_its_resolution() {
+        assert_eq!(ev().dedup_key(), "wfen.run:r1");
+        let open = Event::new("moni", "problem.opened", Severity::Warning, "x").field("trigger", "disk").field("asset", "h1");
+        let done = Event::new("moni", "problem.resolved", Severity::Info, "x").field("trigger", "disk").field("asset", "h1");
+        assert_eq!(open.dedup_key(), done.dedup_key());
+        assert_eq!((open.action, done.action), (Action::Trigger, Action::Resolve));
+        let placed = Event::new("prot", "legal-hold.placed", Severity::Warning, "x").field("case", "c7");
+        let released = Event::new("prot", "legal-hold.released", Severity::Info, "x").field("case", "c7");
+        assert_eq!(placed.dedup_key(), "prot.legal-hold:c7");
+        assert_eq!(released.dedup_key(), "prot.legal-hold:c7");
+        assert_eq!(released.action, Action::Resolve);
+        assert_eq!(ev().dedup("mine").dedup_key(), "mine");
     }
 
     #[test]
-    fn a_webhook_posts_the_event_with_its_token() {
-        let (url, h) = receiver();
-        std::env::set_var("AO_NOTIFY_TEST_TOKEN", "tok");
-        let c = Channel::Webhook(Webhook { url, token: Some("env:AO_NOTIFY_TEST_TOKEN".into()), headers: BTreeMap::new(), timeout_secs: Some(5) });
-        assert_eq!(send(&c, &ev()).unwrap(), "http 200");
-        let (head, body) = h.join().unwrap();
-        assert!(head.contains("Authorization: Bearer tok") || head.contains("authorization: Bearer tok"), "{head}");
-        let v: Value = serde_json::from_str(&body).unwrap();
-        assert_eq!(v["event"], "wfen.run.failed");
-        assert_eq!(v["fields"]["run"], "r1");
-    }
-
-    #[test]
-    fn an_unreachable_channel_is_a_failed_delivery_not_a_panic() {
-        let c = Config::parse("[channel.w]\nkind = \"webhook\"\nurl = \"http://127.0.0.1:1/x\"\ntimeout_secs = 2\n[[route]]\nevents = [\"*\"]\nchannels = [\"w\"]\n").unwrap();
-        let d = c.notify(&ev());
-        assert_eq!(d.len(), 1);
-        assert!(!d[0].ok);
-    }
-
-    #[test]
-    fn pagerduty_takes_a_trigger_with_a_referenced_key() {
-        let e = Config::parse("[channel.p]\nkind = \"pagerduty\"\nrouting_key = \"R0UT1NG\"\n").unwrap_err();
-        assert!(e.contains("routing_key is a secret"), "{e}");
-        let c = Config::parse("[channel.p]\nkind = \"pagerduty\"\nrouting_key = \"env:PD_KEY\"\n").unwrap();
-        assert_eq!(c.channel["p"].target(), "events v2 https://events.pagerduty.com/…");
-        let v = pagerduty_payload("k", &ev());
-        assert_eq!((v["event_action"].as_str(), v["payload"]["severity"].as_str()), (Some("trigger"), Some("error")));
-        assert_eq!(v["dedup_key"], "wfen.run.failed:r1");
-    }
-
-    #[test]
-    fn urls_are_shown_without_their_path() {
-        assert_eq!(shown_url("https://hooks.slack.com/services/T/B/secret"), "https://hooks.slack.com/…");
-        assert_eq!(shown_url("env:URL"), "env:URL");
+    fn family_route_files_sit_next_to_the_central_one() {
+        assert_eq!(family_routes_path(Path::new("/x/config/ao/notify.toml"), "wfen"), PathBuf::from("/x/config/wfen/notify.toml"));
     }
 }

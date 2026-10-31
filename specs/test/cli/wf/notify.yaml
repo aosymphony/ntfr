@@ -79,7 +79,7 @@ tasks:
     fi;
     aoex ao notify send --event moni.problem.opened --severity critical --title 'disk full on h1' --json > "${SCRATCH}/crit.json";
     grep -q '"channel":"ops-chat"' "${SCRATCH}/crit.json";
-    grep -l '"text":"\*\[CRITICAL\] disk full on h1\*' "${SCRATCH}"/http/*.json > /dev/null;
+    grep -l '"text":"\[CRITICAL\] disk full on h1"' "${SCRATCH}"/http/*.json > /dev/null;
     aoex ao notify send --event moni.problem.opened --severity warning --title 'quiet' > "${SCRATCH}/unrouted.out";
     grep -q 'no route sends it anywhere' "${SCRATCH}/unrouted.out";
     aoex ao notify send --event wfen.sla.breached --severity error --title adhoc --webhook-url "http://127.0.0.1:${HP}/adhoc" --mail-to oncall@scenario.test > "${SCRATCH}/adhoc.out";

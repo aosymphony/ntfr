@@ -1,0 +1,189 @@
+#!/usr/bin/env bash
+# LIVE CHECKS OF THE SHARED NOTIFIER against real servers in containers on
+# the loopback — free and local: mailpit (SMTP), ntfy, Alertmanager, Gotify,
+# a Matrix homeserver (conduit), and a syslog listener (UDP, TCP, and TLS
+# through `openssl s_server` with a self-signed CA); svif through its CLI on
+# a scratch store when `aoex-svif` is found. Every container is removed at
+# the end, pass or fail. Nothing outside a temp dir is written.
+#
+#   scripts/notify-live.sh [path/to/aoex-ao]     (default: aoex-ao on the PATH)
+#
+# Ports: 127.0.0.1:11025/18025 mailpit · 18080 ntfy · 19093 alertmanager ·
+# 18081 gotify · 16167 conduit · free ports for syslog. Exit 0 = all passed.
+set -uo pipefail
+
+AOEX_AO="${1:-aoex-ao}"
+T="$(mktemp -d)"
+P="ao-notify-live"
+pass=0
+fail=0
+ok() { echo "PASS  $*"; pass=$((pass + 1)); }
+no() { echo "FAIL  $*"; fail=$((fail + 1)); }
+cleanup() {
+  for c in mailpit ntfy alertmanager gotify conduit; do podman rm -f "$P-$c" >/dev/null 2>&1; done
+  for pid in ${SINK_PIDS:-}; do kill "$pid" 2>/dev/null; done
+  rm -rf "$T"
+}
+trap cleanup EXIT
+SINK_PIDS=""
+
+wait_http() { for _ in $(seq 1 120); do curl -fsS -o /dev/null "$1" 2>/dev/null && return 0; sleep 0.5; done; return 1; }
+
+podman run -d --name "$P-mailpit" -p 127.0.0.1:11025:1025 -p 127.0.0.1:18025:8025 docker.io/axllent/mailpit:latest >/dev/null
+podman run -d --name "$P-ntfy" -p 127.0.0.1:18080:80 docker.io/binwiederhier/ntfy:v2.11.0 serve >/dev/null
+podman run -d --name "$P-alertmanager" -p 127.0.0.1:19093:9093 quay.io/prometheus/alertmanager:v0.27.0 >/dev/null
+podman run -d --name "$P-gotify" -p 127.0.0.1:18081:80 -e GOTIFY_DEFAULTUSER_PASS=live-only-pass docker.io/gotify/server:2.5.0 >/dev/null
+podman run -d --name "$P-conduit" -p 127.0.0.1:16167:6167 \
+  -e CONDUIT_SERVER_NAME=localhost -e CONDUIT_DATABASE_BACKEND=rocksdb -e CONDUIT_DATABASE_PATH=/var/lib/matrix-conduit/ \
+  -e CONDUIT_ALLOW_REGISTRATION=true -e CONDUIT_ADDRESS=0.0.0.0 -e CONDUIT_PORT=6167 -e CONDUIT_CONFIG='' \
+  docker.io/matrixconduit/matrix-conduit:v0.9.0 >/dev/null
+
+wait_http http://127.0.0.1:18025/api/v1/info || no "mailpit did not come up"
+wait_http http://127.0.0.1:18080/v1/health || no "ntfy did not come up"
+wait_http http://127.0.0.1:19093/-/ready || no "alertmanager did not come up"
+wait_http http://127.0.0.1:18081/health || no "gotify did not come up"
+wait_http http://127.0.0.1:16167/_matrix/client/versions || no "conduit did not come up"
+
+# gotify: an application and its token
+GOTIFY_TOKEN=$(curl -fsS -u admin:live-only-pass -H 'Content-Type: application/json' -d '{"name":"ao"}' http://127.0.0.1:18081/application | python3 -c 'import json,sys; print(json.load(sys.stdin)["token"])')
+# matrix: a bot account and a room #ops:localhost
+MX_TOKEN=$(curl -fsS -H 'Content-Type: application/json' -d '{"username":"aobot","password":"live-only-pass","auth":{"type":"m.login.dummy"}}' http://127.0.0.1:16167/_matrix/client/v3/register | python3 -c 'import json,sys; print(json.load(sys.stdin)["access_token"])')
+MX_ROOM=$(curl -fsS -H "Authorization: Bearer $MX_TOKEN" -H 'Content-Type: application/json' -d '{"room_alias_name":"ops"}' http://127.0.0.1:16167/_matrix/client/v3/createRoom | python3 -c 'import json,sys; print(json.load(sys.stdin)["room_id"])')
+export GOTIFY_TOKEN MX_TOKEN
+
+# syslog: UDP, TCP and TLS listeners (TLS with a private CA)
+free_port() { python3 -c 'import socket; s=socket.socket(); s.bind(("127.0.0.1",0)); print(s.getsockname()[1])'; }
+UDP=$(free_port); TCP=$(free_port); TLS=$(free_port)
+python3 - "$UDP" "$T/udp.log" <<'PY' &
+import socket, sys
+s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM); s.bind(("127.0.0.1", int(sys.argv[1])))
+while True:
+    d, _ = s.recvfrom(65535); open(sys.argv[2], "ab").write(d + b"\n")
+PY
+SINK_PIDS="$SINK_PIDS $!"
+python3 - "$TCP" "$T/tcp.log" <<'PY' &
+import socket, sys
+l = socket.socket(); l.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1); l.bind(("127.0.0.1", int(sys.argv[1]))); l.listen(5)
+while True:
+    c, _ = l.accept(); b = b""
+    while True:
+        x = c.recv(65535)
+        if not x: break
+        b += x
+    open(sys.argv[2], "ab").write(b + b"\n"); c.close()
+PY
+SINK_PIDS="$SINK_PIDS $!"
+# a private CA and the collector's certificate it signs (a self-signed
+# certificate is a CA, which webpki refuses as a server's own)
+openssl req -x509 -newkey rsa:2048 -nodes -days 1 -subj "/CN=AO live CA" -addext basicConstraints=critical,CA:TRUE -addext keyUsage=critical,keyCertSign -keyout "$T/ca-key.pem" -out "$T/ca.pem" >/dev/null 2>&1
+openssl req -newkey rsa:2048 -nodes -subj /CN=localhost -keyout "$T/key.pem" -out "$T/srv.csr" >/dev/null 2>&1
+printf 'subjectAltName=DNS:localhost,IP:127.0.0.1\nextendedKeyUsage=serverAuth\nbasicConstraints=CA:FALSE\n' > "$T/srv.ext"
+openssl x509 -req -in "$T/srv.csr" -CA "$T/ca.pem" -CAkey "$T/ca-key.pem" -CAcreateserial -days 1 -extfile "$T/srv.ext" -out "$T/cert.pem" >/dev/null 2>&1
+python3 - "$TLS" "$T/cert.pem" "$T/key.pem" "$T/tls.log" <<'PY' &
+import socket, ssl, sys
+ctx = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER); ctx.load_cert_chain(sys.argv[2], sys.argv[3])
+l = socket.create_server(("::", int(sys.argv[1])), family=socket.AF_INET6, dualstack_ipv6=True); l.listen(5)
+while True:
+    c, _ = l.accept()
+    try:
+        t = ctx.wrap_socket(c, server_side=True); b = b""
+        while True:
+            x = t.recv(65535)
+            if not x: break
+            b += x
+        open(sys.argv[4], "ab").write(b + b"\n")
+    except Exception as e:
+        open(sys.argv[4], "ab").write(("ERR %s\n" % e).encode())
+PY
+SINK_PIDS="$SINK_PIDS $!"
+sleep 1
+
+SVIF_BIN="$(command -v aoex-svif || true)"
+SVIF_CHANNEL=""
+if [ -n "$SVIF_BIN" ]; then
+  SVIF_CHANNEL=$(printf '\n[channel.itsm]\nkind = "svif"\nvia = "cli"\nbin = "%s"\nstore = "%s/svif.redb"\nservice = "batch"\n' "$SVIF_BIN" "$T")
+fi
+
+# a scratch estate: no real $AO_HOME or $AO_DATA is read or written
+export AO_HOME="$T/home" AO_DATA="$T/data"
+mkdir -p "$T/config/ao" "$AO_HOME" "$AO_DATA"
+export AO_NOTIFY_CONFIG="$T/config/ao/notify.toml" AO_NOTIFY_STATE="$T/state.json"
+cat > "$AO_NOTIFY_CONFIG" <<EOF
+[channel.mail]
+kind = "smtp"
+host = "127.0.0.1"
+port = 11025
+tls = "none"
+from = "AO <ao@live.test>"
+to = ["ops@live.test"]
+
+[channel.push]
+kind = "ntfy"
+url = "http://127.0.0.1:18080"
+topic = "ao-live"
+
+[channel.am]
+kind = "alertmanager"
+url = "http://127.0.0.1:19093"
+labels = { team = "live" }
+
+[channel.gotify]
+kind = "gotify"
+url = "http://127.0.0.1:18081"
+token = "env:GOTIFY_TOKEN"
+
+[channel.matrix]
+kind = "matrix"
+homeserver = "http://127.0.0.1:16167"
+room = "#ops:localhost"
+access_token = "env:MX_TOKEN"
+
+[channel.syslog-udp]
+kind = "syslog"
+address = "127.0.0.1:$UDP"
+
+[channel.syslog-tcp]
+kind = "syslog"
+address = "127.0.0.1:$TCP"
+transport = "tcp"
+format = "cef"
+
+[channel.syslog-tls]
+kind = "syslog"
+address = "localhost:$TLS"
+transport = "tls"
+ca_file = "$T/ca.pem"
+$SVIF_CHANNEL
+EOF
+
+ALL="--channel mail --channel push --channel am --channel gotify --channel matrix --channel syslog-udp --channel syslog-tcp --channel syslog-tls"
+[ -n "$SVIF_CHANNEL" ] && ALL="$ALL --channel itsm"
+# shellcheck disable=SC2086
+"$AOEX_AO" notify send --event wfen.run.failed --severity error --title 'live run r9 failed' --text 'step load exited 3' --field run=r9 --field card=nightly $ALL > "$T/send.out" 2>&1
+cat "$T/send.out"
+sleep 2
+
+curl -fsS "http://127.0.0.1:18025/api/v1/search?query=subject:%22live%20run%20r9%20failed%22" | grep -q '\[AO\] \[error\] live run r9 failed' && ok "smtp → mailpit" || no "smtp → mailpit"
+curl -fsS "http://127.0.0.1:18080/ao-live/json?poll=1" | grep -q '\[ERROR\] live run r9 failed' && ok "ntfy" || no "ntfy"
+curl -fsS "http://127.0.0.1:19093/api/v2/alerts?filter=team%3D%22live%22" | grep -q '"alertname":"wfen.run"' && ok "alertmanager firing" || no "alertmanager firing"
+curl -fsS -u admin:live-only-pass "http://127.0.0.1:18081/message" | grep -q 'live run r9 failed' && ok "gotify" || no "gotify"
+curl -fsS -H "Authorization: Bearer $MX_TOKEN" "http://127.0.0.1:16167/_matrix/client/v3/rooms/$(python3 -c 'import sys,urllib.parse; print(urllib.parse.quote(sys.argv[1]))' "$MX_ROOM")/messages?dir=b&limit=5" | grep -q 'live run r9 failed' && ok "matrix (alias resolved)" || no "matrix"
+grep -q 'wfen.run.failed \[ao@32473 event="wfen.run.failed"' "$T/udp.log" 2>/dev/null && ok "syslog udp rfc5424" || no "syslog udp"
+grep -q 'CEF:0|AO|wfen|' "$T/tcp.log" 2>/dev/null && ok "syslog tcp cef" || no "syslog tcp"
+grep -q '\[ERROR\] live run r9 failed' "$T/tls.log" 2>/dev/null && ok "syslog tls (private CA)" || no "syslog tls"
+if [ -n "$SVIF_CHANNEL" ]; then
+  grep -qE '^itsm +svif +ok +opened INC-' "$T/send.out" && ok "svif incident opened" || no "svif incident opened"
+fi
+
+# the resolution: Alertmanager ends the alert, svif resolves the incident
+# shellcheck disable=SC2086
+"$AOEX_AO" notify send --event wfen.run.recovered --severity info --title 'live run r9 recovered' --field run=r9 --channel am $([ -n "$SVIF_CHANNEL" ] && echo --channel itsm) > "$T/resolve.out" 2>&1
+cat "$T/resolve.out"
+sleep 2
+if curl -fsS "http://127.0.0.1:19093/api/v2/alerts?filter=team%3D%22live%22&active=true" | grep -q '"alertname":"wfen.run"'; then no "alertmanager resolved"; else ok "alertmanager resolved"; fi
+if [ -n "$SVIF_CHANNEL" ]; then
+  grep -qE '^itsm +svif +ok +resolved INC-' "$T/resolve.out" && ok "svif incident resolved" || no "svif incident resolved"
+fi
+
+echo "notify-live: $pass passed, $fail failed"
+[ "$fail" = 0 ]
