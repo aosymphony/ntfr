@@ -1,0 +1,917 @@
+//! ROUTES PER FAMILY (user-approved 2026-10-31).
+//!
+//! A route sends the events it selects to channels:
+//!
+//! ```toml
+//! [[route]]
+//! name = "failures"                 # what a family's route of the same name replaces
+//! events = ["run.failed", "sla.breach", "moni.problem.*"]
+//! min_severity = "warning"          # info | warning | error | critical
+//! runs = ["nightly-*"]              # globs over the event's fields run,
+//! commands = ["prot backup*"]       #   command and card — each list, when
+//! cards = ["backup-*"]              #   given, must match
+//! when = "out-of-hours"             # always (default) | in-hours | out-of-hours
+//! calendar = "office"               # the calendar `when` reads (default office)
+//! throttle = "5m"                   # at most one message per key per 5 minutes
+//! throttle_key = ["run"]            # the fields of the key (default: event + subject)
+//! channels = ["oncall-pd", "ops-mail"]
+//! ```
+//!
+//! An event pattern is a glob over the event's full name (`wfen.run.failed`)
+//! or its kind (`run.failed`); a standard event ([`crate::STANDARD_EVENTS`])
+//! stands for the kinds the families raise for it (`sla.breach` =
+//! `sla.breached`, `sla.missed`).
+//!
+//! THE LAYERS (the Configuration window's precedence): family ao's routes
+//! (`$AO_HOME/config/ao/notify.toml`) < the product the event is for (its
+//! `family` field, when another family raised it — wfen running a prot card)
+//! < the family that raised it (`$AO_HOME/config/<family>/notify.toml`). A
+//! higher layer's route of the same `name` REPLACES the lower one's, `off =
+//! true` switches it off; for an event, the HIGHEST layer with a matching
+//! route decides; an ao route with `forced = true` applies whatever the
+//! layers above say, and cannot be replaced or switched off.
+//!
+//! A resolution (`Action::Resolve`) passes the time window and the throttle:
+//! what was opened is always closed.
+
+use std::collections::BTreeMap;
+use std::path::{Path, PathBuf};
+
+use chrono::{DateTime, Datelike, Timelike, Utc};
+use serde::Deserialize;
+
+use crate::state::{self, State};
+use crate::{family_routes_path, Action, Config, Delivery, Event, Severity, STANDARD_EVENTS};
+
+/// `always | in-hours | out-of-hours`
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum When {
+    #[default]
+    Always,
+    InHours,
+    OutOfHours,
+}
+
+impl When {
+    pub fn word(self) -> &'static str {
+        match self {
+            When::Always => "always",
+            When::InHours => "in-hours",
+            When::OutOfHours => "out-of-hours",
+        }
+    }
+}
+
+/// The calendar a route reads when it has no `calendar`.
+pub const DEFAULT_CALENDAR: &str = "office";
+
+/// Which events go to which channels.
+#[derive(Debug, Clone, Default, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Route {
+    #[serde(default)]
+    pub name: Option<String>,
+    #[serde(default)]
+    pub events: Vec<String>,
+    #[serde(default)]
+    pub min_severity: Severity,
+    #[serde(default)]
+    pub channels: Vec<String>,
+    #[serde(default)]
+    pub runs: Vec<String>,
+    #[serde(default)]
+    pub commands: Vec<String>,
+    #[serde(default)]
+    pub cards: Vec<String>,
+    #[serde(default)]
+    pub when: When,
+    #[serde(default)]
+    pub calendar: Option<String>,
+    #[serde(default)]
+    pub throttle: Option<String>,
+    #[serde(default)]
+    pub throttle_key: Vec<String>,
+    /// family ao only: no family can replace it or switch it off
+    #[serde(default)]
+    pub forced: bool,
+    /// a family's: switch off the lower layer's route of this `name`
+    #[serde(default)]
+    pub off: bool,
+}
+
+/// A glob: `*` any run of characters, `?` one.
+pub fn glob(pattern: &str, s: &str) -> bool {
+    let (p, t): (Vec<char>, Vec<char>) = (pattern.chars().collect(), s.chars().collect());
+    let (mut pi, mut ti, mut star, mut mark) = (0usize, 0usize, None::<usize>, 0usize);
+    while ti < t.len() {
+        if pi < p.len() && (p[pi] == '?' || p[pi] == t[ti]) {
+            pi += 1;
+            ti += 1;
+        } else if pi < p.len() && p[pi] == '*' {
+            star = Some(pi);
+            mark = ti;
+            pi += 1;
+        } else if let Some(s) = star {
+            pi = s + 1;
+            mark += 1;
+            ti = mark;
+        } else {
+            return false;
+        }
+    }
+    while pi < p.len() && p[pi] == '*' {
+        pi += 1;
+    }
+    pi == p.len()
+}
+
+/// Does an event pattern select the event `source.kind`?
+pub fn event_matches(pattern: &str, source: &str, kind: &str) -> bool {
+    let p = pattern.trim();
+    if p == "*" {
+        return true;
+    }
+    let full = format!("{source}.{kind}");
+    if glob(p, &full) || glob(p, kind) {
+        return true;
+    }
+    // a standard event, bare or with its family
+    let (fam, bare) = match p.split_once('.') {
+        Some((f, rest)) if f == source && STANDARD_EVENTS.iter().any(|(n, _, _)| *n == rest) => (Some(f), rest),
+        _ => (None, p),
+    };
+    let _ = fam;
+    STANDARD_EVENTS.iter().any(|(n, kinds, _)| *n == bare && kinds.contains(&kind))
+}
+
+/// A resolution goes where its trigger went: a pattern of the same stem
+/// (`run.failed` for `run.recovered`, `moni.problem.opened` for
+/// `moni.problem.resolved`).
+fn same_stem(pattern: &str, ev: &Event) -> bool {
+    let p = pattern.trim();
+    let bare = p.strip_prefix(&format!("{}.", ev.source)).unwrap_or(p);
+    bare.rsplit_once('.').is_some_and(|(stem, _)| stem == ev.stem())
+}
+
+/// The older form: `*`, `prefix.*` or the exact name.
+pub fn pattern_matches(pattern: &str, name: &str) -> bool {
+    match name.split_once('.') {
+        Some((s, k)) => event_matches(pattern, s, k),
+        None => glob(pattern.trim(), name),
+    }
+}
+
+impl Route {
+    /// `name`, else `#<n>` (its place in its file, from 1)
+    pub fn label(&self, index: usize) -> String {
+        self.name.clone().unwrap_or_else(|| format!("#{}", index + 1))
+    }
+
+    /// Event, severity and the name globs (the window and the throttle are
+    /// the dispatcher's).
+    pub fn matches(&self, ev: &Event) -> bool {
+        if self.off || ev.severity < self.min_severity && ev.action != Action::Resolve {
+            return false;
+        }
+        if !self.events.iter().any(|p| event_matches(p, &ev.source, &ev.kind) || ev.action == Action::Resolve && same_stem(p, ev)) {
+            return false;
+        }
+        let globs = |pats: &[String], field: &str| pats.is_empty() || ev.fields.get(field).is_some_and(|v| pats.iter().any(|p| glob(p, v)));
+        globs(&self.runs, "run") && globs(&self.commands, "command") && globs(&self.cards, "card")
+    }
+
+    /// The throttle window in seconds.
+    pub fn throttle_secs(&self) -> Result<Option<i64>, String> {
+        self.throttle.as_deref().map(duration_secs).transpose()
+    }
+
+    /// The key the throttle counts per: the `throttle_key` fields' values,
+    /// else the event's name and subject.
+    pub fn throttle_key_of(&self, ev: &Event) -> String {
+        if self.throttle_key.is_empty() {
+            return format!("{}:{}", ev.name(), ev.subject());
+        }
+        self.throttle_key.iter().map(|f| format!("{f}={}", ev.fields.get(f).map(String::as_str).unwrap_or(""))).collect::<Vec<_>>().join(",")
+    }
+}
+
+/// `30s | 5m | 2h | 1d` (a bare number is seconds)
+pub fn duration_secs(s: &str) -> Result<i64, String> {
+    let t = s.trim();
+    let (n, unit) = t.split_at(t.find(|c: char| !c.is_ascii_digit()).unwrap_or(t.len()));
+    let n: i64 = n.parse().map_err(|_| format!("throttle `{s}`: a number and s | m | h | d (5m)"))?;
+    let m = match unit {
+        "" | "s" => 1,
+        "m" => 60,
+        "h" => 3600,
+        "d" => 86_400,
+        _ => return Err(format!("throttle `{s}`: a number and s | m | h | d (5m)")),
+    };
+    Ok(n * m)
+}
+
+// ── calendars ──────────────────────────────────────────────────────────
+
+/// A string or a list of them.
+#[derive(Debug, Clone, Deserialize)]
+#[serde(untagged)]
+pub enum OneOrMany {
+    One(String),
+    Many(Vec<String>),
+}
+
+impl OneOrMany {
+    fn list(&self) -> Vec<String> {
+        match self {
+            OneOrMany::One(s) => vec![s.clone()],
+            OneOrMany::Many(v) => v.clone(),
+        }
+    }
+}
+
+/// Business hours: the days, the hours on them, the holidays, in a time
+/// zone (daylight saving included).
+///
+/// ```toml
+/// [calendar.office]
+/// timezone = "Europe/Berlin"        # IANA name (default UTC)
+/// days = ["mon-fri"]                # mon … sun, ranges allowed (default mon-fri)
+/// hours = ["08:00-12:00", "13:00-18:00"]   # (default 08:00-18:00)
+/// holidays = ["2026-12-24", "2026-12-25"]  # out of hours all day
+/// ```
+#[derive(Debug, Clone, Default, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Calendar {
+    #[serde(default)]
+    pub timezone: Option<String>,
+    #[serde(default)]
+    pub days: Vec<String>,
+    #[serde(default)]
+    pub hours: Option<OneOrMany>,
+    #[serde(default)]
+    pub holidays: Vec<String>,
+}
+
+const DAYS: [&str; 7] = ["mon", "tue", "wed", "thu", "fri", "sat", "sun"];
+
+fn day_set(days: &[String]) -> Result<[bool; 7], String> {
+    let mut set = [false; 7];
+    let list: Vec<String> = if days.is_empty() { vec!["mon-fri".into()] } else { days.to_vec() };
+    for d in &list {
+        let d = d.trim().to_ascii_lowercase();
+        let idx = |x: &str| DAYS.iter().position(|n| x.starts_with(n)).ok_or_else(|| format!("day `{x}`: mon | tue | wed | thu | fri | sat | sun (ranges: mon-fri)"));
+        match d.split_once('-') {
+            Some((a, b)) => {
+                let (a, b) = (idx(a)?, idx(b)?);
+                let mut i = a;
+                loop {
+                    set[i] = true;
+                    if i == b {
+                        break;
+                    }
+                    i = (i + 1) % 7;
+                }
+            }
+            None => set[idx(&d)?] = true,
+        }
+    }
+    Ok(set)
+}
+
+fn minutes(hm: &str) -> Result<u32, String> {
+    let (h, m) = hm.trim().split_once(':').ok_or_else(|| format!("`{hm}`: HH:MM"))?;
+    let (h, m): (u32, u32) = (h.parse().map_err(|_| format!("`{hm}`: HH:MM"))?, m.parse().map_err(|_| format!("`{hm}`: HH:MM"))?);
+    if h > 24 || m > 59 || (h == 24 && m > 0) {
+        return Err(format!("`{hm}`: HH:MM, 00:00 … 24:00"));
+    }
+    Ok(h * 60 + m)
+}
+
+fn spans(c: &Calendar) -> Result<Vec<(u32, u32)>, String> {
+    let list = c.hours.as_ref().map(OneOrMany::list).unwrap_or_else(|| vec!["08:00-18:00".into()]);
+    list.iter()
+        .map(|r| {
+            let (a, b) = r.split_once('-').ok_or_else(|| format!("hours `{r}`: HH:MM-HH:MM"))?;
+            let (a, b) = (minutes(a)?, minutes(b)?);
+            if a >= b {
+                return Err(format!("hours `{r}`: the end comes after the start (split a night into two ranges)"));
+            }
+            Ok((a, b))
+        })
+        .collect()
+}
+
+impl Calendar {
+    pub fn tz(&self) -> Result<chrono_tz::Tz, String> {
+        let name = self.timezone.as_deref().unwrap_or("UTC");
+        name.parse::<chrono_tz::Tz>().map_err(|_| format!("timezone `{name}`: an IANA name (Europe/Berlin, America/New_York, UTC)"))
+    }
+
+    pub fn problems(&self) -> Vec<String> {
+        let mut out = Vec::new();
+        if let Err(e) = self.tz() {
+            out.push(e);
+        }
+        if let Err(e) = day_set(&self.days) {
+            out.push(e);
+        }
+        if let Err(e) = spans(self) {
+            out.push(e);
+        }
+        for h in &self.holidays {
+            if chrono::NaiveDate::parse_from_str(h, "%Y-%m-%d").is_err() {
+                out.push(format!("holiday `{h}`: YYYY-MM-DD"));
+            }
+        }
+        out
+    }
+
+    /// `08:00-12:00, 13:00-18:00`
+    pub fn hours_text(&self) -> String {
+        self.hours.as_ref().map(OneOrMany::list).unwrap_or_else(|| vec!["08:00-18:00".into()]).join(", ")
+    }
+
+    /// Is `at` in business hours?
+    pub fn in_hours(&self, at: DateTime<Utc>) -> Result<bool, String> {
+        let local = at.with_timezone(&self.tz()?);
+        let date = local.date_naive().format("%Y-%m-%d").to_string();
+        if self.holidays.iter().any(|h| h.trim() == date) {
+            return Ok(false);
+        }
+        if !day_set(&self.days)?[local.weekday().num_days_from_monday() as usize] {
+            return Ok(false);
+        }
+        let m = local.hour() * 60 + local.minute();
+        Ok(spans(self)?.iter().any(|(a, b)| m >= *a && m < *b))
+    }
+}
+
+// ── the family files ───────────────────────────────────────────────────
+
+/// A family's `notify.toml`: routes only.
+#[derive(Debug, Clone, Default, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct FamilyRoutes {
+    #[serde(default)]
+    pub route: Vec<Route>,
+}
+
+impl FamilyRoutes {
+    /// Parse a family's file; channels and calendars there are refused by
+    /// name (they are central).
+    pub fn parse(text: &str, central: &str) -> Result<Self, String> {
+        let v: toml::Table = toml::from_str(text).map_err(|e| e.to_string())?;
+        for k in ["channel", "calendar"] {
+            if v.contains_key(k) {
+                return Err(format!("[{k}.…] belongs in the central file {central} — a family's file holds routes only"));
+            }
+        }
+        toml::from_str(text).map_err(|e| e.to_string())
+    }
+
+    /// Read it; `Ok(None)` when there is none.
+    pub fn read(path: &Path, central: &str) -> Result<Option<Self>, String> {
+        match std::fs::read_to_string(path) {
+            Ok(t) => Self::parse(&t, central).map(Some).map_err(|e| format!("{}: {e}", path.display())),
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(None),
+            Err(e) => Err(format!("{}: {e}", path.display())),
+        }
+    }
+}
+
+/// What is wrong with a family's routes (`ao`: the defaults).
+pub fn check_routes(routes: &[Route], family: &str, cfg: &Config) -> Vec<String> {
+    route_problems(routes, family, cfg, family == "ao")
+}
+
+/// What is wrong with a layer's routes.
+pub(crate) fn route_problems(routes: &[Route], layer: &str, cfg: &Config, is_ao: bool) -> Vec<String> {
+    let mut out = Vec::new();
+    let mut names: BTreeMap<&str, usize> = BTreeMap::new();
+    for (i, r) in routes.iter().enumerate() {
+        let at = format!("{layer} route {}", r.label(i));
+        if let Some(n) = &r.name {
+            *names.entry(n).or_default() += 1;
+        }
+        if r.off {
+            if r.name.is_none() {
+                out.push(format!("{at}: `off` needs the `name` of the route it switches off"));
+            }
+            if is_ao {
+                out.push(format!("{at}: `off` is for a family's file — in ao's, delete the route"));
+            }
+            continue;
+        }
+        if r.forced && !is_ao {
+            out.push(format!("{at}: `forced` is family ao's only"));
+        }
+        if r.events.is_empty() {
+            out.push(format!("{at}: names no events"));
+        }
+        if r.channels.is_empty() {
+            out.push(format!("{at}: names no channels"));
+        }
+        for ch in &r.channels {
+            if !cfg.channel.contains_key(ch) {
+                out.push(format!("{at}: no channel `{ch}`{}", cfg.path.as_ref().map(|p| format!(" in {}", p.display())).unwrap_or_default()));
+            }
+        }
+        if r.when != When::Always {
+            let c = r.calendar.as_deref().unwrap_or(DEFAULT_CALENDAR);
+            if !cfg.calendar.contains_key(c) {
+                out.push(format!("{at}: when = \"{}\" needs a calendar `{c}` ([calendar.{c}] in the central file)", r.when.word()));
+            }
+        } else if let Some(c) = &r.calendar {
+            if !cfg.calendar.contains_key(c) {
+                out.push(format!("{at}: no calendar `{c}`"));
+            }
+        }
+        if let Err(e) = r.throttle_secs() {
+            out.push(format!("{at}: {e}"));
+        }
+    }
+    for (n, c) in names {
+        if c > 1 {
+            out.push(format!("{layer}: {c} routes are named `{n}`"));
+        }
+    }
+    out
+}
+
+// ── the effective routes ───────────────────────────────────────────────
+
+/// One layer of routes.
+#[derive(Debug, Clone)]
+pub struct Layer {
+    /// the family whose routes they are (`ao` for the defaults)
+    pub family: String,
+    /// `ao` | `product` | `family`
+    pub role: &'static str,
+    pub path: Option<PathBuf>,
+    pub routes: Vec<Route>,
+}
+
+/// How a route stands in the effective set.
+#[derive(Debug, Clone, PartialEq)]
+pub enum Status {
+    /// a route of the family's own layer
+    Own,
+    /// a lower layer's, in force
+    Inherited,
+    /// family ao's forced route
+    Forced,
+    /// a higher layer's route of the same name replaces it
+    Replaced { by: String },
+    /// a higher layer switched it off
+    Off { by: String },
+}
+
+impl Status {
+    pub fn word(&self) -> String {
+        match self {
+            Status::Own => "own".into(),
+            Status::Inherited => "inherited".into(),
+            Status::Forced => "forced".into(),
+            Status::Replaced { by } => format!("replaced by {by}"),
+            Status::Off { by } => format!("off in {by}"),
+        }
+    }
+    pub fn active(&self) -> bool {
+        matches!(self, Status::Own | Status::Inherited | Status::Forced)
+    }
+}
+
+#[derive(Debug, Clone)]
+pub struct EffectiveRoute {
+    /// the layer's place: 0 ao, 1 product, 2 family
+    pub rank: usize,
+    pub family: String,
+    pub path: Option<PathBuf>,
+    pub index: usize,
+    pub route: Route,
+    pub status: Status,
+}
+
+impl EffectiveRoute {
+    pub fn label(&self) -> String {
+        format!("{}:{}", self.family, self.route.label(self.index))
+    }
+}
+
+/// The routes in force for one family (and the product its event is for).
+#[derive(Debug, Clone)]
+pub struct Effective<'c> {
+    pub cfg: &'c Config,
+    pub layers: Vec<Layer>,
+    /// a family file that could not be read (its layer is left out)
+    pub problems: Vec<String>,
+    /// the state file (throttles, open alerts)
+    pub state_path: PathBuf,
+}
+
+/// What one route did with one event.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Decision {
+    pub route: String,
+    pub file: Option<PathBuf>,
+    /// `sent` | `outside its window (…)` | `throttled (… s to go)` | `shadowed by <family>`
+    pub verdict: String,
+    pub channels: Vec<String>,
+}
+
+/// The outcome of a dispatch.
+#[derive(Debug, Clone, Default)]
+pub struct Dispatch {
+    pub decisions: Vec<Decision>,
+    pub deliveries: Vec<Delivery>,
+    pub problems: Vec<String>,
+}
+
+impl<'c> Effective<'c> {
+    /// Family ao's routes, the product's (when another family) and the
+    /// family's own. A family file that cannot be read is a PROBLEM and its
+    /// layer is left out — the defaults still deliver.
+    pub fn load(cfg: &'c Config, family: &str, product: Option<&str>) -> Result<Self, String> {
+        let central = cfg.path.clone().unwrap_or_else(crate::config_path);
+        let mut e = Effective { cfg, layers: vec![Layer { family: "ao".into(), role: "ao", path: cfg.path.clone(), routes: cfg.route.clone() }], problems: Vec::new(), state_path: state::path() };
+        let add = |fam: &str, role: &'static str, e: &mut Effective| {
+            let p = family_routes_path(&central, fam);
+            match FamilyRoutes::read(&p, &central.display().to_string()) {
+                Ok(Some(f)) => {
+                    let probs = route_problems(&f.route, fam, cfg, false);
+                    if probs.is_empty() {
+                        e.layers.push(Layer { family: fam.into(), role, path: Some(p), routes: f.route });
+                    } else {
+                        e.problems.push(format!("{}: {}", p.display(), probs.join("; ")));
+                    }
+                }
+                Ok(None) => e.layers.push(Layer { family: fam.into(), role, path: None, routes: Vec::new() }),
+                Err(err) => e.problems.push(err),
+            }
+        };
+        if let Some(p) = product.filter(|p| !p.is_empty() && *p != family && *p != "ao") {
+            add(p, "product", &mut e);
+        }
+        if family != "ao" && !family.is_empty() {
+            add(family, "family", &mut e);
+        }
+        Ok(e)
+    }
+
+    /// An `Effective` over the given layers (tests, a candidate file).
+    pub fn with_layers(cfg: &'c Config, layers: Vec<Layer>, state_path: PathBuf) -> Self {
+        Effective { cfg, layers, problems: Vec::new(), state_path }
+    }
+
+    /// Every route of every layer, with how it stands.
+    pub fn routes(&self) -> Vec<EffectiveRoute> {
+        let top = self.layers.len().saturating_sub(1);
+        let mut out = Vec::new();
+        for (rank, l) in self.layers.iter().enumerate() {
+            for (i, r) in l.routes.iter().enumerate() {
+                if r.off {
+                    continue;
+                }
+                let above = r.name.as_ref().and_then(|n| self.layers[rank + 1..].iter().rev().find_map(|h| h.routes.iter().find(|x| x.name.as_ref() == Some(n)).map(|x| (h.family.clone(), x.off))));
+                let status = if r.forced && rank == 0 {
+                    Status::Forced
+                } else {
+                    match above {
+                        Some((by, true)) => Status::Off { by },
+                        Some((by, false)) => Status::Replaced { by },
+                        None if rank == top && rank > 0 => Status::Own,
+                        None if rank == top && self.layers.len() == 1 => Status::Own,
+                        None => Status::Inherited,
+                    }
+                };
+                out.push(EffectiveRoute { rank, family: l.family.clone(), path: l.path.clone(), index: i, route: r.clone(), status });
+            }
+        }
+        out
+    }
+
+    /// Which routes take `ev`, and why the others do not (no deliveries).
+    pub fn decide(&self, ev: &Event, now: DateTime<Utc>, st: &mut State, apply_throttle: bool) -> Vec<Decision> {
+        let routes = self.routes();
+        let matching: Vec<&EffectiveRoute> = routes.iter().filter(|r| r.status.active() && r.route.matches(ev)).collect();
+        let top = matching.iter().filter(|r| r.status != Status::Forced).map(|r| r.rank).max();
+        let resolve = ev.action == Action::Resolve;
+        let mut out = Vec::new();
+        for r in matching {
+            let mut d = Decision { route: r.label(), file: r.path.clone(), verdict: "sent".into(), channels: r.route.channels.clone() };
+            if r.status != Status::Forced && Some(r.rank) != top {
+                d.verdict = format!("shadowed by {}", self.layers[top.unwrap_or(0)].family);
+                d.channels.clear();
+                out.push(d);
+                continue;
+            }
+            if !resolve && r.route.when != When::Always {
+                let name = r.route.calendar.as_deref().unwrap_or(DEFAULT_CALENDAR);
+                let inside = self.cfg.calendar.get(name).ok_or_else(|| format!("no calendar `{name}`")).and_then(|c| c.in_hours(now));
+                let want = r.route.when == When::InHours;
+                match inside {
+                    Ok(i) if i != want => {
+                        d.verdict = format!("outside its window ({} by calendar {name})", if i { "in hours" } else { "out of hours" });
+                        d.channels.clear();
+                    }
+                    Ok(_) => {}
+                    Err(e) => {
+                        d.verdict = format!("window: {e}");
+                        d.channels.clear();
+                    }
+                }
+            }
+            if !resolve && apply_throttle && !d.channels.is_empty() {
+                if let Ok(Some(w)) = r.route.throttle_secs() {
+                    if let Err(left) = st.throttle(&r.label(), &r.route.throttle_key_of(ev), w, now.timestamp()) {
+                        d.verdict = format!("throttled ({left} s to go)");
+                        d.channels.clear();
+                    }
+                }
+            }
+            out.push(d);
+        }
+        out
+    }
+
+    /// Deliver `ev` where the effective routes say, now.
+    pub fn dispatch(&self, ev: &Event) -> Dispatch {
+        self.dispatch_at(ev, Utc::now(), true)
+    }
+
+    /// [`Effective::dispatch`] at `now`; `apply_throttle = false` for a test.
+    pub fn dispatch_at(&self, ev: &Event, now: DateTime<Utc>, apply_throttle: bool) -> Dispatch {
+        let mut out = Dispatch { problems: self.problems.clone(), ..Default::default() };
+        let routes = self.routes();
+        let needs_state = routes.iter().any(|r| r.route.throttle.is_some()) || self.cfg.channel.values().any(|c| matches!(c, crate::Channel::Svif(_) | crate::Channel::Alertmanager(_)));
+        // phase 1, under the lock: the decisions (and the throttles they take)
+        let (decisions, snapshot) = if needs_state {
+            let ((d, s), p) = state::with(&self.state_path, now.timestamp(), |st| {
+                let d = self.decide(ev, now, st, apply_throttle);
+                (d, st.clone())
+            });
+            out.problems.extend(p);
+            (d, s)
+        } else {
+            let mut st = State::default();
+            (self.decide(ev, now, &mut st, apply_throttle), st)
+        };
+        let mut names: Vec<String> = Vec::new();
+        for d in &decisions {
+            for c in &d.channels {
+                if !names.contains(c) {
+                    names.push(c.clone());
+                }
+            }
+        }
+        out.decisions = decisions;
+        if names.is_empty() {
+            return out;
+        }
+        // the deliveries, outside the lock
+        let mut local = snapshot.clone();
+        local.dirty = false;
+        out.deliveries = self.cfg.deliver_with(ev, &names, &mut local);
+        // phase 2: what the stateful destinations opened or closed
+        if needs_state && local.dirty {
+            let before = snapshot.open;
+            let after = local.open;
+            let (_, p) = state::with(&self.state_path, now.timestamp(), |st| {
+                for (k, o) in &after {
+                    if before.get(k) != Some(o) {
+                        st.open.insert(k.clone(), o.clone());
+                        st.dirty = true;
+                    }
+                }
+                for k in before.keys().filter(|k| !after.contains_key(*k)) {
+                    st.open.remove(k);
+                    st.dirty = true;
+                }
+            });
+            out.problems.extend(p);
+        }
+        out
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use chrono::TimeZone;
+
+    fn cfg() -> Config {
+        Config::parse(
+            r#"
+[channel.mail]
+kind = "webhook"
+url = "http://127.0.0.1:1/mail"
+[channel.pd]
+kind = "webhook"
+url = "http://127.0.0.1:1/pd"
+[channel.chat]
+kind = "webhook"
+url = "http://127.0.0.1:1/chat"
+[channel.audit]
+kind = "webhook"
+url = "http://127.0.0.1:1/audit"
+
+[calendar.office]
+timezone = "Europe/Berlin"
+days = ["mon-fri"]
+hours = ["08:00-12:00", "13:00-18:00"]
+holidays = ["2026-12-25"]
+
+[[route]]
+name = "failures"
+events = ["run.failed", "sla.breach"]
+min_severity = "warning"
+channels = ["mail"]
+
+[[route]]
+name = "chatter"
+events = ["*"]
+channels = ["chat"]
+
+[[route]]
+name = "audit"
+events = ["access.refused", "legal-hold.*"]
+channels = ["audit"]
+forced = true
+"#,
+        )
+        .unwrap()
+    }
+
+    fn layer(family: &str, role: &'static str, text: &str) -> Layer {
+        Layer { family: family.into(), role, path: Some(PathBuf::from(format!("/c/{family}/notify.toml"))), routes: FamilyRoutes::parse(text, "/c/ao/notify.toml").unwrap().route }
+    }
+
+    fn eff<'a>(c: &'a Config, more: Vec<Layer>) -> Effective<'a> {
+        let mut layers = vec![Layer { family: "ao".into(), role: "ao", path: None, routes: c.route.clone() }];
+        layers.extend(more);
+        Effective::with_layers(c, layers, PathBuf::from("/nonexistent/state.json"))
+    }
+
+    fn sent(e: &Effective, ev: &Event, at: DateTime<Utc>) -> Vec<String> {
+        let mut st = State::default();
+        let mut v: Vec<String> = e.decide(ev, at, &mut st, true).into_iter().filter(|d| d.verdict == "sent").flat_map(|d| d.channels).collect();
+        v.dedup();
+        v
+    }
+
+    fn monday_10() -> DateTime<Utc> {
+        // Monday 2026-11-02 10:00 Berlin = 09:00 UTC
+        Utc.with_ymd_and_hms(2026, 11, 2, 9, 0, 0).unwrap()
+    }
+
+    #[test]
+    fn globs_and_standard_events() {
+        assert!(glob("nightly-*", "nightly-eu"));
+        assert!(glob("a?c*", "abcdef"));
+        assert!(!glob("nightly-*", "daily"));
+        assert!(event_matches("run.failed", "wfen", "run.failed"));
+        assert!(event_matches("wfen.run.*", "wfen", "run.held"));
+        assert!(!event_matches("prot.*", "wfen", "run.failed"));
+        assert!(event_matches("sla.breach", "wfen", "sla.missed"));
+        assert!(event_matches("wfen.sla.warning", "wfen", "sla.at-risk"));
+        assert!(!event_matches("sla.warning", "wfen", "sla.breached"));
+        assert!(pattern_matches("wfen.sla.*", "wfen.sla.breached"));
+    }
+
+    #[test]
+    fn the_defaults_reach_every_family() {
+        let c = cfg();
+        let e = eff(&c, vec![layer("prot", "family", "")]);
+        let ev = Event::new("prot", "run.failed", Severity::Error, "x");
+        assert_eq!(sent(&e, &ev, monday_10()), vec!["mail", "chat"]);
+        assert!(e.routes().iter().all(|r| r.status != Status::Own));
+    }
+
+    #[test]
+    fn a_family_route_replaces_switches_off_and_shadows() {
+        let c = cfg();
+        let wfen = layer(
+            "wfen",
+            "family",
+            r#"
+[[route]]
+name = "failures"
+events = ["run.failed"]
+runs = ["nightly-*"]
+channels = ["pd"]
+
+[[route]]
+name = "chatter"
+off = true
+
+[[route]]
+name = "no-audit"
+events = ["access.refused"]
+channels = ["chat"]
+"#,
+        );
+        let e = eff(&c, vec![wfen]);
+        let st: BTreeMap<String, String> = e.routes().into_iter().map(|r| (r.label(), r.status.word())).collect();
+        assert_eq!(st["ao:failures"], "replaced by wfen");
+        assert_eq!(st["ao:chatter"], "off in wfen");
+        assert_eq!(st["ao:audit"], "forced");
+        assert_eq!(st["wfen:failures"], "own");
+        let nightly = Event::new("wfen", "run.failed", Severity::Error, "x").field("run", "nightly-eu");
+        assert_eq!(sent(&e, &nightly, monday_10()), vec!["pd"]);
+        // another run: wfen's route does not match, ao's `failures` is replaced → nobody
+        let other = Event::new("wfen", "run.failed", Severity::Error, "x").field("run", "adhoc-1");
+        assert!(sent(&e, &other, monday_10()).is_empty());
+        // forced: the audit route applies beside the family's own
+        let refused = Event::new("wfen", "access.refused", Severity::Warning, "x");
+        assert_eq!(sent(&e, &refused, monday_10()), vec!["audit", "chat"]);
+        // shadowing: wfen's route for an event makes ao's for it silent
+        let mut stt = State::default();
+        let d = e.decide(&refused, monday_10(), &mut stt, true);
+        assert!(d.iter().all(|d| !d.verdict.starts_with("shadowed")));
+    }
+
+    #[test]
+    fn the_most_specific_layer_decides_and_the_product_sits_between() {
+        let c = cfg();
+        let prot = layer("prot", "product", "[[route]]\nname = \"prot-failures\"\nevents = [\"run.failed\"]\ncards = [\"backup-*\"]\nchannels = [\"pd\"]\n");
+        let e = eff(&c, vec![prot, layer("wfen", "family", "")]);
+        let ev = Event::new("wfen", "run.failed", Severity::Error, "x").field("card", "backup-db").field("family", "prot");
+        let mut st = State::default();
+        let d = e.decide(&ev, monday_10(), &mut st, true);
+        let v: Vec<(String, String)> = d.iter().map(|d| (d.route.clone(), d.verdict.clone())).collect();
+        assert!(v.contains(&("ao:failures".into(), "shadowed by prot".into())), "{v:?}");
+        assert!(v.contains(&("prot:prot-failures".into(), "sent".into())), "{v:?}");
+    }
+
+    #[test]
+    fn time_windows_follow_the_calendar_with_its_time_zone() {
+        let c = cfg();
+        let wfen = layer("wfen", "family", "[[route]]\nname = \"night\"\nevents = [\"run.failed\"]\nwhen = \"out-of-hours\"\nchannels = [\"pd\"]\n[[route]]\nname = \"day\"\nevents = [\"run.failed\"]\nwhen = \"in-hours\"\nchannels = [\"mail\"]\n");
+        let e = eff(&c, vec![wfen]);
+        let ev = Event::new("wfen", "run.failed", Severity::Error, "x");
+        assert_eq!(sent(&e, &ev, monday_10()), vec!["mail"]);
+        // 12:30 Berlin: the lunch gap
+        assert_eq!(sent(&e, &ev, Utc.with_ymd_and_hms(2026, 11, 2, 11, 30, 0).unwrap()), vec!["pd"]);
+        // Saturday, and the holiday
+        assert_eq!(sent(&e, &ev, Utc.with_ymd_and_hms(2026, 10, 31, 9, 0, 0).unwrap()), vec!["pd"]);
+        assert_eq!(sent(&e, &ev, Utc.with_ymd_and_hms(2026, 12, 25, 9, 0, 0).unwrap()), vec!["pd"]);
+        // summer time: 07:30 UTC on 2026-07-01 is 09:30 in Berlin
+        assert_eq!(sent(&e, &ev, Utc.with_ymd_and_hms(2026, 7, 1, 7, 30, 0).unwrap()), vec!["mail"]);
+        // a resolution passes any window
+        let done = Event::new("wfen", "run.failed", Severity::Error, "x").action(Action::Resolve);
+        assert_eq!(sent(&e, &done, monday_10()), vec!["pd", "mail"]);
+    }
+
+    #[test]
+    fn a_flapping_run_is_throttled_per_route_and_key() {
+        let c = cfg();
+        let wfen = layer("wfen", "family", "[[route]]\nname = \"failures\"\nevents = [\"run.failed\"]\nthrottle = \"5m\"\nchannels = [\"pd\"]\n");
+        let e = eff(&c, vec![wfen]);
+        let mut st = State::default();
+        let r1 = Event::new("wfen", "run.failed", Severity::Error, "x").field("run", "r1");
+        let t0 = monday_10();
+        let v = |d: Vec<Decision>| d.into_iter().find(|d| d.route == "wfen:failures").unwrap().verdict;
+        assert_eq!(v(e.decide(&r1, t0, &mut st, true)), "sent");
+        assert_eq!(v(e.decide(&r1, t0 + chrono::Duration::seconds(60), &mut st, true)), "throttled (240 s to go)");
+        let r2 = Event::new("wfen", "run.failed", Severity::Error, "x").field("run", "r2");
+        assert_eq!(v(e.decide(&r2, t0 + chrono::Duration::seconds(60), &mut st, true)), "sent");
+        assert_eq!(v(e.decide(&r1, t0 + chrono::Duration::seconds(301), &mut st, true)), "sent");
+        assert_eq!(v(e.decide(&r1, t0 + chrono::Duration::seconds(302), &mut st, false)), "sent", "a test is not throttled");
+    }
+
+    #[test]
+    fn family_files_are_checked() {
+        let e = FamilyRoutes::parse("[channel.x]\nkind = \"webhook\"\nurl = \"u\"\n", "/c/ao/notify.toml").unwrap_err();
+        assert!(e.contains("belongs in the central file /c/ao/notify.toml"), "{e}");
+        let c = cfg();
+        let f = FamilyRoutes::parse("[[route]]\nevents = [\"run.failed\"]\nchannels = [\"gone\"]\nforced = true\nwhen = \"in-hours\"\ncalendar = \"nope\"\nthrottle = \"5x\"\n[[route]]\noff = true\n", "c").unwrap();
+        let p = route_problems(&f.route, "wfen", &c, false).join("; ");
+        for want in ["no channel `gone`", "`forced` is family ao's only", "needs a calendar `nope`", "throttle `5x`", "`off` needs the `name`"] {
+            assert!(p.contains(want), "{want}: {p}");
+        }
+        let bad = Config::parse("[calendar.office]\ntimezone = \"Mars/Olympus\"\ndays = [\"mon-xyz\"]\nhours = \"18:00-08:00\"\nholidays = [\"25.12.\"]\n").unwrap_err();
+        for want in ["timezone `Mars/Olympus`", "day `xyz`", "the end comes after the start", "holiday `25.12.`"] {
+            assert!(bad.contains(want), "{want}: {bad}");
+        }
+    }
+
+    #[test]
+    fn dispatch_keeps_the_throttle_in_the_state_file() {
+        let d = tempfile::tempdir().unwrap();
+        let c = cfg();
+        let wfen = layer("wfen", "family", "[[route]]\nname = \"failures\"\nevents = [\"run.failed\"]\nthrottle = \"5m\"\nchannels = [\"pd\"]\n");
+        let mut layers = vec![Layer { family: "ao".into(), role: "ao", path: None, routes: c.route.clone() }];
+        layers.push(wfen);
+        let e = Effective::with_layers(&c, layers, d.path().join("state.json"));
+        let ev = Event::new("wfen", "run.failed", Severity::Error, "x").field("run", "r1");
+        let first = e.dispatch_at(&ev, monday_10(), true);
+        assert_eq!(first.deliveries.len(), 1, "one failed delivery to pd (nothing listens)");
+        let second = e.dispatch_at(&ev, monday_10() + chrono::Duration::seconds(10), true);
+        assert!(second.deliveries.is_empty());
+        let mine = second.decisions.iter().find(|d| d.route == "wfen:failures").unwrap();
+        assert!(mine.verdict.starts_with("throttled"), "{:?}", second.decisions);
+        assert!(second.decisions.iter().any(|d| d.route == "ao:chatter" && d.verdict == "shadowed by wfen"));
+        assert!(d.path().join("state.json").is_file());
+    }
+}

@@ -8,7 +8,8 @@ use std::net::{TcpStream, ToSocketAddrs};
 use std::sync::Arc;
 use std::time::Duration;
 
-use super::{resolve, timeout, Event, Smtp, Tls};
+use crate::channels::timeout;
+use crate::{resolve, Event, Smtp, Tls};
 
 enum Stream {
     Plain(TcpStream),
@@ -120,7 +121,8 @@ fn bare(addr: &str) -> &str {
 /// leading dots doubled.
 pub(crate) fn message(s: &Smtp, ev: &Event) -> String {
     let prefix = s.subject_prefix.clone().unwrap_or_else(|| "[AO]".into());
-    let subject = format!("{prefix} [{}] {}", ev.severity.word(), ev.title).replace(['\r', '\n'], " ");
+    let tag = if ev.action == crate::Action::Resolve { "resolved" } else { ev.severity.word() };
+    let subject = format!("{prefix} [{tag}] {}", ev.title).replace(['\r', '\n'], " ");
     let id = format!("<ao-notify-{}-{}@{}>", std::process::id(), ev.at.replace([':', '-'], ""), ev.host);
     let mut m = format!(
         "From: {}\r\nTo: {}\r\nSubject: {subject}\r\nDate: {}\r\nMessage-ID: {id}\r\nMIME-Version: 1.0\r\nContent-Type: text/plain; charset=utf-8\r\nContent-Transfer-Encoding: 8bit\r\nX-AO-Event: {}\r\nX-AO-Severity: {}\r\n\r\n",

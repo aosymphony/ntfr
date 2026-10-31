@@ -7,7 +7,7 @@ license = "MIT"
 authors.workspace = true
 readme.workspace = true
 # MIT like msgh-lib: commodity plumbing the open-source wfen core links (open-core concept §5)
-description = "AO Platform — the shared notifier of family ao: mail (SMTP), webhook (HTTP POST JSON) and chat (Slack/Teams/Mattermost incoming webhooks); routes by event, secrets by reference"
+description = "AO Platform — the shared notifier of family ao: mail, webhook, chat (Slack, Teams, Mattermost, Matrix), on-call (PagerDuty, Opsgenie/JSM, Alertmanager), SMS (Twilio, AWS SNS), push (ntfy, Gotify), syslog/CEF and svif incidents; routes per family, secrets by reference"
 
 [lib]
 name = "ao_notify"
@@ -22,6 +22,11 @@ ureq = { version = "2.12", default-features = false, features = ["tls"] }
 # SMTP over TLS (STARTTLS or implicit): the rustls ureq's tls already brings
 rustls = { version = "0.23", default-features = false, features = ["ring", "std", "tls12", "logging"] }
 webpki-roots = "0.26"
+# HMAC-SHA256 (webhook signatures, AWS SigV4) and SHA-256: the ring rustls already links
+ring = "0.17"
+# the routes' business-hours calendars: a time zone with its daylight-saving rules
+chrono = { version = "0.4", default-features = false, features = ["clock", "std"] }
+chrono-tz = "0.10"
 
 [dev-dependencies]
 tempfile = "3"

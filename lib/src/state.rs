@@ -1,0 +1,158 @@
+//! What the notifier remembers between two calls (each `aoex ao notify
+//! send` is its own process): when a route last sent a key (THROTTLING) and
+//! the alerts a stateful destination holds open (the svif incident a
+//! resolution resolves, the severity an Alertmanager alert opened with).
+//!
+//! `AO_NOTIFY_STATE` names the file, else `$AO_DATA/state/ao/notify-state.json`
+//! (the fleet's state root). It is written only when a route throttles or a
+//! stateful destination is used; a lock file next to it serialises writers.
+
+use std::collections::BTreeMap;
+use std::path::{Path, PathBuf};
+use std::time::Duration;
+
+use serde::{Deserialize, Serialize};
+
+use crate::Severity;
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct Open {
+    pub severity: Severity,
+    /// the far end's id (an svif incident `INC-7`)
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub id: Option<String>,
+    /// unix seconds
+    pub at: i64,
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+pub struct State {
+    /// `<route>|<throttle key>` → unix seconds of the last message sent
+    #[serde(default)]
+    pub sent: BTreeMap<String, i64>,
+    /// `<channel>|<dedup key>` → the open alert
+    #[serde(default)]
+    pub open: BTreeMap<String, Open>,
+    #[serde(skip)]
+    pub dirty: bool,
+}
+
+/// The state file.
+pub fn path() -> PathBuf {
+    match std::env::var("AO_NOTIFY_STATE").ok().filter(|p| !p.is_empty()) {
+        Some(p) => PathBuf::from(crate::expand(&p)),
+        None => crate::ao_data().join("state").join("ao").join("notify-state.json"),
+    }
+}
+
+/// Keep at most this many entries per map (the oldest go first).
+const KEEP: usize = 5000;
+
+impl State {
+    pub fn read(p: &Path) -> Self {
+        std::fs::read(p).ok().and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or_default()
+    }
+
+    pub fn open_of(&self, channel: &str, key: &str) -> Option<&Open> {
+        self.open.get(&format!("{channel}|{key}"))
+    }
+    pub fn set_open(&mut self, channel: &str, key: &str, o: Open) {
+        self.open.insert(format!("{channel}|{key}"), o);
+        self.dirty = true;
+    }
+    pub fn close(&mut self, channel: &str, key: &str) -> Option<Open> {
+        let o = self.open.remove(&format!("{channel}|{key}"));
+        self.dirty |= o.is_some();
+        o
+    }
+
+    /// May the route send `key` at `now` (seconds), given its window? A
+    /// yes records the sending.
+    pub fn throttle(&mut self, route: &str, key: &str, window_secs: i64, now: i64) -> Result<(), i64> {
+        let k = format!("{route}|{key}");
+        if let Some(&last) = self.sent.get(&k) {
+            if now - last < window_secs {
+                return Err(last + window_secs - now);
+            }
+        }
+        self.sent.insert(k, now);
+        self.dirty = true;
+        Ok(())
+    }
+
+    fn prune(&mut self, now: i64) {
+        // a throttle older than a day can no longer hold anything back
+        self.sent.retain(|_, t| now - *t < 86_400 * 7);
+        while self.sent.len() > KEEP {
+            let oldest = self.sent.iter().min_by_key(|(_, t)| **t).map(|(k, _)| k.clone()).unwrap_or_default();
+            self.sent.remove(&oldest);
+        }
+        while self.open.len() > KEEP {
+            let oldest = self.open.iter().min_by_key(|(_, o)| o.at).map(|(k, _)| k.clone()).unwrap_or_default();
+            self.open.remove(&oldest);
+        }
+    }
+}
+
+/// Run `f` on the state of `p` under its lock, writing it back when `f`
+/// changed it. Without a lock in 2 s it runs on what it read (a
+/// notification is never held back by its bookkeeping).
+pub fn with<T>(p: &Path, now: i64, f: impl FnOnce(&mut State) -> T) -> (T, Option<String>) {
+    let lock = p.with_extension("lock");
+    if let Some(d) = p.parent() {
+        let _ = std::fs::create_dir_all(d);
+    }
+    let mut held = false;
+    for _ in 0..100 {
+        match std::fs::OpenOptions::new().write(true).create_new(true).open(&lock) {
+            Ok(_) => {
+                held = true;
+                break;
+            }
+            Err(_) => {
+                // a lock older than 10 s is a dead writer's
+                let stale = std::fs::metadata(&lock).and_then(|m| m.modified()).ok().and_then(|t| t.elapsed().ok()).is_some_and(|e| e > Duration::from_secs(10));
+                if stale {
+                    let _ = std::fs::remove_file(&lock);
+                    continue;
+                }
+                std::thread::sleep(Duration::from_millis(20));
+            }
+        }
+    }
+    let mut st = State::read(p);
+    let out = f(&mut st);
+    let mut problem = None;
+    if st.dirty {
+        st.prune(now);
+        let tmp = p.with_extension("tmp");
+        let w = serde_json::to_vec_pretty(&st).map_err(|e| e.to_string()).and_then(|b| std::fs::write(&tmp, b).map_err(|e| e.to_string())).and_then(|_| std::fs::rename(&tmp, p).map_err(|e| e.to_string()));
+        if let Err(e) = w {
+            problem = Some(format!("notify state {}: {e}", p.display()));
+        }
+    }
+    if held {
+        let _ = std::fs::remove_file(&lock);
+    }
+    (out, problem)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_throttle_holds_a_key_back_for_its_window_and_survives_a_restart() {
+        let d = tempfile::tempdir().unwrap();
+        let p = d.path().join("s.json");
+        let (r, e) = with(&p, 1000, |s| s.throttle("r", "wfen.run:r1", 300, 1000));
+        assert!(r.is_ok() && e.is_none());
+        let (r, _) = with(&p, 1100, |s| s.throttle("r", "wfen.run:r1", 300, 1100));
+        assert_eq!(r, Err(200), "held back, 200 s to go");
+        let (r, _) = with(&p, 1100, |s| s.throttle("r", "wfen.run:r2", 300, 1100));
+        assert!(r.is_ok(), "another key is free");
+        let (r, _) = with(&p, 1301, |s| s.throttle("r", "wfen.run:r1", 300, 1301));
+        assert!(r.is_ok(), "the window is over");
+        assert!(!p.with_extension("lock").exists());
+    }
+}
