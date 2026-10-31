@@ -1,99 +1,285 @@
 # Notifications — the shared notifier of family ao
 
-One notifier,
-owned by the platform family `ao`, carries every family's notifications —
-mail, webhook, chat and PagerDuty. A family that has to tell a person something hands
-the notifier an *event*; it does not own channels of its own.
+One notifier, owned by the platform family `ao`, carries every family's notifications.
+A family that has to tell a person something hands the notifier an *event*; it owns no channels of its own.
 
 | piece | where |
 |---|---|
 | the library | `ao-ao/lib/notify` — crate `ao-notify` (MIT, like `msgh-lib`) |
-| the command | `aoex ao notify send \| test \| channels` — binary `aoex-ao` (`ao-ao/cli`) |
-| the configuration | `$AO_HOME/config/ao/notify.toml` (`AO_NOTIFY_CONFIG` names another file) |
-| the scenario | `ao-ao/specs/test/cli/wf/notify.yaml` |
+| the command | `aoex ao notify send \| test \| routes \| events \| channels` — binary `aoex-ao` (`ao-ao/cli`) |
+| the channels, calendars and default routes | `$AO_HOME/config/ao/notify.toml` (`AO_NOTIFY_CONFIG` names another file) |
+| a family's routes | `$AO_HOME/config/<family>/notify.toml` |
+| what it remembers (throttles, open alerts) | `$AO_DATA/state/ao/notify-state.json` (`AO_NOTIFY_STATE` names another file) |
+| the scenario | `ao-ao/specs/test/cli/wf/notify.yaml`, `ao-ao/specs/test/cli/wf/notify-routes.yaml` |
 
-## Channels
+## The configuration per family
 
-| kind | transport | payload |
+The central file holds the **channels** (every destination, secrets by reference), the **calendars** (business hours) and family ao's **routes**.
+Family ao's routes are the defaults of every family.
+A family's file holds **routes only**; a `[channel.…]` or `[calendar.…]` there is refused by name.
+
+The layers follow the Configuration window's precedence:
+
+| layer | file | role |
 |---|---|---|
-| `smtp` | SMTP: `tls = none \| starttls \| tls` (default `starttls`, port 587; `tls` 465; `none` 25), AUTH PLAIN with `username` + `password` | a text mail: subject `[AO] [<severity>] <title>`, body = text, the event's fields, event, severity, host, time |
-| `webhook` | HTTP POST, `Content-Type: application/json`, `token` → `Authorization: Bearer …`, optional plain `headers` | the event as JSON: `event`, `source`, `kind`, `severity`, `title`, `text`, `fields`, `link`, `at`, `host` |
-| `chat` | HTTP POST to an incoming webhook | typed by `flavor`: `slack` and `mattermost` → `{"text": "*[SEVERITY] title*\n…", "username"?, "channel"?}`; `teams` → a message with an Adaptive Card (title, text, a fact set, an *Open* action for the link) — what a Teams workflow's "post when a webhook request is received" takes |
-| `pagerduty` | HTTP POST to PagerDuty's Events API v2 (`url` defaults to `https://events.pagerduty.com/v2/enqueue`) | a `trigger` alert: summary = title, severity, source = host, component = family, the fields as custom details, `dedup_key` = event + run (or sla, asset); `routing_key` by reference |
+| global | `$AO_HOME/config/ao/notify.toml` | family ao's routes: the defaults |
+| product | `$AO_HOME/config/<product>/notify.toml` | the family the event is for, when another family raised it (its `family` field: wfen running a prot card) |
+| family | `$AO_HOME/config/<family>/notify.toml` | the family that raised the event (its source: `wfen` of `wfen.run.failed`) |
+
+The rules:
+
+- A route of a higher layer with the same `name` as a lower one **replaces** it.
+- `off = true` with a `name` **switches** the lower layer's route of that name **off** for this family.
+- For one event, the **highest layer with a matching route decides**; the lower layers' matching routes are *shadowed*.
+- A route of family ao with `forced = true` **applies whatever the layers above say**; it cannot be replaced or switched off.
+- A family file that cannot be read is reported (`routes`, and the `problems` of a `send`) and left out; the defaults still deliver.
+
+`aoex ao notify routes --family F [--product P]` shows every route in force for F, the file it comes from and how it stands (`own`, `inherited`, `forced`, `replaced by F`, `off in F`).
+`--event E [--severity S] [--field K=V]…` adds which routes would take that event now, and why the others do not (`shadowed by F`, `outside its window`, `throttled`).
+`--routes-file PATH` checks a candidate file in the family's place before it is written.
 
 ## Routes
 
-A route sends events to channels:
-
 ```toml
 [[route]]
-events = ["wfen.run.failed", "wfen.run.held", "wfen.sla.*"]   # exact, prefix.*, or *
-min_severity = "warning"                                      # info | warning | error | critical
-channels = ["ops-mail", "ops-chat"]
+name = "failures"                    # what a family's route of the same name replaces
+events = ["run.failed", "sla.breach", "moni.problem.*"]
+min_severity = "warning"             # info | warning | error | critical
+runs = ["nightly-*"]                 # globs over the event's field run …
+commands = ["prot backup*"]          # … command …
+cards = ["backup-*"]                 # … and card; each list, when given, must match
+when = "out-of-hours"                # always (default) | in-hours | out-of-hours
+calendar = "office"                  # the calendar `when` reads (default office)
+throttle = "5m"                      # at most one message per key per 5 minutes (s | m | h | d)
+throttle_key = ["run"]               # the fields of the key (default: the event and its subject)
+channels = ["oncall-pd", "ops-mail"]
 ```
 
-An event goes to every channel of every route that matches it, each channel
-once. An event no route names goes nowhere — `send` says so and exits 0.
-`send --channel C` and `test` go to the named channels past the routes.
-`send --webhook-url URL` and `send --mail-to ADDR [--mail-via C]` are ad-hoc
-targets: an alert rule that names its own URL or recipients (the latter
-through the mail server of an smtp channel).
+An event pattern is a glob over the event's full name (`wfen.run.failed`) or its kind (`run.failed`): a bare kind selects that kind in every family.
+A standard event stands for the kinds the families raise for it.
+An event no route takes goes nowhere — `send` says so and exits 0.
+An event goes to each channel once, however many routes name it.
+
+| standard event | the kinds it selects | about |
+|---|---|---|
+| `run.failed` | `run.failed` | a run ended in failure |
+| `run.held` | `run.held` | a run was held by an operator |
+| `sla.breach` | `sla.breach`, `sla.breached`, `sla.missed` | an SLA deadline was breached or missed |
+| `sla.warning` | `sla.warning`, `sla.at-risk` | an SLA deadline is at risk |
+| `restore.refused` | `restore.refused` | a restore was refused (malware, an incomplete scan, a legal hold) |
+| `legal-hold.placed` | `legal-hold.placed` | a legal hold was placed |
+| `legal-hold.released` | `legal-hold.released` | a legal hold was released |
+| `approval.requested` | `approval.requested` | a four-eyes approval is waiting for a decision |
+| `access.refused` | `access.refused` | a call was refused for missing rights or a missing approval |
+
+`aoex ao notify events` lists them.
+A family's own events are routed by their names (`moni.problem.escalated`, `mftr.partner.error`).
+
+### Time windows
+
+```toml
+[calendar.office]
+timezone = "Europe/Berlin"                   # an IANA name, daylight saving included (default UTC)
+days = ["mon-fri"]                           # mon … sun, ranges allowed (default mon-fri)
+hours = ["08:00-12:00", "13:00-18:00"]       # one range or several (default 08:00-18:00)
+holidays = ["2026-12-24", "2026-12-25"]      # out of hours all day
+```
+
+`when = "in-hours"` sends only inside the calendar's hours, `when = "out-of-hours"` only outside them.
+Two routes for the same event, one `in-hours` to mail and one `out-of-hours` to PagerDuty, page the on-call person only at night.
+
+### Throttling and de-duplication
+
+`throttle` holds a route back from sending the same key again inside the window: a flapping run reaches a channel at most once per window.
+The key is the event's name and subject (`wfen.run.failed:r7`), or the values of the `throttle_key` fields.
+The throttle is per route: another route of the same event counts on its own.
+The state file keeps the throttles across processes (each `send` is its own process); a lock file next to it serialises writers.
+
+Every event has a **dedup key**: `--dedup-key K`, else `<source>.<stem>:<subject>`.
+The stem is the kind without its last segment (`problem` of `problem.opened`); the subject is the first present field of `run`, `sla`, `case`, `asset`, `partner`, `transfer`, `request`, `package` (moni: `<trigger>/<asset>`).
+A trigger and its resolution share it: `moni.problem.opened` and `moni.problem.resolved` of the same problem are `moni.problem:disk/h1`.
+
+### Trigger and resolve
+
+An event is a *trigger* or a *resolve* (`--action trigger | resolve`).
+A kind ending in `.resolved`, `.released`, `.recovered` or `.cleared` is a resolve by default.
+A resolve goes where its trigger went: a route's pattern of the same stem takes it (`run.failed` takes `run.recovered`), its severity floor does not hold it back, and it passes the time window and the throttle.
+PagerDuty, Opsgenie/JSM, Alertmanager and svif close what the trigger of the same dedup key opened; the other destinations carry it as a message headed `[RESOLVED]`.
+
+## Destinations
+
+Every destination is a `[channel.<name>]` with a `kind`.
+A secret is a reference; every web destination takes `timeout_secs` (default 10) and `retries` (default 2: a connection error, 408, 429 or a 5xx is tried again with a growing pause, `Retry-After` up to 5 s honoured).
+A missing key is named when the file is read (`missing field routing_key`, `` `from` (a sending number) or `messaging_service_sid` is missing ``).
+
+| kind | transport | payload | resolve |
+|---|---|---|---|
+| `smtp` | SMTP: `tls = none \| starttls \| tls` (default `starttls`, port 587; `tls` 465; `none` 25), AUTH PLAIN | a text mail: subject `[AO] [<severity>] <title>`, the body, the fields | a mail `[AO] [resolved] …` |
+| `webhook` | HTTP POST JSON; `token` → `Authorization: Bearer`; `hmac_secret` → `X-AO-Timestamp` + `X-AO-Signature: sha256=<hex HMAC-SHA256 of "<timestamp>.<body>">`; plain `headers` | the event: `event`, `source`, `kind`, `severity`, `action`, `dedup_key`, `title`, `text`, `fields`, `link`, `at`, `host` | the event with `action: resolve` |
+| `slack` | an incoming webhook | Block Kit: header, text, up to 10 fields, a context line, an *Open* button; `text` is the fallback | a message |
+| `teams` | a Teams workflow's "When a Teams webhook request is received" URL (Workflows / Power Automate) | a message with an Adaptive Card 1.4 (title in the severity's colour, text, a fact set, an *Open* action) | a message |
+| `mattermost` | an incoming webhook | the head as text, one attachment with the colour, the body and the fields | a message |
+| `matrix` | client-server API: `PUT /_matrix/client/v3/rooms/<room>/send/m.room.message/<txn>`, Bearer access token; an alias `#name:server` is resolved first | `m.text` with an HTML `formatted_body` | a message |
+| `pagerduty` | Events API v2 (`url` default `https://events.pagerduty.com/v2/enqueue`) | `trigger` with summary, severity, source, component = family, the fields as custom details, `dedup_key` | `resolve` of the dedup key |
+| `opsgenie` | Alerts API, `Authorization: GenieKey`; `flavor = opsgenie` (default `https://api.opsgenie.com`, EU `https://api.eu.opsgenie.com`) or `jsm` (Jira Service Management, `https://api.atlassian.com/jsm/ops/integration`) | an alert: message, alias = dedup key, description, details, entity = subject, priority P1 critical · P2 error · P3 warning · P5 info, team responders, tags | close by alias |
+| `alertmanager` | `POST <url>/api/v2/alerts`; Bearer `token` or `username` + `password` | one alert: labels `alertname` = `<family>.<stem>`, `family`, `severity`, `dedup_key`, `instance`, `subject` and the channel's `labels`; annotations summary, description, event, fields; `endsAt` now + `active_hours` (default 24) | the same labels with `endsAt` = now (the opening severity kept in the state) |
+| `twilio` | Programmable Messaging, `POST /2010-04-01/Accounts/<sid>/Messages.json`, basic auth | an SMS per number (≤ 300 characters: head, subject, family, host) | an SMS `[RESOLVED] …` |
+| `sns` | AWS SNS `Publish`, signed with SigV4 (`https://sns.<region>.amazonaws.com/`) | an SMS per number (`AWS.SNS.SMS.SMSType` Transactional by default, optional sender id), or a message to `topic_arn` | a message |
+| `ntfy` | JSON publish to the server (default `https://ntfy.sh`); Bearer `token`, `username` + `password`, or anonymous | topic, title, body, priority 5 critical · 4 error · 3 warning · 2 info, tags, click = the link | priority 2, a check-mark tag |
+| `gotify` | `POST <url>/message`, `X-Gotify-Key` = the application token | title, body, priority 10 · 8 · 5 · 2, the link as click URL | priority 2 |
+| `syslog` | RFC 5424 over `transport = udp` (default, port 514), `tcp` (octet counting) or `tls` (RFC 5425, port 6514; `ca_file` for a private CA) | `<PRI>1 time host ao pid <event> [ao@32473 event= severity= action= dedup= <fields>] <head — text>`; `format = "cef"` puts a CEF record in the message part | severity notice, `action="resolve"` |
+| `svif` | AO's own ITSM: `via = cli` (`aoex-svif incident open \| resolve`, `AO_SVIF_BIN`) or `via = rest` (svif's REST API, a service account's session token) | an incident `[AO <event>] <title>`, impact × urgency high × high critical · high × medium error · medium × medium warning · low × low info, the channel's service, CI (else the event's `ci` field) and assignee; one incident per dedup key | resolves the incident with a note |
+
+The older `kind = "chat"` with `flavor = slack | mattermost | teams` is the same as the three kinds.
+`channels` notes a Teams URL of an Office 365 connector (`*.webhook.office.com`): Microsoft retires these connectors; a Teams workflow's URL replaces it.
+
+### An example per destination
+
+```toml
+[channel.ops-mail]
+kind = "smtp"
+host = "mail.example.com"
+port = 587
+tls = "starttls"
+from = "AO <ao@example.com>"
+to = ["ops@example.com"]
+username = "ao"
+password = "file:$AO_HOME/config/ao/smtp.secret"
+
+[channel.siem-hook]
+kind = "webhook"
+url = "https://hooks.example.com/ao"
+token = "env:AO_NOTIFY_HOOK_TOKEN"
+hmac_secret = "file:$AO_HOME/config/ao/hook.hmac"
+
+[channel.ops-slack]
+kind = "slack"
+url = "env:AO_NOTIFY_SLACK_URL"
+channel = "#ops"
+username = "AO"
+
+[channel.ops-teams]
+kind = "teams"
+url = "env:AO_NOTIFY_TEAMS_WORKFLOW_URL"
+
+[channel.ops-mm]
+kind = "mattermost"
+url = "env:AO_NOTIFY_MATTERMOST_URL"
+channel = "ops"
+
+[channel.ops-matrix]
+kind = "matrix"
+homeserver = "https://matrix.example.com"
+room = "#ops:example.com"
+access_token = "file:$AO_HOME/config/ao/matrix.token"
+
+[channel.oncall-pd]
+kind = "pagerduty"
+routing_key = "env:AO_NOTIFY_PD_KEY"
+
+[channel.oncall-og]
+kind = "opsgenie"
+flavor = "jsm"
+api_key = "file:$AO_HOME/config/ao/jsm.key"
+teams = ["platform"]
+
+[channel.prom-am]
+kind = "alertmanager"
+url = "http://alertmanager.example.com:9093"
+labels = { team = "platform" }
+
+[channel.oncall-sms]
+kind = "twilio"
+account_sid = "AC0123456789abcdef0123456789abcdef"
+auth_token = "env:AO_NOTIFY_TWILIO_TOKEN"
+from = "+15005550006"
+to = ["+4915100000000"]
+
+[channel.oncall-sns]
+kind = "sns"
+region = "eu-central-1"
+access_key_id = "env:AWS_ACCESS_KEY_ID"
+secret_access_key = "env:AWS_SECRET_ACCESS_KEY"
+phone_numbers = ["+4915100000000"]
+
+[channel.phone-push]
+kind = "ntfy"
+url = "https://ntfy.example.com"
+topic = "ao-alerts"
+token = "env:AO_NOTIFY_NTFY_TOKEN"
+
+[channel.gotify]
+kind = "gotify"
+url = "https://gotify.example.com"
+token = "env:AO_NOTIFY_GOTIFY_TOKEN"
+
+[channel.siem-syslog]
+kind = "syslog"
+address = "siem.example.com:6514"
+transport = "tls"
+format = "cef"
+facility = "local3"
+
+[channel.itsm]
+kind = "svif"
+via = "rest"
+url = "https://svif.example.com:7860"
+token = "file:$AO_HOME/config/ao/svif-notifier.session"
+service = "batch"
+assignee = "ops"
+```
 
 ## Secrets by reference
 
-A password or a token is **never plain** in the file: it is `env:NAME` or
-`file:PATH` (`$AO_HOME`, `$AO_DATA` and other `$NAME`s expand). A plain value
-is refused when the file is read — `aoex ao notify channels` names the
-problem and exits 1. A URL may be plain or a reference; a chat incoming
-webhook URL carries its own secret, so a reference is the better choice
-there. `channels` never prints a secret: a referenced URL shows its
-reference, a plain one only its scheme and host. The file belongs under
-`$AO_HOME/config/ao/` (never the account's `~/.config`, a fleet rule),
-mode 600 when it names files of secrets.
+A password, token or key is **never plain** in the file: it is `env:NAME` or `file:PATH` (`$AO_HOME`, `$AO_DATA` and other `$NAME`s expand).
+A plain value is refused when the file is read — `aoex ao notify channels` names the problem and exits 1.
+A URL may be plain or a reference; an incoming-webhook URL carries its own secret, so a reference is the better choice there.
+`channels` and `routes` never print a secret: a referenced URL shows its reference, a plain one only its scheme and host.
+The files belong under `$AO_HOME/config/` (never the account's `~/.config`, a fleet rule), mode 600 when they name files of secrets.
 
 ## The events the families raise
 
 | event | severity | raised by | fields |
 |---|---|---|---|
 | `wfen.run.failed` | error | the workflow engine, at the end of a top-level run that failed | `run`, `card`, `failed_step`, `family`, `user` |
-| `wfen.run.held` | warning | `aoex wfen operate hold` | `run`, `card`, `by` (text: the reason) |
+| `wfen.run.held` | warning | `aoex wfen operate hold` | `run`, `card`, `by` |
 | `wfen.run.released` | info | `aoex wfen operate release` | `run`, `card`, `by` |
 | `wfen.sla.at-risk` | warning | the workflow daemon's schedule tick, once per SLA, day and verdict | `sla`, `for`, `run`, `deadline`, `forecast_end` |
 | `wfen.sla.breached`, `wfen.sla.missed` | error | the same | the same |
-| `wfen.run.completed` | info | the old enterprise server's alert rules (`wfen-daemon`) | `run`, `card` |
-| `moni.problem.opened`, `.escalated`, `.resolved` | the problem's (resolved: info) | moni's watch, through an action `kind: notify` | `trigger`, `asset`, `level` |
+| `wfen.run.completed` | info | the enterprise server's alert rules (`wfen-daemon`) | `run`, `card` |
+| `moni.problem.opened`, `.escalated` | the problem's | moni's watch, through an action `kind: notify` | `trigger`, `asset`, `level` |
+| `moni.problem.resolved` | info (a resolve) | the same | `trigger`, `asset` |
+| `prot.restore.refused` | error | prot, when a restore is refused | see ao-prot `docs/md/configs.md` |
+| `prot.legal-hold.placed`, `.released` | warning, info | prot's legal holds | the same |
+| `prot.access.refused` | warning | prot's four-eyes and rights refusals | the same |
+| `mftr.transfer.failed`, `mftr.partner.error` | error | mftr's transfers | see ao-mftr `docs/md/configs.md` |
+| `ctpl.approval.requested` | warning | ctpl's four-eyes requests | see ao-ctpl `docs/md/configs.md` |
 | `ao.test` | info | `aoex ao notify test` | `config` |
 
-The engine says what it delivered as messages of the run (WFEN2006I
-delivered, WFEN2007W not delivered); a notification never fails the work.
-`AO_WFEN_NOTIFY=off` switches the engine's notifications off.
+wfen says what it delivered as messages of the run (WFEN2006I delivered, WFEN2007W not delivered); a notification never fails the work.
+Each family has an off switch (`AO_WFEN_NOTIFY=off`, `AO_PROT_NOTIFY=off`, …).
 
 ## How a family calls it
 
-Through the command, today: `aoex ao notify send --json --event … --title …
-[--severity …] [--text …] [--field K=V]… [--channel C]…` (`AO_NOTIFY_BIN`
-names the binary, else `aoex-ao` on the PATH). The answer on stdout is
-`{"delivered": [{"channel", "kind", "ok", "detail"}], "ok"}`; exit 1 when a
-delivery failed. A host without the notifier notifies nobody — the families
-stay buildable and runnable without family ao's binary. wfen (failed runs,
-SLA alerts, holds), its old enterprise server's alert rules, and moni's
-`notify` action call it this way.
+Through the command: `aoex ao notify send --json --event … --title … [--severity …] [--text …] [--field K=V]… [--action trigger|resolve] [--dedup-key K] [--channel C]…` (`AO_NOTIFY_BIN` names the binary, else `aoex-ao` on the PATH).
+The answer on stdout is `{"event", "action", "dedup_key", "delivered": [{"channel", "kind", "ok", "detail"}], "decisions": [{"route", "file", "verdict", "channels"}], "problems", "ok"}`; exit 1 when a delivery failed.
+A host without the notifier notifies nobody — the families stay buildable and runnable without family ao's binary.
+The crate `ao-notify` is the same implementation as a library; a family links it once ao-ao's workspace is tagged with a cut.
 
-The crate `ao-notify` is the same implementation as a library. A family may
-link it once ao-ao's workspace is published and tagged with a cut (until
-then a git dependency on `ao-ao` cannot resolve).
+## Test sends
+
+`aoex ao notify test` sends `ao.test` straight to every channel, or to the named ones (`--channel C`), past the routes.
+`aoex ao notify test --family F --event E [--severity S] [--field K=V]…` sends a test event `F.E` through F's effective routes, past their time window and throttle, and shows which routes took it.
+
+## The GUI
+
+Every family's Configuration window has a *Notifications* section: the family's effective routes (file and status per route), its own route file to edit (checked with `routes --routes-file` before it is written) and a *send test* button (`test --family`).
+The fgui daemon serves it at `GET /api/v1/notify/routes?family=F`, `PUT /api/v1/notify/routes?family=F` and `POST /api/v1/notify/test`.
 
 ## Testing it
 
-The scenario runs against local sinks (`fixtures/notify/sink.py`: an SMTP
-server and an HTTP receiver on free loopback ports). With a mailpit running
-— `podman run -d --name ao-mailpit -p 127.0.0.1:1025:1025 -p
-127.0.0.1:8025:8025 docker.io/axllent/mailpit` — and
-`MAILPIT_SMTP=127.0.0.1:1025 MAILPIT_API=http://127.0.0.1:8025` set, the mail
-goes to mailpit and is read back through its API.
-
-## Still to wire
-
-mftr (transfer failures, O3), ctpl (approvals and request states, O7) and
-svif (incident escalation) raise their events through the same command; their
-own channel code is to be removed when they do.
+The unit tests drive every destination against local mock HTTP servers (payload shape, signature, auth headers, retries), a syslog listener (UDP, TCP) and a scripted SMTP server.
+The scenario `notify` runs mail, webhook and chat against local sinks (`fixtures/notify/sink.py`: an SMTP server and an HTTP receiver on free loopback ports); with `MAILPIT_SMTP=host:port` and `MAILPIT_API=http://…` set, the mail goes to a mailpit and is read back through its API.
+The scenario `notify-routes` resolves routes per family (replace, off, forced, product layer, time windows, a candidate file), sends tests through them and throttles a flapping run.
+The live checks (`ao-ao/scripts/notify-live.sh [aoex-ao]`) run against containers on the loopback and remove them at the end: mailpit (`docker.io/axllent/mailpit`) for smtp, ntfy (`docker.io/binwiederhier/ntfy`), Alertmanager (`quay.io/prometheus/alertmanager`, firing and resolved), Gotify (`docker.io/gotify/server`), a Matrix homeserver (`docker.io/matrixconduit/matrix-conduit`, a room alias resolved), syslog listeners for UDP, TCP (CEF) and TLS with a private CA, and svif through `aoex-svif` on a scratch store (an incident opened and resolved).
+Slack, Teams, Mattermost, webhook, PagerDuty, Opsgenie/JSM, Twilio and SNS are checked against the mock servers only: their real endpoints are not free and local.
