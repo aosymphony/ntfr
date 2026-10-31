@@ -249,15 +249,19 @@ The files belong under `$AO_HOME/config/` (never the account's `~/.config`, a fl
 | `wfen.run.completed` | info | the enterprise server's alert rules (`wfen-daemon`) | `run`, `card` |
 | `moni.problem.opened`, `.escalated` | the problem's | moni's watch, through an action `kind: notify` | `trigger`, `asset`, `level` |
 | `moni.problem.resolved` | info (a resolve) | the same | `trigger`, `asset` |
-| `prot.restore.refused` | error | prot, when a restore is refused | see ao-prot `docs/md/configs.md` |
-| `prot.legal-hold.placed`, `.released` | warning, info | prot's legal holds | the same |
-| `prot.access.refused` | warning | prot's four-eyes and rights refusals | the same |
-| `mftr.transfer.failed`, `mftr.partner.error` | error | mftr's transfers | see ao-mftr `docs/md/configs.md` |
-| `ctpl.approval.requested` | warning | ctpl's four-eyes requests | see ao-ctpl `docs/md/configs.md` |
+| `prot.restore.refused` | error | `scan malware` refuses a restore (malware found, the scan incomplete) | `package`, `chain`, `path`, `reason`, `user`, `command` |
+| `prot.legal-hold.placed` | warning | a legal hold placed | `case`, `hold`, `package`, `chain`, `by`, `reason`, `command` |
+| `prot.legal-hold.released` | info (a resolve) | a legal hold released | the same |
+| `prot.access.refused` | warning | a refused call: no session, no role, a missing or invalid four-eyes approval | `command`, `user`, `reason` |
+| `mftr.transfer.failed` | error | a transfer failed (send, receive, list, encrypt, decrypt; an inbound partner file in `mftr serve`) | `transfer`, `partner`, `protocol`, `direction`, `reason`, `command`, `run`, `card` |
+| `mftr.partner.error` | error | the partner was at fault: connect, auth, host key, TLS, rejected, MDN rejected | `partner`, `transfer`, `protocol`, `host`, `reason`, `command` |
+| `ctpl.approval.requested` | warning | a self-service request waits for a four-eyes approval | `request`, `requester`, `product`, `card` |
+| `ctpl.approval.granted`, `ctpl.approval.rejected` | info (a resolve) | the approval was decided | `request`, `requester`, `by`, `product`, `card` |
+| `ctpl.access.refused` | warning | an approval refused: no approve permission, one's own request | `request`, `user`, `reason`, `product`, `card` |
 | `ao.test` | info | `aoex ao notify test` | `config` |
 
 wfen says what it delivered as messages of the run (WFEN2006I delivered, WFEN2007W not delivered); a notification never fails the work.
-Each family has an off switch (`AO_WFEN_NOTIFY=off`, `AO_PROT_NOTIFY=off`, …).
+Each family has an off switch: `AO_WFEN_NOTIFY`, `AO_PROT_NOTIFY`, `AO_MFTR_NOTIFY`, `AO_CTPL_NOTIFY` = `off`.
 
 ## How a family calls it
 
