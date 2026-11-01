@@ -644,7 +644,7 @@ impl<'c> Effective<'c> {
     pub fn dispatch_at(&self, ev: &Event, now: DateTime<Utc>, apply_throttle: bool) -> Dispatch {
         let mut out = Dispatch { problems: self.problems.clone(), ..Default::default() };
         let routes = self.routes();
-        let needs_state = routes.iter().any(|r| r.route.throttle.is_some()) || self.cfg.channel.values().any(|c| matches!(c, crate::Channel::Svif(_) | crate::Channel::Alertmanager(_)));
+        let needs_state = routes.iter().any(|r| r.route.throttle.is_some()) || self.cfg.channel.values().any(|c| matches!(c, crate::Channel::Isvf(_) | crate::Channel::Alertmanager(_)));
         // phase 1, under the lock: the decisions (and the throttles they take)
         let (decisions, snapshot) = if needs_state {
             let ((d, s), p) = state::with(&self.state_path, now.timestamp(), |st| {

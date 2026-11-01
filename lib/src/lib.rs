@@ -31,7 +31,7 @@
 //! Service Management alerts, create/close) · `alertmanager` (POST
 //! /api/v2/alerts, resolve by `endsAt`) · `twilio` and `sns` (SMS) · `ntfy` ·
 //! `gotify` · `syslog` (RFC 5424 over UDP, TCP or TLS; CEF payload option) ·
-//! `svif` (an incident in AO's own ITSM, resolved by the resolving event).
+//! `isvf` (an incident in AO's own ITSM, resolved by the resolving event).
 //! See [`channels`].
 //!
 //! SECRETS BY REFERENCE: a password, token or key is `env:NAME` or
@@ -57,7 +57,7 @@ mod push;
 pub mod routes;
 mod smtp;
 pub mod state;
-mod svif;
+mod isvf;
 mod syslog;
 
 pub use channels::{send, send_with, Channel, Chat, Flavor, Pagerduty, Smtp, Tls, Webhook, PAGERDUTY_URL};
@@ -104,7 +104,7 @@ impl Severity {
 }
 
 /// Raise an alert or end it. A destination with resolve semantics
-/// (PagerDuty, Opsgenie, Alertmanager, svif) closes what the trigger of the
+/// (PagerDuty, Opsgenie, Alertmanager, isvf) closes what the trigger of the
 /// same dedup key opened; the others carry the message.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub enum Action {
@@ -411,7 +411,7 @@ impl Config {
     }
 
     /// [`Config::deliver`] with the state a stateful destination keeps (an
-    /// open svif incident's id, the severity an alert opened with).
+    /// open isvf incident's id, the severity an alert opened with).
     pub fn deliver_with(&self, ev: &Event, channels: &[String], st: &mut State) -> Vec<Delivery> {
         channels
             .iter()
