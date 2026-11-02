@@ -73,6 +73,7 @@ An event goes to each channel once, however many routes name it.
 | `legal-hold.released` | `legal-hold.released` | a legal hold was released |
 | `approval.requested` | `approval.requested` | a four-eyes approval is waiting for a decision |
 | `access.refused` | `access.refused` | a call was refused for missing rights or a missing approval |
+| `trigger.dead-lettered` | `trigger.dead-lettered` | a trigger's start was not delivered after its retries (the dead-letter bus holds its event) |
 
 `aoex ntfr events` lists them.
 A family's own events are routed by their names (`moni.problem.escalated`, `mftr.partner.error`).
@@ -98,7 +99,7 @@ The throttle is per route: another route of the same event counts on its own.
 The state file keeps the throttles across processes (each `send` is its own process); a lock file next to it serialises writers.
 
 Every event has a **dedup key**: `--dedup-key K`, else `<source>.<stem>:<subject>`.
-The stem is the kind without its last segment (`problem` of `problem.opened`); the subject is the first present field of `run`, `sla`, `case`, `asset`, `partner`, `transfer`, `request`, `package` (moni: `<trigger>/<asset>`).
+The stem is the kind without its last segment (`problem` of `problem.opened`); the subject is the first present field of `run`, `sla`, `case`, `asset`, `partner`, `transfer`, `request`, `package`, `trigger` (moni: `<trigger>/<asset>`).
 A trigger and its resolution share it: `moni.problem.opened` and `moni.problem.resolved` of the same problem are `moni.problem:disk/h1`.
 
 ### Trigger and resolve
@@ -248,6 +249,7 @@ The files belong under `$AO_HOME/config/` (never the account's `~/.config`, a fl
 | `wfen.run.released` | info | `aoex wfen operate release` | `run`, `card`, `by` |
 | `wfen.sla.at-risk` | warning | the workflow daemon's schedule tick, once per SLA, day and verdict | `sla`, `for`, `run`, `deadline`, `forecast_end` |
 | `wfen.sla.breached`, `wfen.sla.missed` | error | the same | the same |
+| `wfen.trigger.dead-lettered` | error | the workflow engine, when a trigger's start was not delivered after its retries (the event went to the dead-letter bus) | `trigger`, `event`, `type`, `source`, `reason`, `attempts`, `dead_letter` |
 | `wfen.run.completed` | info | the enterprise server's alert rules (`wfen-daemon`) | `run`, `card` |
 | `moni.problem.opened`, `.escalated` | the problem's | moni's watch, through an action `kind: notify` | `trigger`, `asset`, `level` |
 | `moni.problem.resolved` | info (a resolve) | the same | `trigger`, `asset` |
