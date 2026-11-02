@@ -1,0 +1,46 @@
+.ie \n(.g .ds Aq \(aq
+.el .ds Aq '
+.TH aoex-ntfr 1  "aoex-ntfr 1.0.0" 
+.SH NAME
+aoex\-ntfr \- The shared notifier every family hands its notifications to — mail, webhook, chat (Slack, Teams, Mattermost, Matrix), on\-call (PagerDuty, Opsgenie/JSM, Alertmanager), SMS (Twilio, AWS SNS), push (ntfy, Gotify), syslog/CEF and isvf incidents. Channels and the default routes live in `$AO_HOME/config/ntfr/notify.toml` (AO_NOTIFY_CONFIG names another file; the old `$AO_HOME/config/ao/notify.toml` is read while the new one does not exist), a family\*(Aqs own routes in `$AO_HOME/config/<family>/notify.toml`
+.SH SYNOPSIS
+\fBaoex ntfr\fR [\fB\-\-notify\-config\fR] [\fB\-h\fR|\fB\-\-help\fR] [\fB\-V\fR|\fB\-\-version\fR] <\fIsubcommands\fR>
+.SH DESCRIPTION
+The shared notifier every family hands its notifications to — mail, webhook, chat (Slack, Teams, Mattermost, Matrix), on\-call (PagerDuty, Opsgenie/JSM, Alertmanager), SMS (Twilio, AWS SNS), push (ntfy, Gotify), syslog/CEF and isvf incidents. Channels and the default routes live in `$AO_HOME/config/ntfr/notify.toml` (AO_NOTIFY_CONFIG names another file; the old `$AO_HOME/config/ao/notify.toml` is read while the new one does not exist), a family\*(Aqs own routes in `$AO_HOME/config/<family>/notify.toml`
+.SH OPTIONS
+.TP
+\fB\-\-notify\-config\fR \fI<NOTIFY_CONFIG>\fR
+The notifier\*(Aqs central configuration file (default `$AO_HOME/config/ntfr/notify.toml`, else the old `$AO_HOME/config/ao/notify.toml` while only that one exists)
+.RS
+May also be specified with the \fBAO_NOTIFY_CONFIG\fR environment variable. 
+.RE
+.TP
+\fB\-h\fR, \fB\-\-help\fR
+Print help
+.TP
+\fB\-V\fR, \fB\-\-version\fR
+Print version
+.SH SUBCOMMANDS
+.TP
+aoex\-ntfr\-send(1)
+Send a notification: where the effective routes of its family send its event, or to the named channels. Exit 1 when a delivery failed
+.TP
+aoex\-ntfr\-test(1)
+A test notification: straight to the channels (every one, or the named ones), or — with \-\-family and \-\-event — through that family\*(Aqs effective routes (past their time window and throttle). Exit 1 when a delivery failed
+.TP
+aoex\-ntfr\-routes(1)
+The routes in force for a family: the defaults (layer ao), the product\*(Aqs and the family\*(Aqs own, each with its file and how it stands (own, inherited, forced, replaced, off); with \-\-event, which routes would take that event now. Exit 1 when a file is wrong
+.TP
+aoex\-ntfr\-events(1)
+The standard events a route names without a family, and the kinds the families raise for each
+.TP
+aoex\-ntfr\-channels(1)
+The configured channels (kind, where they deliver — never a secret), the calendars and the default routes, and what is wrong with the file
+.TP
+aoex\-ntfr\-config(1)
+The notifier\*(Aqs configuration file: its place, and the one\-time migration from family ao\*(Aqs old place
+.TP
+aoex\-ntfr\-policy(1)
+Set a parameter policy (one command\*(Aqs parameters with their values), or get the stored ones
+.SH VERSION
+v1.0.0

@@ -1,0 +1,52 @@
+.ie \n(.g .ds Aq \(aq
+.el .ds Aq '
+.TH aoex-ntfr-send 1  "aoex-ntfr-send " 
+.SH NAME
+aoex\-ntfr\-send \- Send a notification: where the effective routes of its family send its event, or to the named channels. Exit 1 when a delivery failed
+.SH SYNOPSIS
+\fBaoex\-ntfr\-send\fR <\fB\-\-event\fR> <\fB\-\-title\fR> [\fB\-\-text\fR] [\fB\-\-severity\fR] [\fB\-\-field\fR] [\fB\-\-link\fR] [\fB\-\-action\fR] [\fB\-\-dedup\-key\fR] [\fB\-\-channel\fR] [\fB\-\-webhook\-url\fR] [\fB\-\-mail\-to\fR] [\fB\-\-mail\-via\fR] [\fB\-\-json\fR] [\fB\-h\fR|\fB\-\-help\fR] 
+.SH DESCRIPTION
+Send a notification: where the effective routes of its family send its event, or to the named channels. Exit 1 when a delivery failed
+.SH OPTIONS
+.TP
+\fB\-\-event\fR \fI<NOTIFY_EVENT>\fR
+The event, `<source>.<kind>` (`wfen.run.failed`, `moni.problem.opened`); its source is the family whose routes apply
+.TP
+\fB\-\-title\fR \fI<NOTIFY_TITLE>\fR
+One line: the mail\*(Aqs subject, the chat message\*(Aqs head
+.TP
+\fB\-\-text\fR \fI<NOTIFY_TEXT>\fR [default: ]
+The body
+.TP
+\fB\-\-severity\fR \fI<NOTIFY_SEVERITY>\fR [default: info]
+info | warning | error | critical
+.TP
+\fB\-\-field\fR \fI<NOTIFY_FIELD>\fR
+A named fact, KEY=VALUE (`run`, `command`, `card` are what route globs read; `family` names the product the event is for). Repeatable
+.TP
+\fB\-\-link\fR \fI<NOTIFY_LINK>\fR
+Where to look (a GUI link)
+.TP
+\fB\-\-action\fR \fI<NOTIFY_ACTION>\fR
+trigger | resolve. A resolve closes what the trigger of the same dedup key opened (PagerDuty, Opsgenie, Alertmanager, isvf); default: resolve for a kind ending in .resolved, .released, .recovered or .cleared, else trigger
+.TP
+\fB\-\-dedup\-key\fR \fI<NOTIFY_DEDUP_KEY>\fR
+The dedup key (default `<source>.<stem>:<subject>`, e.g. `wfen.run:r7`)
+.TP
+\fB\-\-channel\fR \fI<NOTIFY_CHANNEL>\fR
+Send to this channel, past the routes. Repeatable
+.TP
+\fB\-\-webhook\-url\fR \fI<NOTIFY_WEBHOOK_URL>\fR
+Also POST the event to this URL (an ad\-hoc webhook — an alert rule\*(Aqs own target). Repeatable
+.TP
+\fB\-\-mail\-to\fR \fI<NOTIFY_MAIL_TO>\fR
+Also mail it to this address, through the mail server of an smtp channel (`\-\-mail\-via`, else the first one). Repeatable
+.TP
+\fB\-\-mail\-via\fR \fI<NOTIFY_MAIL_VIA>\fR
+The smtp channel whose server `\-\-mail\-to` uses
+.TP
+\fB\-\-json\fR
+JSON instead of text
+.TP
+\fB\-h\fR, \fB\-\-help\fR
+Print help

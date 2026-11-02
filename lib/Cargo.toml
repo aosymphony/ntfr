@@ -1,5 +1,5 @@
 [package]
-name = "ao-notify"
+name = "ntfr-lib"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
@@ -7,10 +7,10 @@ license = "MIT"
 authors.workspace = true
 readme.workspace = true
 # MIT like msgh-lib: commodity plumbing the open-source wfen core links (open-core concept §5)
-description = "AO Platform — the shared notifier of family ao: mail, webhook, chat (Slack, Teams, Mattermost, Matrix), on-call (PagerDuty, Opsgenie/JSM, Alertmanager), SMS (Twilio, AWS SNS), push (ntfy, Gotify), syslog/CEF and isvf incidents; routes per family, secrets by reference"
+description = "AO — the shared notifier (family ntfr): mail, webhook, chat (Slack, Teams, Mattermost, Matrix), on-call (PagerDuty, Opsgenie/JSM, Alertmanager), SMS (Twilio, AWS SNS), push (ntfy, Gotify), syslog/CEF and isvf incidents; routes per family, secrets by reference"
 
 [lib]
-name = "ao_notify"
+name = "ntfr_lib"
 path = "src/lib.rs"
 
 [dependencies]

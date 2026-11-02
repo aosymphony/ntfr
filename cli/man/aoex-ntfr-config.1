@@ -1,0 +1,23 @@
+.ie \n(.g .ds Aq \(aq
+.el .ds Aq '
+.TH aoex-ntfr-config 1  "aoex-ntfr-config " 
+.SH NAME
+aoex\-ntfr\-config \- The notifier\*(Aqs configuration file: its place, and the one\-time migration from family ao\*(Aqs old place
+.SH SYNOPSIS
+\fBaoex\-ntfr\-config\fR [\fB\-h\fR|\fB\-\-help\fR] <\fIsubcommands\fR>
+.SH DESCRIPTION
+The notifier\*(Aqs configuration file: its place, and the one\-time migration from family ao\*(Aqs old place
+.SH OPTIONS
+.TP
+\fB\-h\fR, \fB\-\-help\fR
+Print help
+.SH SUBCOMMANDS
+.TP
+aoex\-ntfr\-config\-show(1)
+Where the central file is read from now, the new and the old place, and whether a migration is due
+.TP
+aoex\-ntfr\-config\-migrate(1)
+Copy `$AO_HOME/config/ao/notify.toml` to `$AO_HOME/config/ntfr/notify.toml` (and the state file `$AO_DATA/state/ao/notify\-state.json` to `state/ntfr/`), once. The old files are kept — remove them yourself when the new ones work. Refused when the new file exists and differs (\-\-dry\-run shows what would be done)
+.TP
+aoex\-ntfr\-config\-help(1)
+Print this message or the help of the given subcommand(s)

@@ -1,17 +1,22 @@
-//! # ao-notify — THE SHARED NOTIFIER OF FAMILY `ao`
+//! # ntfr-lib — THE SHARED NOTIFIER, family `ntfr`
 //!
-//! User decision C1 (2026-10-30, gap round): "use ao" — one notifier, owned
-//! by the platform family; the families that must tell a person something
+//! User decision C1 (2026-10-30, gap round): one notifier every family hands
+//! its notifications to — first in the platform family (crate `ao-notify`),
+//! its own family since the rename round, phase R3 (user 2026-10-31: "yes,
+//! take ntfr"; a substrate · service). The families that must tell a person something
 //! (wfen's failed runs, SLA breaches and held runs; moni's problems; prot's
 //! refused restores and legal holds; mftr's partner errors; ctpl's
 //! approvals) hand it an [`Event`] instead of owning channels.
 //!
 //! ## Configuration (user-approved 2026-10-31)
 //!
-//! - `$AO_HOME/config/ao/notify.toml` (`AO_NOTIFY_CONFIG` names another
-//!   file): the CHANNELS (every destination, secrets by reference), the
-//!   CALENDARS (business hours) and family ao's ROUTES — the defaults of
-//!   every family.
+//! - `$AO_HOME/config/ntfr/notify.toml` (`AO_NOTIFY_CONFIG` names another
+//!   file; the old place `$AO_HOME/config/ao/notify.toml` is read while the
+//!   new one does not exist — `aoex ntfr config migrate` copies it over, the
+//!   notifier never rewrites a file by itself): the CHANNELS (every
+//!   destination, secrets by reference), the CALENDARS (business hours) and
+//!   the DEFAULT ROUTES of every family (the layer `ao`, the estate's
+//!   defaults).
 //! - `$AO_HOME/config/<family>/notify.toml`: that family's ROUTES only. They
 //!   override the defaults: a route of the same `name` replaces ao's, `off =
 //!   true` switches it off, and for an event the most specific layer with a
@@ -289,8 +294,9 @@ impl Event {
 
 // ── the configuration ──────────────────────────────────────────────────
 
-/// The central configuration (`$AO_HOME/config/ao/notify.toml`): the
-/// channels, the calendars and family ao's routes (every family's defaults).
+/// The central configuration (`$AO_HOME/config/ntfr/notify.toml`): the
+/// channels, the calendars and the default routes (layer `ao`, every
+/// family's defaults).
 #[derive(Debug, Clone, Default, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Config {
@@ -315,12 +321,46 @@ pub fn ao_data() -> PathBuf {
     PathBuf::from(std::env::var("AO_DATA").ok().filter(|h| !h.is_empty()).unwrap_or_else(|| "/dat/ao".into()))
 }
 
-/// The central file: `AO_NOTIFY_CONFIG`, else
+/// The family that owns the notifier (its config and state directories).
+pub const FAMILY: &str = "ntfr";
+
+/// The layer of the central file's routes: the estate's defaults, named
+/// `ao` as before the split (a route file of family ao or ntfr is never
+/// read as a family layer — the central file is theirs).
+pub const DEFAULTS: &str = "ao";
+
+/// Is this the defaults layer (`ao`, or the notifier's own family)?
+pub fn is_defaults(family: &str) -> bool {
+    family == DEFAULTS || family == FAMILY
+}
+
+/// The central file's place: `$AO_HOME/config/ntfr/notify.toml`.
+pub fn default_config_path() -> PathBuf {
+    ao_home().join("config").join(FAMILY).join("notify.toml")
+}
+
+/// The central file's place before the split (family ao's):
 /// `$AO_HOME/config/ao/notify.toml`.
+pub fn legacy_config_path() -> PathBuf {
+    ao_home().join("config").join("ao").join("notify.toml")
+}
+
+/// The central file: `AO_NOTIFY_CONFIG`, else
+/// `$AO_HOME/config/ntfr/notify.toml` — or, while that does not exist and
+/// the old one does, `$AO_HOME/config/ao/notify.toml` (read only; `aoex
+/// ntfr config migrate` copies it to the new place).
 pub fn config_path() -> PathBuf {
     match std::env::var("AO_NOTIFY_CONFIG").ok().filter(|p| !p.is_empty()) {
         Some(p) => PathBuf::from(expand(&p)),
-        None => ao_home().join("config").join("ao").join("notify.toml"),
+        None => {
+            let new = default_config_path();
+            let old = legacy_config_path();
+            if !new.exists() && old.is_file() {
+                old
+            } else {
+                new
+            }
+        }
     }
 }
 
@@ -331,9 +371,10 @@ pub fn family_routes_path(central: &Path, family: &str) -> PathBuf {
     if let Some(d) = std::env::var("AO_NOTIFY_ROUTES_DIR").ok().filter(|p| !p.is_empty()) {
         return PathBuf::from(expand(&d)).join(family).join("notify.toml");
     }
-    // the central file lives in <config>/ao/: the family's is <config>/<family>/
+    // the central file lives in <config>/ntfr/ (or the old <config>/ao/):
+    // the family's is <config>/<family>/
     match central.parent().and_then(Path::parent) {
-        Some(cfg) if central.parent().and_then(|p| p.file_name()).is_some_and(|n| n == "ao") => cfg.join(family).join("notify.toml"),
+        Some(cfg) if central.parent().and_then(|p| p.file_name()).and_then(|n| n.to_str()).is_some_and(is_defaults) => cfg.join(family).join("notify.toml"),
         _ => ao_home().join("config").join(family).join("notify.toml"),
     }
 }
@@ -380,7 +421,7 @@ impl Config {
         for (name, c) in &self.calendar {
             out.extend(c.problems().into_iter().map(|p| format!("calendar {name}: {p}")));
         }
-        out.extend(routes::route_problems(&self.route, "ao", self, true));
+        out.extend(routes::route_problems(&self.route, DEFAULTS, self, true));
         out
     }
 
@@ -633,5 +674,8 @@ channels = ["b", "a"]
     #[test]
     fn family_route_files_sit_next_to_the_central_one() {
         assert_eq!(family_routes_path(Path::new("/x/config/ao/notify.toml"), "wfen"), PathBuf::from("/x/config/wfen/notify.toml"));
+        // the new place: the families' route files sit beside it the same way
+        assert_eq!(family_routes_path(Path::new("/x/config/ntfr/notify.toml"), "wfen"), PathBuf::from("/x/config/wfen/notify.toml"));
+        assert!(is_defaults("ao") && is_defaults("ntfr") && !is_defaults("wfen"));
     }
 }

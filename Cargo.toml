@@ -1,0 +1,17 @@
+# Workspace of the notifier family `ntfr` (the rename round, phase R3 — user
+# 2026-10-31: "yes, take ntfr"; a substrate · service): the SHARED NOTIFIER
+# every family hands its notifications to (lib/, crate `ntfr-lib`, split
+# with its history from ao-ao lib/notify, crate `ao-notify`) and the
+# family's command (cli/, binary `aoex-ntfr`: `aoex ntfr send | routes |
+# events | test | channels | config migrate`).
+[workspace]
+resolver = "2"
+members = ["lib", "cli"]
+
+[workspace.package]
+version      = "1.0.0"
+edition      = "2021"
+rust-version = "1.94.1"
+license      = "Proprietary"
+authors      = ["AOmation GmbH <info@aomation.de>"]
+readme       = "README.md"

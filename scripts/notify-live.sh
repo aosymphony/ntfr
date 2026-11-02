@@ -6,15 +6,15 @@
 # a scratch store when `aoex-isvf` is found. Every container is removed at
 # the end, pass or fail. Nothing outside a temp dir is written.
 #
-#   scripts/notify-live.sh [path/to/aoex-ao]     (default: aoex-ao on the PATH)
+#   scripts/notify-live.sh [path/to/aoex-ntfr]   (default: aoex-ntfr on the PATH)
 #
 # Ports: 127.0.0.1:11025/18025 mailpit · 18080 ntfy · 19093 alertmanager ·
 # 18081 gotify · 16167 conduit · free ports for syslog. Exit 0 = all passed.
 set -uo pipefail
 
-AOEX_AO="${1:-aoex-ao}"
+AOEX_NTFR="${1:-aoex-ntfr}"
 T="$(mktemp -d)"
-P="ao-notify-live"
+P="ao-ntfr-live"
 pass=0
 fail=0
 ok() { echo "PASS  $*"; pass=$((pass + 1)); }
@@ -106,8 +106,8 @@ fi
 
 # a scratch estate: no real $AO_HOME or $AO_DATA is read or written
 export AO_HOME="$T/home" AO_DATA="$T/data"
-mkdir -p "$T/config/ao" "$AO_HOME" "$AO_DATA"
-export AO_NOTIFY_CONFIG="$T/config/ao/notify.toml" AO_NOTIFY_STATE="$T/state.json"
+mkdir -p "$T/config/ntfr" "$AO_HOME" "$AO_DATA"
+export AO_NOTIFY_CONFIG="$T/config/ntfr/notify.toml" AO_NOTIFY_STATE="$T/state.json"
 cat > "$AO_NOTIFY_CONFIG" <<EOF
 [channel.mail]
 kind = "smtp"
@@ -159,7 +159,7 @@ EOF
 ALL="--channel mail --channel push --channel am --channel gotify --channel matrix --channel syslog-udp --channel syslog-tcp --channel syslog-tls"
 [ -n "$ISVF_CHANNEL" ] && ALL="$ALL --channel itsm"
 # shellcheck disable=SC2086
-"$AOEX_AO" notify send --event wfen.run.failed --severity error --title 'live run r9 failed' --text 'step load exited 3' --field run=r9 --field card=nightly $ALL > "$T/send.out" 2>&1
+"$AOEX_NTFR" send --event wfen.run.failed --severity error --title 'live run r9 failed' --text 'step load exited 3' --field run=r9 --field card=nightly $ALL > "$T/send.out" 2>&1
 cat "$T/send.out"
 sleep 2
 
@@ -177,7 +177,7 @@ fi
 
 # the resolution: Alertmanager ends the alert, isvf resolves the incident
 # shellcheck disable=SC2086
-"$AOEX_AO" notify send --event wfen.run.recovered --severity info --title 'live run r9 recovered' --field run=r9 --channel am $([ -n "$ISVF_CHANNEL" ] && echo --channel itsm) > "$T/resolve.out" 2>&1
+"$AOEX_NTFR" send --event wfen.run.recovered --severity info --title 'live run r9 recovered' --field run=r9 --channel am $([ -n "$ISVF_CHANNEL" ] && echo --channel itsm) > "$T/resolve.out" 2>&1
 cat "$T/resolve.out"
 sleep 2
 if curl -fsS "http://127.0.0.1:19093/api/v2/alerts?filter=team%3D%22live%22&active=true" | grep -q '"alertname":"wfen.run"'; then no "alertmanager resolved"; else ok "alertmanager resolved"; fi

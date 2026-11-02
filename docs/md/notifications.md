@@ -1,20 +1,22 @@
-# Notifications — the shared notifier of family ao
+# Notifications — the shared notifier, family ntfr
 
-One notifier, owned by the platform family `ao`, carries every family's notifications.
+One notifier, family `ntfr`, carries every family's notifications.
 A family that has to tell a person something hands the notifier an *event*; it owns no channels of its own.
 
 | piece | where |
 |---|---|
-| the library | `ao-ao/lib/notify` — crate `ao-notify` (MIT, like `msgh-lib`) |
-| the command | `aoex ao notify send \| test \| routes \| events \| channels` — binary `aoex-ao` (`ao-ao/cli`) |
-| the channels, calendars and default routes | `$AO_HOME/config/ao/notify.toml` (`AO_NOTIFY_CONFIG` names another file) |
+| the library | `ao-ntfr/lib` — crate `ntfr-lib` (MIT, like `msgh-lib`) |
+| the command | `aoex ntfr send \| test \| routes \| events \| channels \| config` — binary `aoex-ntfr` (`ao-ntfr/cli`) |
+| the old command | `aoex ao notify …` — family ao's forwarder to `aoex-ntfr`, for one release |
+| the channels, calendars and default routes | `$AO_HOME/config/ntfr/notify.toml` (`AO_NOTIFY_CONFIG` names another file) |
+| the old central file | `$AO_HOME/config/ao/notify.toml` — read while the new one does not exist; never rewritten; `aoex ntfr config migrate` copies it once |
 | a family's routes | `$AO_HOME/config/<family>/notify.toml` |
-| what it remembers (throttles, open alerts) | `$AO_DATA/state/ao/notify-state.json` (`AO_NOTIFY_STATE` names another file) |
-| the scenario | `ao-ao/specs/test/cli/wf/notify.yaml`, `ao-ao/specs/test/cli/wf/notify-routes.yaml` |
+| what it remembers (throttles, open alerts) | `$AO_DATA/state/ntfr/notify-state.json` (`AO_NOTIFY_STATE` names another file; the old `state/ao/` file is read while it is the only one) |
+| the scenarios | `specs/test/cli/wf/notify.yaml`, `notify-routes.yaml`, `notify-config-place.yaml` |
 
 ## The configuration per family
 
-The central file holds the **channels** (every destination, secrets by reference), the **calendars** (business hours) and family ao's **routes**.
+The central file holds the **channels** (every destination, secrets by reference), the **calendars** (business hours) and the **default routes** (layer `ao`).
 Family ao's routes are the defaults of every family.
 A family's file holds **routes only**; a `[channel.…]` or `[calendar.…]` there is refused by name.
 
@@ -22,7 +24,7 @@ The layers follow the Configuration window's precedence:
 
 | layer | file | role |
 |---|---|---|
-| global | `$AO_HOME/config/ao/notify.toml` | family ao's routes: the defaults |
+| global | `$AO_HOME/config/ntfr/notify.toml` | the default routes (layer `ao`) |
 | product | `$AO_HOME/config/<product>/notify.toml` | the family the event is for, when another family raised it (its `family` field: wfen running a prot card) |
 | family | `$AO_HOME/config/<family>/notify.toml` | the family that raised the event (its source: `wfen` of `wfen.run.failed`) |
 
@@ -31,10 +33,10 @@ The rules:
 - A route of a higher layer with the same `name` as a lower one **replaces** it.
 - `off = true` with a `name` **switches** the lower layer's route of that name **off** for this family.
 - For one event, the **highest layer with a matching route decides**; the lower layers' matching routes are *shadowed*.
-- A route of family ao with `forced = true` **applies whatever the layers above say**; it cannot be replaced or switched off.
+- A default route (layer `ao`) with `forced = true` **applies whatever the layers above say**; it cannot be replaced or switched off.
 - A family file that cannot be read is reported (`routes`, and the `problems` of a `send`) and left out; the defaults still deliver.
 
-`aoex ao notify routes --family F [--product P]` shows every route in force for F, the file it comes from and how it stands (`own`, `inherited`, `forced`, `replaced by F`, `off in F`).
+`aoex ntfr routes --family F [--product P]` shows every route in force for F, the file it comes from and how it stands (`own`, `inherited`, `forced`, `replaced by F`, `off in F`).
 `--event E [--severity S] [--field K=V]…` adds which routes would take that event now, and why the others do not (`shadowed by F`, `outside its window`, `throttled`).
 `--routes-file PATH` checks a candidate file in the family's place before it is written.
 
@@ -72,7 +74,7 @@ An event goes to each channel once, however many routes name it.
 | `approval.requested` | `approval.requested` | a four-eyes approval is waiting for a decision |
 | `access.refused` | `access.refused` | a call was refused for missing rights or a missing approval |
 
-`aoex ao notify events` lists them.
+`aoex ntfr events` lists them.
 A family's own events are routed by their names (`moni.problem.escalated`, `mftr.partner.error`).
 
 ### Time windows
@@ -144,13 +146,13 @@ tls = "starttls"
 from = "AO <ao@example.com>"
 to = ["ops@example.com"]
 username = "ao"
-password = "file:$AO_HOME/config/ao/smtp.secret"
+password = "file:$AO_HOME/config/ntfr/smtp.secret"
 
 [channel.siem-hook]
 kind = "webhook"
 url = "https://hooks.example.com/ao"
 token = "env:AO_NOTIFY_HOOK_TOKEN"
-hmac_secret = "file:$AO_HOME/config/ao/hook.hmac"
+hmac_secret = "file:$AO_HOME/config/ntfr/hook.hmac"
 
 [channel.ops-slack]
 kind = "slack"
@@ -171,7 +173,7 @@ channel = "ops"
 kind = "matrix"
 homeserver = "https://matrix.example.com"
 room = "#ops:example.com"
-access_token = "file:$AO_HOME/config/ao/matrix.token"
+access_token = "file:$AO_HOME/config/ntfr/matrix.token"
 
 [channel.oncall-pd]
 kind = "pagerduty"
@@ -180,7 +182,7 @@ routing_key = "env:AO_NOTIFY_PD_KEY"
 [channel.oncall-og]
 kind = "opsgenie"
 flavor = "jsm"
-api_key = "file:$AO_HOME/config/ao/jsm.key"
+api_key = "file:$AO_HOME/config/ntfr/jsm.key"
 teams = ["platform"]
 
 [channel.prom-am]
@@ -224,7 +226,7 @@ facility = "local3"
 kind = "isvf"
 via = "rest"
 url = "https://isvf.example.com:7860"
-token = "file:$AO_HOME/config/ao/isvf-notifier.session"
+token = "file:$AO_HOME/config/ntfr/isvf-notifier.session"
 service = "batch"
 assignee = "ops"
 ```
@@ -232,7 +234,7 @@ assignee = "ops"
 ## Secrets by reference
 
 A password, token or key is **never plain** in the file: it is `env:NAME` or `file:PATH` (`$AO_HOME`, `$AO_DATA` and other `$NAME`s expand).
-A plain value is refused when the file is read — `aoex ao notify channels` names the problem and exits 1.
+A plain value is refused when the file is read — `aoex ntfr channels` names the problem and exits 1.
 A URL may be plain or a reference; an incoming-webhook URL carries its own secret, so a reference is the better choice there.
 `channels` and `routes` never print a secret: a referenced URL shows its reference, a plain one only its scheme and host.
 The files belong under `$AO_HOME/config/` (never the account's `~/.config`, a fleet rule), mode 600 when they name files of secrets.
@@ -258,22 +260,22 @@ The files belong under `$AO_HOME/config/` (never the account's `~/.config`, a fl
 | `ctpl.approval.requested` | warning | a self-service request waits for a four-eyes approval | `request`, `requester`, `product`, `card` |
 | `ctpl.approval.granted`, `ctpl.approval.rejected` | info (a resolve) | the approval was decided | `request`, `requester`, `by`, `product`, `card` |
 | `ctpl.access.refused` | warning | an approval refused: no approve permission, one's own request | `request`, `user`, `reason`, `product`, `card` |
-| `ao.test` | info | `aoex ao notify test` | `config` |
+| `ao.test` | info | `aoex ntfr test` | `config` |
 
 wfen says what it delivered as messages of the run (WFEN2006I delivered, WFEN2007W not delivered); a notification never fails the work.
 Each family has an off switch: `AO_WFEN_NOTIFY`, `AO_PROT_NOTIFY`, `AO_MFTR_NOTIFY`, `AO_CTPL_NOTIFY` = `off`.
 
 ## How a family calls it
 
-Through the command: `aoex ao notify send --json --event … --title … [--severity …] [--text …] [--field K=V]… [--action trigger|resolve] [--dedup-key K] [--channel C]…` (`AO_NOTIFY_BIN` names the binary, else `aoex-ao` on the PATH).
+Through the command: `aoex ntfr send --json --event … --title … [--severity …] [--text …] [--field K=V]… [--action trigger|resolve] [--dedup-key K] [--channel C]…` (`AO_NOTIFY_BIN` names the binary, else `aoex-ntfr` on the PATH or in `$AO_HOME/bin`, else family ao's forwarder `aoex-ao notify send …`).
 The answer on stdout is `{"event", "action", "dedup_key", "delivered": [{"channel", "kind", "ok", "detail"}], "decisions": [{"route", "file", "verdict", "channels"}], "problems", "ok"}`; exit 1 when a delivery failed.
-A host without the notifier notifies nobody — the families stay buildable and runnable without family ao's binary.
-The crate `ao-notify` is the same implementation as a library; a family links it once ao-ao's workspace is tagged with a cut.
+A host without the notifier notifies nobody — the families stay buildable and runnable without it; the families start it as an optional spawn.
+The crate `ntfr-lib` is the same implementation as a library; a family links it once ao-ntfr is tagged with a cut.
 
 ## Test sends
 
-`aoex ao notify test` sends `ao.test` straight to every channel, or to the named ones (`--channel C`), past the routes.
-`aoex ao notify test --family F --event E [--severity S] [--field K=V]…` sends a test event `F.E` through F's effective routes, past their time window and throttle, and shows which routes took it.
+`aoex ntfr test` sends `ntfr.test` straight to every channel, or to the named ones (`--channel C`), past the routes.
+`aoex ntfr test --family F --event E [--severity S] [--field K=V]…` sends a test event `F.E` through F's effective routes, past their time window and throttle, and shows which routes took it.
 
 ## The GUI
 
@@ -285,5 +287,5 @@ The fgui daemon serves it at `GET /api/v1/notify/routes?family=F`, `PUT /api/v1/
 The unit tests drive every destination against local mock HTTP servers (payload shape, signature, auth headers, retries), a syslog listener (UDP, TCP) and a scripted SMTP server.
 The scenario `notify` runs mail, webhook and chat against local sinks (`fixtures/notify/sink.py`: an SMTP server and an HTTP receiver on free loopback ports); with `MAILPIT_SMTP=host:port` and `MAILPIT_API=http://…` set, the mail goes to a mailpit and is read back through its API.
 The scenario `notify-routes` resolves routes per family (replace, off, forced, product layer, time windows, a candidate file), sends tests through them and throttles a flapping run.
-The live checks (`ao-ao/scripts/notify-live.sh [aoex-ao]`) run against containers on the loopback and remove them at the end: mailpit (`docker.io/axllent/mailpit`) for smtp, ntfy (`docker.io/binwiederhier/ntfy`), Alertmanager (`quay.io/prometheus/alertmanager`, firing and resolved), Gotify (`docker.io/gotify/server`), a Matrix homeserver (`docker.io/matrixconduit/matrix-conduit`, a room alias resolved), syslog listeners for UDP, TCP (CEF) and TLS with a private CA, and isvf through `aoex-isvf` on a scratch store (an incident opened and resolved).
+The live checks (`scripts/notify-live.sh [aoex-ntfr]`) run against containers on the loopback and remove them at the end: mailpit (`docker.io/axllent/mailpit`) for smtp, ntfy (`docker.io/binwiederhier/ntfy`), Alertmanager (`quay.io/prometheus/alertmanager`, firing and resolved), Gotify (`docker.io/gotify/server`), a Matrix homeserver (`docker.io/matrixconduit/matrix-conduit`, a room alias resolved), syslog listeners for UDP, TCP (CEF) and TLS with a private CA, and isvf through `aoex-isvf` on a scratch store (an incident opened and resolved).
 Slack, Teams, Mattermost, webhook, PagerDuty, Opsgenie/JSM, Twilio and SNS are checked against the mock servers only: their real endpoints are not free and local.

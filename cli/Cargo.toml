@@ -1,0 +1,26 @@
+[package]
+name = "aoex-ntfr"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+authors.workspace = true
+readme.workspace = true
+description = "aoex ntfr — the shared notifier: send | routes | events | test | channels | config migrate"
+publish = false
+
+[[bin]]
+name = "aoex-ntfr"
+path = "src/main.rs"
+
+[dependencies]
+ntfr-lib = { path = "../lib" }
+# THE FLEET POLICY and the CLI surface spec (gen-specs-cli), as every family
+command-spec = { git = "https://github.com/bs2910/ao-clap.git", tag = "v1.0.73", features = ["clap-bridge"] }
+clap = { version = "4", features = ["derive", "env", "string"] }
+clap_mangen = "0.2"
+serde_json = "1"
+chrono = { version = "0.4", default-features = false, features = ["clock", "std"] }
+
+[dev-dependencies]
+tempfile = "3"

@@ -1,0 +1,34 @@
+.ie \n(.g .ds Aq \(aq
+.el .ds Aq '
+.TH aoex-ntfr-routes 1  "aoex-ntfr-routes " 
+.SH NAME
+aoex\-ntfr\-routes \- The routes in force for a family: the defaults (layer ao), the product\*(Aqs and the family\*(Aqs own, each with its file and how it stands (own, inherited, forced, replaced, off); with \-\-event, which routes would take that event now. Exit 1 when a file is wrong
+.SH SYNOPSIS
+\fBaoex\-ntfr\-routes\fR [\fB\-\-family\fR] [\fB\-\-product\fR] [\fB\-\-routes\-file\fR] [\fB\-\-event\fR] [\fB\-\-severity\fR] [\fB\-\-field\fR] [\fB\-\-json\fR] [\fB\-h\fR|\fB\-\-help\fR] 
+.SH DESCRIPTION
+The routes in force for a family: the defaults (layer ao), the product\*(Aqs and the family\*(Aqs own, each with its file and how it stands (own, inherited, forced, replaced, off); with \-\-event, which routes would take that event now. Exit 1 when a file is wrong
+.SH OPTIONS
+.TP
+\fB\-\-family\fR \fI<NOTIFY_FAMILY>\fR [default: ao]
+The family (default ao: the defaults alone)
+.TP
+\fB\-\-product\fR \fI<NOTIFY_PRODUCT>\fR
+The product layer between ao and the family (an event\*(Aqs `family` field: wfen running a prot card)
+.TP
+\fB\-\-routes\-file\fR \fI<NOTIFY_ROUTES_FILE>\fR
+Read the family\*(Aqs routes from this file instead (a candidate to check before it is written)
+.TP
+\fB\-\-event\fR \fI<NOTIFY_EVENT>\fR
+Show which routes take this event (`run.failed` or `wfen.run.failed`) now
+.TP
+\fB\-\-severity\fR \fI<NOTIFY_SEVERITY>\fR [default: error]
+The severity of the \-\-event (default error)
+.TP
+\fB\-\-field\fR \fI<NOTIFY_FIELD>\fR
+A named fact of the \-\-event, KEY=VALUE. Repeatable
+.TP
+\fB\-\-json\fR
+JSON instead of text
+.TP
+\fB\-h\fR, \fB\-\-help\fR
+Print help

@@ -1,9 +1,9 @@
 # AO workflow — scenario: notify-routes
 #
 # ROUTES PER FAMILY of the shared notifier (user-approved 2026-10-31): the
-# channels, a calendar and family ao's default routes in the central file
-# ($SCRATCH/config/ao/notify.toml), a family's own routes beside it
-# ($SCRATCH/config/<family>/notify.toml). `aoex ao notify routes --family`
+# channels, a calendar and the default routes (layer ao) in the central file
+# ($SCRATCH/config/ntfr/notify.toml), a family's own routes beside it
+# ($SCRATCH/config/<family>/notify.toml). `aoex ntfr routes --family`
 # shows the effective routes and where each comes from (own, inherited,
 # forced, replaced, off); `test --family --event` sends through them; a
 # flapping run is throttled; a channel in a family file and a broken
@@ -11,7 +11,7 @@
 # HTTP sink (fixtures/notify/sink.py).
 name: notify-routes
 description: |-
-  Scenario: aoex ao notify routes — family routes over ao's defaults (replace, off, forced, product layer), test sends through them, throttling, refused files.
+  Scenario: aoex ntfr routes — family routes over ao's defaults (replace, off, forced, product layer), test sends through them, throttling, refused files.
 runner: shell
 variables:
   FIXTURES: ''  # the committed fixtures dir (sink.py). Required.
@@ -19,7 +19,7 @@ variables:
 sandbox:
   env:
     SCRATCH: $CASE_TMP
-    AO_NOTIFY_CONFIG: $CASE_TMP/config/ao/notify.toml
+    AO_NOTIFY_CONFIG: $CASE_TMP/config/ntfr/notify.toml
     AO_NOTIFY_STATE: $CASE_TMP/state/notify-state.json
 tier: journey
 tasks:
@@ -30,48 +30,48 @@ tasks:
     trap 'kill $s1 2>/dev/null' EXIT;
     for i in $(seq 1 100); do test -s "${SCRATCH}/http.port" && break; sleep 0.1; done;
     HP=$(cat "${SCRATCH}/http.port");
-    mkdir -p "${SCRATCH}/config/ao" "${SCRATCH}/config/wfen" "${SCRATCH}/config/prot" "${SCRATCH}/config/moni";
+    mkdir -p "${SCRATCH}/config/ntfr" "${SCRATCH}/config/wfen" "${SCRATCH}/config/prot" "${SCRATCH}/config/moni";
     printf '[channel.mail]\nkind = "webhook"\nurl = "http://127.0.0.1:%s/mail"\n\n[channel.pager]\nkind = "webhook"\nurl = "http://127.0.0.1:%s/pager"\n\n[channel.chat]\nkind = "slack"\nurl = "http://127.0.0.1:%s/chat"\n\n[channel.audit]\nkind = "webhook"\nurl = "http://127.0.0.1:%s/audit"\n\n[calendar.office]\ntimezone = "UTC"\ndays = ["mon-sun"]\nhours = "00:00-24:00"\n\n[[route]]\nname = "failures"\nevents = ["run.failed", "sla.breach"]\nmin_severity = "warning"\nchannels = ["mail"]\n\n[[route]]\nname = "chatter"\nevents = ["*"]\nchannels = ["chat"]\n\n[[route]]\nname = "audit"\nevents = ["access.refused", "legal-hold.*"]\nchannels = ["audit"]\nforced = true\n' "$HP" "$HP" "$HP" "$HP" > "${AO_NOTIFY_CONFIG}";
     printf '[[route]]\nname = "failures"\nevents = ["run.failed"]\nruns = ["nightly-*"]\nthrottle = "5m"\nchannels = ["pager"]\n\n[[route]]\nname = "chatter"\noff = true\n\n[[route]]\nname = "office"\nevents = ["sla.breach"]\nwhen = "in-hours"\nchannels = ["mail"]\n' > "${SCRATCH}/config/wfen/notify.toml";
     printf '[[route]]\nname = "prot-backups"\nevents = ["run.failed"]\ncards = ["backup-*"]\nchannels = ["audit"]\n' > "${SCRATCH}/config/prot/notify.toml";
-    aoex ao notify routes --family wfen > "${SCRATCH}/routes.out";
+    aoex ntfr routes --family wfen > "${SCRATCH}/routes.out";
     grep -qE '^  ao:failures +replaced by wfen ' "${SCRATCH}/routes.out";
     grep -qE '^  ao:chatter +off in wfen ' "${SCRATCH}/routes.out";
     grep -qE '^  ao:audit +forced ' "${SCRATCH}/routes.out";
     grep -qE '^  wfen:failures +own +run.failed ≥ info · runs nightly-\* · throttle 5m → pager' "${SCRATCH}/routes.out";
     grep -qE '^  wfen:office +own .*in-hours \(office\)' "${SCRATCH}/routes.out";
-    aoex ao notify routes --family moni > "${SCRATCH}/moni.out";
+    aoex ntfr routes --family moni > "${SCRATCH}/moni.out";
     grep -qE '^  ao:failures +inherited ' "${SCRATCH}/moni.out";
     grep -q '(none)' "${SCRATCH}/moni.out";
-    aoex ao notify routes --family wfen --event run.failed --field run=nightly-eu > "${SCRATCH}/probe.out";
+    aoex ntfr routes --family wfen --event run.failed --field run=nightly-eu > "${SCRATCH}/probe.out";
     grep -qE '^  wfen:failures +sent +pager' "${SCRATCH}/probe.out";
-    aoex ao notify routes --family wfen --product prot --event run.failed --field card=backup-db --field run=nightly-eu --json > "${SCRATCH}/product.json";
+    aoex ntfr routes --family wfen --product prot --event run.failed --field card=backup-db --field run=nightly-eu --json > "${SCRATCH}/product.json";
     python3 -c 'import json,sys; v=json.load(open(sys.argv[1])); d={x["route"]: x["verdict"] for x in v["decisions"]}; assert d["wfen:failures"]=="sent", d; assert d["prot:prot-backups"]=="shadowed by wfen", d; assert [l["family"] for l in v["layers"]]==["ao","prot","wfen"], v["layers"]' "${SCRATCH}/product.json";
-    aoex ao notify test --family wfen --event run.failed --field run=nightly-1 --json > "${SCRATCH}/test.json";
+    aoex ntfr test --family wfen --event run.failed --field run=nightly-1 --json > "${SCRATCH}/test.json";
     python3 -c 'import json,sys; v=json.load(open(sys.argv[1])); assert [(d["channel"], d["ok"]) for d in v["delivered"]]==[("pager", True)], v' "${SCRATCH}/test.json";
     grep -l '"event":"wfen.run.failed"' "${SCRATCH}"/http/*.json | xargs grep -l '^path: /pager' > /dev/null;
-    aoex ao notify test --family moni --event problem.opened --severity critical > "${SCRATCH}/moni-test.out";
+    aoex ntfr test --family moni --event problem.opened --severity critical > "${SCRATCH}/moni-test.out";
     grep -qE '^route ao:chatter +sent +chat' "${SCRATCH}/moni-test.out";
     grep -qE '^chat +slack +ok' "${SCRATCH}/moni-test.out";
-    aoex ao notify send --event wfen.access.refused --severity warning --title 'four eyes: no approval' --field user=bob > "${SCRATCH}/forced.out";
+    aoex ntfr send --event wfen.access.refused --severity warning --title 'four eyes: no approval' --field user=bob > "${SCRATCH}/forced.out";
     grep -qE '^audit +webhook +ok' "${SCRATCH}/forced.out";
-    aoex ao notify send --event wfen.run.failed --severity error --title 'run nightly-7 failed' --field run=nightly-7 --json > "${SCRATCH}/flap1.json";
+    aoex ntfr send --event wfen.run.failed --severity error --title 'run nightly-7 failed' --field run=nightly-7 --json > "${SCRATCH}/flap1.json";
     grep -q '"channel":"pager"' "${SCRATCH}/flap1.json";
-    aoex ao notify send --event wfen.run.failed --severity error --title 'run nightly-7 failed again' --field run=nightly-7 > "${SCRATCH}/flap2.out";
+    aoex ntfr send --event wfen.run.failed --severity error --title 'run nightly-7 failed again' --field run=nightly-7 > "${SCRATCH}/flap2.out";
     grep -qE '^route wfen:failures +throttled \([0-9]+ s to go\)' "${SCRATCH}/flap2.out";
     grep -q 'nothing sent' "${SCRATCH}/flap2.out";
     test -s "${AO_NOTIFY_STATE}";
-    aoex ao notify send --event wfen.run.failed --severity error --title 'run nightly-8 failed' --field run=nightly-8 > "${SCRATCH}/flap3.out";
+    aoex ntfr send --event wfen.run.failed --severity error --title 'run nightly-8 failed' --field run=nightly-8 > "${SCRATCH}/flap3.out";
     grep -qE '^pager +webhook +ok' "${SCRATCH}/flap3.out"
   timeout_secs: 120
 - name: wrong-files-are-refused-by-name
   depends_on: [routes-per-family]
   command: >-
     printf '[channel.mine]\nkind = "webhook"\nurl = "http://x"\n' > "${SCRATCH}/config/moni/notify.toml";
-    rc=0; aoex ao notify routes --family moni > "${SCRATCH}/bad.out" || rc=$?;
+    rc=0; aoex ntfr routes --family moni > "${SCRATCH}/bad.out" || rc=$?;
     test "$rc" = 1 && grep -q 'PROBLEM: .*config/moni/notify.toml: \[channel.…\] belongs in the central file' "${SCRATCH}/bad.out"
     && grep -qE '^  ao:failures +' "${SCRATCH}/bad.out"
     && printf '[[route]]\nname = "x"\nevents = ["run.failed"]\nchannels = ["nope"]\nforced = true\n' > "${SCRATCH}/candidate.toml"
-    && rc=0 && aoex ao notify routes --family wfen --routes-file "${SCRATCH}/candidate.toml" > "${SCRATCH}/cand.out" || rc=$?;
+    && rc=0 && aoex ntfr routes --family wfen --routes-file "${SCRATCH}/candidate.toml" > "${SCRATCH}/cand.out" || rc=$?;
     test "$rc" = 1 && grep -q 'no channel `nope`' "${SCRATCH}/cand.out" && grep -q '`forced` is family ao.s only' "${SCRATCH}/cand.out"
   timeout_secs: 60

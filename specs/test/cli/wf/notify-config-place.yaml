@@ -1,0 +1,55 @@
+# AO workflow — scenario: notify-config-place
+#
+# THE CENTRAL FILE'S PLACE of the notifier, family ntfr:
+# `$AO_HOME/config/ntfr/notify.toml`,
+# with the old `$AO_HOME/config/ao/notify.toml` READ while the new one does
+# not exist — never rewritten silently. `aoex ntfr config migrate` copies it
+# (and the state file) once, explicitly; the old file is kept; a second run
+# says it is a copy already; a new file that differs is refused.
+name: notify-config-place
+description: |-
+  Scenario: aoex ntfr config — the old central file is read while the new one is absent, migrate copies it once (dry run first), the old one is kept, a differing new file is refused.
+runner: shell
+variables:
+  SCRATCH: ''   # the sandbox estate and captured output. Required.
+sandbox:
+  env:
+    SCRATCH: $CASE_TMP
+    AO_HOME: $CASE_TMP/appl
+    AO_DATA: $CASE_TMP/data
+tier: journey
+audience: quick
+tasks:
+- name: the-old-place-is-read
+  command: >-
+    set -e; unset AO_NOTIFY_CONFIG AO_NOTIFY_STATE;
+    mkdir -p "$AO_HOME/config/ao" "$AO_DATA/state/ao";
+    printf '[channel.hook]\nkind = "webhook"\nurl = "http://127.0.0.1:9/old"\n\n[[route]]\nevents = ["run.failed"]\nchannels = ["hook"]\n' > "$AO_HOME/config/ao/notify.toml";
+    printf '{"sent":{},"open":{}}' > "$AO_DATA/state/ao/notify-state.json";
+    aoex ntfr channels > "${SCRATCH}/old.out";
+    grep -q "config/ao/notify.toml" "${SCRATCH}/old.out" && grep -q 'hook' "${SCRATCH}/old.out";
+    aoex ntfr config show > "${SCRATCH}/show.out";
+    grep -q 'aoex ntfr config migrate' "${SCRATCH}/show.out";
+    test ! -e "$AO_HOME/config/ntfr/notify.toml"
+- name: migrate-dry-run-then-once
+  depends_on: [the-old-place-is-read]
+  command: >-
+    set -e; unset AO_NOTIFY_CONFIG AO_NOTIFY_STATE;
+    aoex ntfr config migrate --dry-run > "${SCRATCH}/dry.out";
+    grep -q 'would copy' "${SCRATCH}/dry.out" && test ! -e "$AO_HOME/config/ntfr/notify.toml";
+    aoex ntfr config migrate > "${SCRATCH}/mig.out";
+    grep -q 'config: copied' "${SCRATCH}/mig.out" && grep -q 'state: copied' "${SCRATCH}/mig.out";
+    cmp "$AO_HOME/config/ao/notify.toml" "$AO_HOME/config/ntfr/notify.toml";
+    test -f "$AO_HOME/config/ao/notify.toml" && test -f "$AO_DATA/state/ntfr/notify-state.json";
+    aoex ntfr channels > "${SCRATCH}/new.out";
+    grep -q "config/ntfr/notify.toml" "${SCRATCH}/new.out";
+    aoex ntfr config migrate > "${SCRATCH}/again.out";
+    grep -q 'already a copy' "${SCRATCH}/again.out"
+- name: a-differing-new-file-is-refused
+  depends_on: [migrate-dry-run-then-once]
+  command: >-
+    set -e; unset AO_NOTIFY_CONFIG AO_NOTIFY_STATE;
+    printf '\n# edited\n' >> "$AO_HOME/config/ntfr/notify.toml";
+    rc=0; aoex ntfr config migrate > "${SCRATCH}/differ.out" 2>&1 || rc=$?;
+    test "$rc" = 2 && grep -q 'exists and differs' "${SCRATCH}/differ.out";
+    grep -q '# edited' "$AO_HOME/config/ntfr/notify.toml"

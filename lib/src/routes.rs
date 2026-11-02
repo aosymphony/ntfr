@@ -23,7 +23,7 @@
 //! `sla.breached`, `sla.missed`).
 //!
 //! THE LAYERS (the Configuration window's precedence): family ao's routes
-//! (`$AO_HOME/config/ao/notify.toml`) < the product the event is for (its
+//! (`$AO_HOME/config/ntfr/notify.toml`) < the product the event is for (its
 //! `family` field, when another family raised it — wfen running a prot card)
 //! < the family that raised it (`$AO_HOME/config/<family>/notify.toml`). A
 //! higher layer's route of the same `name` REPLACES the lower one's, `off =
@@ -382,7 +382,7 @@ impl FamilyRoutes {
 
 /// What is wrong with a family's routes (`ao`: the defaults).
 pub fn check_routes(routes: &[Route], family: &str, cfg: &Config) -> Vec<String> {
-    route_problems(routes, family, cfg, family == "ao")
+    route_problems(routes, family, cfg, crate::is_defaults(family))
 }
 
 /// What is wrong with a layer's routes.
@@ -550,10 +550,10 @@ impl<'c> Effective<'c> {
                 Err(err) => e.problems.push(err),
             }
         };
-        if let Some(p) = product.filter(|p| !p.is_empty() && *p != family && *p != "ao") {
+        if let Some(p) = product.filter(|p| !p.is_empty() && *p != family && !crate::is_defaults(p)) {
             add(p, "product", &mut e);
         }
-        if family != "ao" && !family.is_empty() {
+        if !crate::is_defaults(family) && !family.is_empty() {
             add(family, "family", &mut e);
         }
         Ok(e)
