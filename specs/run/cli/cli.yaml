@@ -157,6 +157,18 @@ commands:
               `policy get`
             type: string
             value: DESCRIPTION
+          dry-run:
+            help: |-
+              true = a DRY RUN: the policy checked as a set checks it,
+              the version it would write and every parameter it would
+              change reported — nothing written (`--dry-run`,
+              `--dry-run true|false`)
+            type: enum
+            value: DRY_RUN
+            default: 'false'
+            possible_values:
+            - 'true'
+            - 'false'
           name:
             help: |-
               The policy's name (the next version is written; a set
@@ -312,6 +324,20 @@ commands:
           `wfen.run:r7`)
         type: string
         value: NOTIFY_DEDUP_KEY
+      dry-run:
+        help: |-
+          true = a DRY RUN: the notification rendered (event,
+          title, text, severity, fields, action, dedup key) and
+          where it would go — the routes that would take it and
+          why the others would not, the channels, the ad-hoc
+          webhooks and mail addresses — NOTHING sent, no
+          throttle or incident state stored
+        type: enum
+        value: DRY_RUN
+        default: 'false'
+        possible_values:
+        - 'true'
+        - 'false'
       event:
         help: |-
           The event, `<source>.<kind>` (`wfen.run.failed`,

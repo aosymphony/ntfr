@@ -4,7 +4,7 @@
 .SH NAME
 aoex\-ntfr\-send \- Send a notification: where the effective routes of its family send its event, or to the named channels. Exit 1 when a delivery failed
 .SH SYNOPSIS
-\fBaoex\-ntfr\-send\fR <\fB\-\-event\fR> <\fB\-\-title\fR> [\fB\-\-text\fR] [\fB\-\-severity\fR] [\fB\-\-field\fR] [\fB\-\-link\fR] [\fB\-\-action\fR] [\fB\-\-dedup\-key\fR] [\fB\-\-channel\fR] [\fB\-\-webhook\-url\fR] [\fB\-\-mail\-to\fR] [\fB\-\-mail\-via\fR] [\fB\-\-json\fR] [\fB\-h\fR|\fB\-\-help\fR] 
+\fBaoex\-ntfr\-send\fR <\fB\-\-event\fR> <\fB\-\-title\fR> [\fB\-\-text\fR] [\fB\-\-severity\fR] [\fB\-\-field\fR] [\fB\-\-link\fR] [\fB\-\-action\fR] [\fB\-\-dedup\-key\fR] [\fB\-\-channel\fR] [\fB\-\-webhook\-url\fR] [\fB\-\-mail\-to\fR] [\fB\-\-mail\-via\fR] [\fB\-\-json\fR] [\fB\-\-dry\-run\fR] [\fB\-h\fR|\fB\-\-help\fR] 
 .SH DESCRIPTION
 Send a notification: where the effective routes of its family send its event, or to the named channels. Exit 1 when a delivery failed
 .SH OPTIONS
@@ -47,6 +47,19 @@ The smtp channel whose server `\-\-mail\-to` uses
 .TP
 \fB\-\-json\fR
 JSON instead of text
+.TP
+\fB\-\-dry\-run\fR [\fI<DRY_RUN>\fR] [default: false]
+true = a DRY RUN: the notification rendered (event, title, text, severity, fields, action, dedup key) and where it would go — the routes that would take it and why the others would not, the channels, the ad\-hoc webhooks and mail addresses — NOTHING sent, no throttle or incident state stored
+.br
+
+.br
+\fIPossible values:\fR
+.RS 14
+.IP \(bu 2
+true
+.IP \(bu 2
+false
+.RE
 .TP
 \fB\-h\fR, \fB\-\-help\fR
 Print help

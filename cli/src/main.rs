@@ -150,6 +150,14 @@ enum NotifyCmd {
         /// JSON instead of text.
         #[arg(long)]
         json: bool,
+        /// true = a DRY RUN: the notification rendered (event, title, text,
+        /// severity, fields, action, dedup key) and where it would go — the
+        /// routes that would take it and why the others would not, the
+        /// channels, the ad-hoc webhooks and mail addresses — NOTHING sent,
+        /// no throttle or incident state stored.
+        #[arg(long = "dry-run", value_name = "DRY_RUN", num_args = 0..=1, default_missing_value = "true",
+              action = clap::ArgAction::Set, default_value_t = false)]
+        dry_run: bool,
     },
     /// A test notification: straight to the channels (every one, or the
     /// named ones), or — with --family and --event — through that family's
@@ -313,7 +321,7 @@ fn run(cli: Cli) -> Result<ExitCode, String> {
                 .dedup(&format!("ntfr.test:{}", ntfr_lib::now_rfc3339()));
             Ok(report(&cfg.deliver(&ev, &names), json))
         }
-        Top::Notify(NotifyCmd::Send { event, title, text, severity, fields, link, action, dedup_key, channels, webhook_urls, mail_to, mail_via, json }) => {
+        Top::Notify(NotifyCmd::Send { event, title, text, severity, fields, link, action, dedup_key, channels, webhook_urls, mail_to, mail_via, json, dry_run }) => {
             let (source, kind) = event.split_once('.').filter(|(s, k)| !s.is_empty() && !k.is_empty()).ok_or_else(|| format!("--event {event}: <source>.<kind>, e.g. wfen.run.failed"))?;
             let mut ev = Event::new(source, kind, Severity::parse(&severity)?, &title).text(&text);
             ev = fields_into(ev, &fields)?;
@@ -327,6 +335,41 @@ fn run(cli: Cli) -> Result<ExitCode, String> {
                 ev = ev.dedup(k);
             }
             let adhoc = !webhook_urls.is_empty() || !mail_to.is_empty();
+            // THE DRY RUN: rendered, routed, nothing sent
+            if dry_run {
+                let cfg = Config::read(&path)?.unwrap_or_default();
+                let decisions = if channels.is_empty() && !adhoc {
+                    Effective::load(&cfg, &ev.source, ev.fields.get("family").map(String::as_str))?.preview(&ev, chrono::Utc::now())
+                } else {
+                    Vec::new()
+                };
+                let mut to: Vec<String> = decisions.iter().flat_map(|d| d.channels.clone()).collect();
+                to.extend(channels.iter().cloned());
+                to.dedup();
+                let unknown: Vec<&String> = channels.iter().filter(|c| !cfg.channel.contains_key(*c)).collect();
+                let doc = json!({
+                    "dry_run": true,
+                    "event": ev.name(), "title": ev.title, "text": ev.text, "severity": severity,
+                    "action": ev.action.word(), "dedup_key": ev.dedup_key(), "fields": ev.fields,
+                    "decisions": decisions_json(&decisions),
+                    "channels": to, "unknown_channels": unknown, "webhook_urls": webhook_urls, "mail_to": mail_to,
+                    "sent": false,
+                });
+                if json {
+                    println!("{doc}");
+                } else {
+                    println!("DRY RUN — {} ({}): {}", ev.name(), severity, ev.title);
+                    for d in &decisions {
+                        println!("  route {:<24} {}", d.route, d.verdict);
+                    }
+                    println!("  would go to: {}", if to.is_empty() && webhook_urls.is_empty() && mail_to.is_empty() { "nowhere".to_string() } else { [to.clone(), webhook_urls.clone(), mail_to.clone()].concat().join(", ") });
+                    for u in &unknown {
+                        println!("  PROBLEM: no channel `{u}` in {}", path.display());
+                    }
+                    println!("  nothing sent");
+                }
+                return Ok(if unknown.is_empty() { ExitCode::SUCCESS } else { ExitCode::from(1) });
+            }
             // ad-hoc targets need no file; the routes and named channels do
             let mut cfg = match Config::read(&path)? {
                 Some(c) => c,

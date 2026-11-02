@@ -635,6 +635,15 @@ impl<'c> Effective<'c> {
         out
     }
 
+    /// THE DRY RUN of a dispatch (`ntfr send --dry-run`): which routes
+    /// would take `ev` now and the channels they would send it to — the
+    /// throttles judged against a copy of the state; nothing sent, nothing
+    /// stored.
+    pub fn preview(&self, ev: &Event, now: DateTime<Utc>) -> Vec<Decision> {
+        let mut st = State::read(&self.state_path);
+        self.decide(ev, now, &mut st, true)
+    }
+
     /// Deliver `ev` where the effective routes say, now.
     pub fn dispatch(&self, ev: &Event) -> Dispatch {
         self.dispatch_at(ev, Utc::now(), true)

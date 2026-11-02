@@ -17,6 +17,7 @@ variables:
   NOTIFY_ACTION: ''  # trigger | resolve. A resolve closes what the trigger of the same dedup key opened (PagerDuty, Opsgenie, Alertmanager, isvf); default: resolve for a kind ending in .resolved, .released, .recovered or .cleared, else trigger
   NOTIFY_CHANNEL: ''  # Send to this channel, past the routes. Repeatable
   NOTIFY_DEDUP_KEY: ''  # The dedup key (default `<source>.<stem>:<subject>`, e.g. `wfen.run:r7`)
+  DRY_RUN: 'false'  # true = a DRY RUN: the notification rendered (event, title, text, severity, fields, action, dedup key) and where it would go — the routes that would take it and why the others would not, the channels, the ad-hoc webhooks and mail addresses — NOTHING sent, no throttle or incident state stored — true | false
   NOTIFY_EVENT: ''  # The event, `<source>.<kind>` (`wfen.run.failed`, `moni.problem.opened`); its source is the family whose routes apply
   NOTIFY_FIELD: ''  # A named fact, KEY=VALUE (`run`, `command`, `card` are what route globs read; `family` names the product the event is for). Repeatable
   JSON: 'false'  # JSON instead of text — true | false
@@ -30,5 +31,5 @@ variables:
 tasks:
 - name: send
   command: >-
-    aoex ntfr send --action "${NOTIFY_ACTION}" --channel "${NOTIFY_CHANNEL}" --dedup-key "${NOTIFY_DEDUP_KEY}" --event "${NOTIFY_EVENT}" --field "${NOTIFY_FIELD}" --json "${JSON}" --link "${NOTIFY_LINK}" --mail-to "${NOTIFY_MAIL_TO}" --mail-via "${NOTIFY_MAIL_VIA}" --severity "${NOTIFY_SEVERITY}" --text "${NOTIFY_TEXT}" --title "${NOTIFY_TITLE}" --webhook-url "${NOTIFY_WEBHOOK_URL}"
+    aoex ntfr send --action "${NOTIFY_ACTION}" --channel "${NOTIFY_CHANNEL}" --dedup-key "${NOTIFY_DEDUP_KEY}" --dry-run "${DRY_RUN}" --event "${NOTIFY_EVENT}" --field "${NOTIFY_FIELD}" --json "${JSON}" --link "${NOTIFY_LINK}" --mail-to "${NOTIFY_MAIL_TO}" --mail-via "${NOTIFY_MAIL_VIA}" --severity "${NOTIFY_SEVERITY}" --text "${NOTIFY_TEXT}" --title "${NOTIFY_TITLE}" --webhook-url "${NOTIFY_WEBHOOK_URL}"
   timeout_secs: 28800
