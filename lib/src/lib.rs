@@ -140,7 +140,7 @@ pub const RESOLVING: &[&str] = &["resolved", "released", "recovered", "cleared"]
 
 /// The fields that name what an event is about, in order: the first one
 /// present is the event's SUBJECT (its dedup key and default throttle key).
-pub const SUBJECT_FIELDS: &[&str] = &["run", "sla", "case", "asset", "partner", "transfer", "request", "package"];
+pub const SUBJECT_FIELDS: &[&str] = &["run", "sla", "case", "asset", "partner", "transfer", "request", "package", "trigger"];
 
 /// THE STANDARD EVENTS (user-approved 2026-10-31): kinds a route names
 /// without a family (`run.failed` matches `wfen.run.failed`); each with the
@@ -156,6 +156,7 @@ pub const STANDARD_EVENTS: &[(&str, &[&str], &str)] = &[
     ("legal-hold.released", &["legal-hold.released"], "a legal hold was released"),
     ("approval.requested", &["approval.requested"], "a four-eyes approval is waiting for a decision"),
     ("access.refused", &["access.refused"], "a call was refused for missing rights or a missing approval"),
+    ("trigger.dead-lettered", &["trigger.dead-lettered"], "a trigger's start was not delivered after its retries (the dead-letter bus holds its event)"),
 ];
 
 /// One thing worth telling somebody: `<source>.<kind>` names it
