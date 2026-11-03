@@ -34,6 +34,6 @@ done
 log() { printf '[%s] %s\n' "$(date -u +%FT%TZ)" "$*" >&2; }
 
 log "Step 1/1: set"
-timeout 28800 aoex ntfr policy set --command "${COMMAND}" --description "${DESCRIPTION}" --dry-run "${DRY_RUN}" --name "${NAME}"
+aoex ntfr policy set --command "${COMMAND}" --description "${DESCRIPTION}" --dry-run "${DRY_RUN}" --name "${NAME}"
 
 log "policy set complete."

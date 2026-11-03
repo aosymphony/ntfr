@@ -16,4 +16,3 @@ tasks:
 - name: show
   command: >-
     aoex ntfr config show --json "${JSON}"
-  timeout_secs: 28800

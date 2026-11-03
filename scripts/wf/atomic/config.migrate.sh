@@ -32,6 +32,6 @@ done
 log() { printf '[%s] %s\n' "$(date -u +%FT%TZ)" "$*" >&2; }
 
 log "Step 1/1: migrate"
-timeout 28800 aoex ntfr config migrate --dry-run "${DRY_RUN}" --json "${JSON}"
+aoex ntfr config migrate --dry-run "${DRY_RUN}" --json "${JSON}"
 
 log "config migrate complete."

@@ -39,6 +39,6 @@ done
 log() { printf '[%s] %s\n' "$(date -u +%FT%TZ)" "$*" >&2; }
 
 log "Step 1/1: test"
-timeout 28800 aoex ntfr test --channel "${NOTIFY_CHANNEL}" --event "${NOTIFY_EVENT}" --family "${NOTIFY_FAMILY}" --field "${NOTIFY_FIELD}" --json "${JSON}" --severity "${NOTIFY_SEVERITY}"
+aoex ntfr test --channel "${NOTIFY_CHANNEL}" --event "${NOTIFY_EVENT}" --family "${NOTIFY_FAMILY}" --field "${NOTIFY_FIELD}" --json "${JSON}" --severity "${NOTIFY_SEVERITY}"
 
 log "test complete."

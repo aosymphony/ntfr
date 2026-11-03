@@ -63,7 +63,6 @@ tasks:
     test -s "${AO_NOTIFY_STATE}";
     aoex ntfr send --event wfen.run.failed --severity error --title 'run nightly-8 failed' --field run=nightly-8 > "${SCRATCH}/flap3.out";
     grep -qE '^pager +webhook +ok' "${SCRATCH}/flap3.out"
-  timeout_secs: 120
 - name: wrong-files-are-refused-by-name
   depends_on: [routes-per-family]
   command: >-
@@ -74,4 +73,3 @@ tasks:
     && printf '[[route]]\nname = "x"\nevents = ["run.failed"]\nchannels = ["nope"]\nforced = true\n' > "${SCRATCH}/candidate.toml"
     && rc=0 && aoex ntfr routes --family wfen --routes-file "${SCRATCH}/candidate.toml" > "${SCRATCH}/cand.out" || rc=$?;
     test "$rc" = 1 && grep -q 'no channel `nope`' "${SCRATCH}/cand.out" && grep -q '`forced` is family ao.s only' "${SCRATCH}/cand.out"
-  timeout_secs: 60

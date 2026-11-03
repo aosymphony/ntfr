@@ -55,6 +55,6 @@ done
 log() { printf '[%s] %s\n' "$(date -u +%FT%TZ)" "$*" >&2; }
 
 log "Step 1/1: send"
-timeout 28800 aoex ntfr send --action "${NOTIFY_ACTION}" --channel "${NOTIFY_CHANNEL}" --dedup-key "${NOTIFY_DEDUP_KEY}" --dry-run "${DRY_RUN}" --event "${NOTIFY_EVENT}" --field "${NOTIFY_FIELD}" --json "${JSON}" --link "${NOTIFY_LINK}" --mail-to "${NOTIFY_MAIL_TO}" --mail-via "${NOTIFY_MAIL_VIA}" --severity "${NOTIFY_SEVERITY}" --text "${NOTIFY_TEXT}" --title "${NOTIFY_TITLE}" --webhook-url "${NOTIFY_WEBHOOK_URL}"
+aoex ntfr send --action "${NOTIFY_ACTION}" --channel "${NOTIFY_CHANNEL}" --dedup-key "${NOTIFY_DEDUP_KEY}" --dry-run "${DRY_RUN}" --event "${NOTIFY_EVENT}" --field "${NOTIFY_FIELD}" --json "${JSON}" --link "${NOTIFY_LINK}" --mail-to "${NOTIFY_MAIL_TO}" --mail-via "${NOTIFY_MAIL_VIA}" --severity "${NOTIFY_SEVERITY}" --text "${NOTIFY_TEXT}" --title "${NOTIFY_TITLE}" --webhook-url "${NOTIFY_WEBHOOK_URL}"
 
 log "send complete."

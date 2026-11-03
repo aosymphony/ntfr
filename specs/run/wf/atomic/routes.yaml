@@ -22,4 +22,3 @@ tasks:
 - name: routes
   command: >-
     aoex ntfr routes --event "${NOTIFY_EVENT}" --family "${NOTIFY_FAMILY}" --field "${NOTIFY_FIELD}" --json "${JSON}" --product "${NOTIFY_PRODUCT}" --routes-file "${NOTIFY_ROUTES_FILE}" --severity "${NOTIFY_SEVERITY}"
-  timeout_secs: 28800

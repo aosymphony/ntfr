@@ -18,4 +18,3 @@ tasks:
 - name: get
   command: >-
     aoex ntfr policy get --command "${COMMAND}" --json "${JSON}" --name "${NAME}"
-  timeout_secs: 28800

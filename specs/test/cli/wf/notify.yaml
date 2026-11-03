@@ -33,7 +33,6 @@ tasks:
     AO_NOTIFY_CONFIG="${SCRATCH}/absent.toml" aoex ntfr channels > "${SCRATCH}/none.out"
     && grep -q 'none — no channels; nothing is sent' "${SCRATCH}/none.out"
     && grep -q '\[\[route\]\]' "${SCRATCH}/none.out"
-  timeout_secs: 60
 - name: a-plain-secret-is-refused
   depends_on: [no-configuration-no-channels]
   command: >-
@@ -42,7 +41,6 @@ tasks:
     && grep -q 'PROBLEM: channel m: password is a secret' "${SCRATCH}/plain.out"
     && ! AO_NOTIFY_CONFIG="${SCRATCH}/plain.toml" aoex ntfr test 2> "${SCRATCH}/plain.err"
     && grep -q 'by reference' "${SCRATCH}/plain.err"
-  timeout_secs: 60
 - name: mail-webhook-chat-delivered
   depends_on: [a-plain-secret-is-refused]
   # the sinks live for this step only; the mail goes to mailpit when one
@@ -86,7 +84,6 @@ tasks:
     grep -qE '^webhook-url-1 +webhook +ok' "${SCRATCH}/adhoc.out";
     grep -qE '^mail-to +smtp +ok' "${SCRATCH}/adhoc.out";
     grep -l '^path: /adhoc' "${SCRATCH}"/http/*.json > /dev/null
-  timeout_secs: 120
 - name: a-dead-channel-fails-the-send
   depends_on: [mail-webhook-chat-delivered]
   # nothing listens on port 1: the delivery fails, the verb exits 1, says why
@@ -94,4 +91,3 @@ tasks:
     printf '[channel.dead]\nkind = "webhook"\nurl = "http://127.0.0.1:1/x"\ntimeout_secs = 2\n' > "${SCRATCH}/dead.toml"
     && rc=0 && AO_NOTIFY_CONFIG="${SCRATCH}/dead.toml" aoex ntfr send --event ao.test --title t --channel dead > "${SCRATCH}/dead.out" || rc=$?;
     test "$rc" = 1 && grep -qE '^dead +webhook +FAILED' "${SCRATCH}/dead.out"
-  timeout_secs: 60

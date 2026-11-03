@@ -31,6 +31,6 @@ done
 log() { printf '[%s] %s\n' "$(date -u +%FT%TZ)" "$*" >&2; }
 
 log "Step 1/1: get"
-timeout 28800 aoex ntfr policy get --command "${COMMAND}" --json "${JSON}" --name "${NAME}"
+aoex ntfr policy get --command "${COMMAND}" --json "${JSON}" --name "${NAME}"
 
 log "policy get complete."

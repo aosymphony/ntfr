@@ -17,4 +17,3 @@ tasks:
 - name: migrate
   command: >-
     aoex ntfr config migrate --dry-run "${DRY_RUN}" --json "${JSON}"
-  timeout_secs: 28800

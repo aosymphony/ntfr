@@ -16,4 +16,3 @@ tasks:
 - name: channels
   command: >-
     aoex ntfr channels --json "${JSON}"
-  timeout_secs: 28800

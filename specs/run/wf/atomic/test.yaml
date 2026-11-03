@@ -21,4 +21,3 @@ tasks:
 - name: test
   command: >-
     aoex ntfr test --channel "${NOTIFY_CHANNEL}" --event "${NOTIFY_EVENT}" --family "${NOTIFY_FAMILY}" --field "${NOTIFY_FIELD}" --json "${JSON}" --severity "${NOTIFY_SEVERITY}"
-  timeout_secs: 28800

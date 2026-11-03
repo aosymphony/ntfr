@@ -16,4 +16,3 @@ tasks:
 - name: events
   command: >-
     aoex ntfr events --json "${JSON}"
-  timeout_secs: 28800

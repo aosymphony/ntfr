@@ -22,4 +22,3 @@ tasks:
 - name: set
   command: >-
     aoex ntfr policy set --command "${COMMAND}" --description "${DESCRIPTION}" --dry-run "${DRY_RUN}" --name "${NAME}"
-  timeout_secs: 28800
