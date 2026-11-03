@@ -1,8 +1,6 @@
 #!/usr/bin/env bash
 # policy get.sh — standalone shell form of ../../../specs/run/wf/atomic/policy.get.yaml.
-# Show the stored policies — every one (name, command, version, the
-# parameters it sets), or one with --name (`name`, or `name@version`
-# for a kept version). None stored is an error
+# Show the stored policies, or one of them by name
 # 1 step(s).
 # Optional (--flag, or environment variable): --workflow, --workload,
 # --command, --json, --name

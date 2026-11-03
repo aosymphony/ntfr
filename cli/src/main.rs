@@ -80,6 +80,8 @@ enum ConfigCmd {
         #[arg(long)]
         json: bool,
     },
+    /// Move the notification configuration to its own family directory, once.
+    ///
     /// Copy `$AO_HOME/config/ao/notify.toml` to
     /// `$AO_HOME/config/ntfr/notify.toml` (and the state file
     /// `$AO_DATA/state/ao/notify-state.json` to `state/ntfr/`), once. The old
@@ -159,6 +161,8 @@ enum NotifyCmd {
               action = clap::ArgAction::Set, default_value_t = false)]
         dry_run: bool,
     },
+    /// Send a test notification to the channels or through a family's routes.
+    ///
     /// A test notification: straight to the channels (every one, or the
     /// named ones), or — with --family and --event — through that family's
     /// effective routes (past their time window and throttle). Exit 1 when
@@ -184,6 +188,8 @@ enum NotifyCmd {
         #[arg(long)]
         json: bool,
     },
+    /// Show the notification routes in force for a family.
+    ///
     /// The routes in force for a family: the defaults (layer ao), the
     /// product's and the family's own, each with its file and how it
     /// stands (own, inherited, forced, replaced, off); with --event, which
@@ -221,6 +227,8 @@ enum NotifyCmd {
         #[arg(long)]
         json: bool,
     },
+    /// List the configured channels, calendars and default routes.
+    ///
     /// The configured channels (kind, where they deliver — never a secret),
     /// the calendars and the default routes, and what is wrong with the
     /// file.

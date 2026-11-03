@@ -17,7 +17,7 @@ aoex\-ntfr\-config\-show(1)
 Where the central file is read from now, the new and the old place, and whether a migration is due
 .TP
 aoex\-ntfr\-config\-migrate(1)
-Copy `$AO_HOME/config/ao/notify.toml` to `$AO_HOME/config/ntfr/notify.toml` (and the state file `$AO_DATA/state/ao/notify\-state.json` to `state/ntfr/`), once. The old files are kept — remove them yourself when the new ones work. Refused when the new file exists and differs (\-\-dry\-run shows what would be done)
+Move the notification configuration to its own family directory, once
 .TP
 aoex\-ntfr\-config\-help(1)
 Print this message or the help of the given subcommand(s)

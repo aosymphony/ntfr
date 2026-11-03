@@ -6,7 +6,7 @@ name: policy get
 kind: atomic
 group: govern
 description: |-
-  Show the stored policies — every one (name, command, version, the parameters it sets), or one with --name (`name`, or `name@version` for a kept version). None stored is an error
+  Show the stored policies, or one of them by name
 runner: shell
 variables:
   WORKFLOW: 'wfen'  # wfen | queue — the workflow engine that runs this card

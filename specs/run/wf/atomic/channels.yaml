@@ -6,7 +6,7 @@ name: channels
 kind: atomic
 group: execute
 description: |-
-  The configured channels (kind, where they deliver — never a secret), the calendars and the default routes, and what is wrong with the file
+  List the configured channels, calendars and default routes
 runner: shell
 variables:
   WORKFLOW: 'wfen'  # wfen | queue — the workflow engine that runs this card

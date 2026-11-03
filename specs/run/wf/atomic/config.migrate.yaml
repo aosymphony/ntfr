@@ -6,7 +6,7 @@ name: config migrate
 kind: atomic
 group: execute
 description: |-
-  Copy `$AO_HOME/config/ao/notify.toml` to `$AO_HOME/config/ntfr/notify.toml` (and the state file `$AO_DATA/state/ao/notify-state.json` to `state/ntfr/`), once. The old files are kept — remove them yourself when the new ones work. Refused when the new file exists and differs (--dry-run shows what would be done)
+  Move the notification configuration to its own family directory, once
 runner: shell
 variables:
   WORKFLOW: 'wfen'  # wfen | queue — the workflow engine that runs this card

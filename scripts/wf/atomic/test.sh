@@ -1,9 +1,7 @@
 #!/usr/bin/env bash
 # test.sh — standalone shell form of ../../../specs/run/wf/atomic/test.yaml.
-# A test notification: straight to the channels (every one, or the
-# named ones), or — with --family and --event — through that family's
-# effective routes (past their time window and throttle). Exit 1 when
-# a delivery failed
+# Send a test notification to the channels or through a family's
+# routes
 # 1 step(s).
 # Optional (--flag, or environment variable): --workflow, --workload,
 # --notify-channel, --notify-event, --notify-family, --notify-field,

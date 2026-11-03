@@ -6,7 +6,7 @@ name: policy set
 kind: atomic
 group: govern
 description: |-
-  Set a parameter policy — its next version: the command (--command) and every parameter of it given a value; a parameter left out or given empty is not stored. `--help` lists every parameter a policy of each command may hold
+  Set a parameter policy as its next version
 runner: shell
 parameters:
   COMMAND: {required: true}

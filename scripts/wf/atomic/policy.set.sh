@@ -1,9 +1,6 @@
 #!/usr/bin/env bash
 # policy set.sh — standalone shell form of ../../../specs/run/wf/atomic/policy.set.yaml.
-# Set a parameter policy — its next version: the command (--command)
-# and every parameter of it given a value; a parameter left out or
-# given empty is not stored. `--help` lists every parameter a policy
-# of each command may hold
+# Set a parameter policy as its next version
 # 1 step(s).
 # Required (export as environment variables): COMMAND, NAME
 # Optional (--flag, or environment variable): --workflow, --workload,
