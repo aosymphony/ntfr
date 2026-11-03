@@ -29,10 +29,13 @@ parameters:
     global: true
 commands:
   channels:
-    about: |-
+    about: List the configured channels, calendars and default routes
+    about_long: |-
+      List the configured channels, calendars and default routes.
+
       The configured channels (kind, where they deliver — never a
       secret), the calendars and the default routes, and what is wrong
-      with the file
+      with the file.
     parameters:
       json:
         help: |-
@@ -49,12 +52,18 @@ commands:
     commands:
       migrate:
         about: |-
+          Move the notification configuration to its own family directory,
+          once
+        about_long: |-
+          Move the notification configuration to its own family directory,
+          once.
+
           Copy `$AO_HOME/config/ao/notify.toml` to
           `$AO_HOME/config/ntfr/notify.toml` (and the state file
           `$AO_DATA/state/ao/notify-state.json` to `state/ntfr/`), once.
           The old files are kept — remove them yourself when the new
           ones work. Refused when the new file exists and differs
-          (--dry-run shows what would be done)
+          (--dry-run shows what would be done).
         parameters:
           dry-run:
             help: |-
@@ -101,10 +110,13 @@ commands:
     compiled: true
     commands:
       get:
-        about: |-
+        about: Show the stored policies, or one of them by name
+        about_long: |-
+          Show the stored policies, or one of them by name.
+
           Show the stored policies — every one (name, command, version,
           the parameters it sets), or one with --name (`name`, or
-          `name@version` for a kept version). None stored is an error
+          `name@version` for a kept version). None stored is an error.
         parameters:
           command:
             help: |-
@@ -130,11 +142,14 @@ commands:
             type: string
             value: NAME
       set:
-        about: |-
+        about: Set a parameter policy as its next version
+        about_long: |-
+          Set a parameter policy as its next version.
+
           Set a parameter policy — its next version: the command
           (--command) and every parameter of it given a value; a parameter
           left out or given empty is not stored. `--help` lists every
-          parameter a policy of each command may hold
+          parameter a policy of each command may hold.
         parameters:
           command:
             help: |-
@@ -183,10 +198,7 @@ commands:
             required: true
         by_command:
           channels:
-            about: |-
-              The configured channels (kind, where they deliver — never a
-              secret), the calendars and the default routes, and what is wrong
-              with the file
+            about: List the configured channels, calendars and default routes
             parameters:
             - json
           config:
@@ -200,12 +212,7 @@ commands:
             parameters:
             - json
           routes:
-            about: |-
-              The routes in force for a family: the defaults (layer ao), the
-              product's and the family's own, each with its file and how it
-              stands (own, inherited, forced, replaced, off); with --event,
-              which routes would take that event now. Exit 1 when a file is
-              wrong
+            about: Show the notification routes in force for a family
             parameters:
             - event
             - family
@@ -235,10 +242,8 @@ commands:
             - webhook-url
           test:
             about: |-
-              A test notification: straight to the channels (every one, or the
-              named ones), or — with --family and --event — through that
-              family's effective routes (past their time window and throttle).
-              Exit 1 when a delivery failed
+              Send a test notification to the channels or through a family's
+              routes
             parameters:
             - channel
             - event
@@ -247,12 +252,15 @@ commands:
             - json
             - severity
   routes:
-    about: |-
+    about: Show the notification routes in force for a family
+    about_long: |-
+      Show the notification routes in force for a family.
+
       The routes in force for a family: the defaults (layer ao), the
       product's and the family's own, each with its file and how it
       stands (own, inherited, forced, replaced, off); with --event,
       which routes would take that event now. Exit 1 when a file is
-      wrong
+      wrong.
     parameters:
       event:
         help: |-
@@ -406,10 +414,16 @@ commands:
         repeatable: true
   test:
     about: |-
+      Send a test notification to the channels or through a family's
+      routes
+    about_long: |-
+      Send a test notification to the channels or through a family's
+      routes.
+
       A test notification: straight to the channels (every one, or the
       named ones), or — with --family and --event — through that
       family's effective routes (past their time window and throttle).
-      Exit 1 when a delivery failed
+      Exit 1 when a delivery failed.
     parameters:
       channel:
         help: |-

@@ -1,11 +1,7 @@
 #!/usr/bin/env bash
 # config migrate.sh — standalone shell form of ../../../specs/run/wf/atomic/config.migrate.yaml.
-# Copy `$AO_HOME/config/ao/notify.toml` to
-# `$AO_HOME/config/ntfr/notify.toml` (and the state file
-# `$AO_DATA/state/ao/notify-state.json` to `state/ntfr/`), once. The
-# old files are kept — remove them yourself when the new ones work.
-# Refused when the new file exists and differs (--dry-run shows what
-# would be done)
+# Move the notification configuration to its own family directory,
+# once
 # 1 step(s).
 # Optional (--flag, or environment variable): --workflow, --workload,
 # --dry-run, --json

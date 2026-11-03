@@ -1,8 +1,6 @@
 #!/usr/bin/env bash
 # channels.sh — standalone shell form of ../../../specs/run/wf/atomic/channels.yaml.
-# The configured channels (kind, where they deliver — never a secret),
-# the calendars and the default routes, and what is wrong with the
-# file
+# List the configured channels, calendars and default routes
 # 1 step(s).
 # Optional (--flag, or environment variable): --workflow, --workload,
 # --json

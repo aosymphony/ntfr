@@ -26,16 +26,16 @@ aoex\-ntfr\-send(1)
 Send a notification: where the effective routes of its family send its event, or to the named channels. Exit 1 when a delivery failed
 .TP
 aoex\-ntfr\-test(1)
-A test notification: straight to the channels (every one, or the named ones), or — with \-\-family and \-\-event — through that family\*(Aqs effective routes (past their time window and throttle). Exit 1 when a delivery failed
+Send a test notification to the channels or through a family\*(Aqs routes
 .TP
 aoex\-ntfr\-routes(1)
-The routes in force for a family: the defaults (layer ao), the product\*(Aqs and the family\*(Aqs own, each with its file and how it stands (own, inherited, forced, replaced, off); with \-\-event, which routes would take that event now. Exit 1 when a file is wrong
+Show the notification routes in force for a family
 .TP
 aoex\-ntfr\-events(1)
 The standard events a route names without a family, and the kinds the families raise for each
 .TP
 aoex\-ntfr\-channels(1)
-The configured channels (kind, where they deliver — never a secret), the calendars and the default routes, and what is wrong with the file
+List the configured channels, calendars and default routes
 .TP
 aoex\-ntfr\-config(1)
 The notifier\*(Aqs configuration file: its place, and the one\-time migration from family ao\*(Aqs old place

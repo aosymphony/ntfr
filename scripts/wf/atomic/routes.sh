@@ -1,9 +1,6 @@
 #!/usr/bin/env bash
 # routes.sh — standalone shell form of ../../../specs/run/wf/atomic/routes.yaml.
-# The routes in force for a family: the defaults (layer ao), the
-# product's and the family's own, each with its file and how it stands
-# (own, inherited, forced, replaced, off); with --event, which routes
-# would take that event now. Exit 1 when a file is wrong
+# Show the notification routes in force for a family
 # 1 step(s).
 # Optional (--flag, or environment variable): --workflow, --workload,
 # --notify-event, --notify-family, --notify-field, --json, --notify-
