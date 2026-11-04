@@ -1,5 +1,5 @@
-//! An INCIDENT IN AO'S OWN ICT SERVICE MANAGEMENT (isvf): a trigger opens
-//! one — through `aoex-isvf incident open` on this host or isvf's REST API
+//! An INCIDENT IN AO'S OWN ICT SERVICE MANAGEMENT (ISVM, stored by isvf): a
+//! trigger opens one — through `aoex-isvf incident open` on this host or isvf's REST API
 //! with a service account's token — and the resolving event of the same
 //! dedup key resolves it. The open incident's id is kept in the notifier's
 //! state, so a repeated trigger opens no second incident: it UPDATES the
@@ -195,18 +195,18 @@ mod tests {
         let c = Channel::Isvf(isvf_rest(m.base()));
         let mut st = State::default();
         let open_ev = Event::new("moni", "problem.opened", Severity::Critical, "disk full on h1").field("trigger", "disk").field("asset", "h1");
-        assert_eq!(send_with(&c, "itsm", &open_ev, &mut st).unwrap(), "opened INC-7");
+        assert_eq!(send_with(&c, "isvm", &open_ev, &mut st).unwrap(), "opened INC-7");
         let g = m.last();
         assert_eq!((g.path.as_str(), g.header("authorization")), ("/api/v1/isvf/incidents", Some("Bearer sess-1")));
         let v = g.json();
         assert_eq!((v["impact"].as_str(), v["urgency"].as_str(), v["service"].as_str(), v["assignee"].as_str()), (Some("high"), Some("high"), Some("erp"), Some("ops")));
         assert_eq!(v["title"], "[AO moni.problem.opened] disk full on h1");
-        assert_eq!(send_with(&c, "itsm", &open_ev, &mut st).unwrap(), "updated INC-7 for moni.problem:disk/h1 (1 member(s))");
+        assert_eq!(send_with(&c, "isvm", &open_ev, &mut st).unwrap(), "updated INC-7 for moni.problem:disk/h1 (1 member(s))");
         let g = m.last();
         assert_eq!(g.path, "/api/v1/isvf/incidents/INC-7/note", "a repeat is a note, no second incident");
         assert_eq!(m.requests().iter().filter(|r| r.path == "/api/v1/isvf/incidents").count(), 1);
         let done = Event::new("moni", "problem.resolved", Severity::Info, "disk full on h1 resolved").field("trigger", "disk").field("asset", "h1");
-        assert_eq!(send_with(&c, "itsm", &done, &mut st).unwrap(), "resolved INC-7");
+        assert_eq!(send_with(&c, "isvm", &done, &mut st).unwrap(), "resolved INC-7");
         let g = m.last();
         assert_eq!(g.path, "/api/v1/isvf/incidents/INC-7/resolve");
         assert!(g.json()["note"].as_str().unwrap().contains("moni.problem.resolved"));
@@ -224,9 +224,9 @@ mod tests {
         let c = Channel::Isvf(s);
         let mut st = State::default();
         let ev = Event::new("wfen", "run.failed", Severity::Error, "run r1 failed").field("run", "r1");
-        assert_eq!(send_with(&c, "itsm", &ev, &mut st).unwrap(), "opened INC-3");
+        assert_eq!(send_with(&c, "isvm", &ev, &mut st).unwrap(), "opened INC-3");
         let done = Event::new("wfen", "run.recovered", Severity::Info, "run r1 recovered").field("run", "r1");
-        assert_eq!(send_with(&c, "itsm", &done, &mut st).unwrap(), "resolved INC-3");
+        assert_eq!(send_with(&c, "isvm", &done, &mut st).unwrap(), "resolved INC-3");
         let argv = std::fs::read_to_string(&log).unwrap();
         let lines: Vec<&str> = argv.lines().collect();
         assert_eq!(lines[0], "incident open --title [AO wfen.run.failed] run r1 failed --impact high --urgency medium --channel alert --output json --category batch --requester wfen --store /tmp/x.redb");
@@ -244,17 +244,17 @@ mod tests {
         let c = Channel::Isvf(s);
         let mut st = State::default();
         let ev = |kind: &str, asset: &str| Event::new("moni", kind, Severity::Critical, &format!("{asset} down")).field("trigger", "ping").field("asset", asset).field("group", "by-site:bonn@20261104T090000Z").dedup("moni.group:by-site:bonn@20261104T090000Z");
-        assert_eq!(send_with(&c, "itsm", &ev("problem.opened", "sw1"), &mut st).unwrap(), "opened INC-5");
-        assert_eq!(send_with(&c, "itsm", &ev("problem.opened", "srv1"), &mut st).unwrap(), "updated INC-5 for moni.group:by-site:bonn@20261104T090000Z (2 member(s))");
-        assert_eq!(send_with(&c, "itsm", &ev("problem.resolved", "sw1"), &mut st).unwrap(), "INC-5: ping/sw1 resolved, 1 member(s) still open");
-        assert_eq!(send_with(&c, "itsm", &ev("problem.resolved", "srv1"), &mut st).unwrap(), "resolved INC-5");
+        assert_eq!(send_with(&c, "isvm", &ev("problem.opened", "sw1"), &mut st).unwrap(), "opened INC-5");
+        assert_eq!(send_with(&c, "isvm", &ev("problem.opened", "srv1"), &mut st).unwrap(), "updated INC-5 for moni.group:by-site:bonn@20261104T090000Z (2 member(s))");
+        assert_eq!(send_with(&c, "isvm", &ev("problem.resolved", "sw1"), &mut st).unwrap(), "INC-5: ping/sw1 resolved, 1 member(s) still open");
+        assert_eq!(send_with(&c, "isvm", &ev("problem.resolved", "srv1"), &mut st).unwrap(), "resolved INC-5");
         let argv = std::fs::read_to_string(&log).unwrap();
         let verbs: Vec<&str> = argv.lines().map(|l| l.split(' ').nth(1).unwrap_or("")).collect();
         assert_eq!(verbs, ["open", "note", "note", "resolve"], "ONE incident for the group");
         assert!(argv.lines().nth(1).unwrap().contains("ping/srv1 joins this incident"));
         // isvf's own notices never come back as incidents
         let own = Event::new("isvf", "incident.opened", Severity::Critical, "INC-5 opened");
-        assert!(send_with(&c, "itsm", &own, &mut st).unwrap().starts_with("not sent"));
+        assert!(send_with(&c, "isvm", &own, &mut st).unwrap().starts_with("not sent"));
         assert_eq!(std::fs::read_to_string(&log).unwrap().lines().count(), 4);
     }
 }
