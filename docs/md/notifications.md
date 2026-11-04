@@ -223,7 +223,7 @@ transport = "tls"
 format = "cef"
 facility = "local3"
 
-[channel.itsm]
+[channel.isvm]
 kind = "isvf"
 via = "rest"
 url = "https://isvf.example.com:7860"

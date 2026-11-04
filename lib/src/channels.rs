@@ -412,7 +412,7 @@ pub enum Via {
     Rest,
 }
 
-/// `kind = "isvf"` — an incident in AO's own ITSM; the resolving event
+/// `kind = "isvf"` — an incident in AO's own ICT service management (ISVM, stored by isvf); the resolving event
 /// resolves it.
 #[derive(Debug, Clone, Deserialize)]
 #[serde(deny_unknown_fields)]
