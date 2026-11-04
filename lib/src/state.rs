@@ -23,6 +23,10 @@ pub struct Open {
     pub id: Option<String>,
     /// unix seconds
     pub at: i64,
+    /// What the open alert holds (a correlated group's members, `trigger/asset`):
+    /// it ends when the last of them resolves.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub members: Vec<String>,
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]

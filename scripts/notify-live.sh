@@ -101,7 +101,7 @@ sleep 1
 ISVF_BIN="$(command -v aoex-isvf || true)"
 ISVF_CHANNEL=""
 if [ -n "$ISVF_BIN" ]; then
-  ISVF_CHANNEL=$(printf '\n[channel.itsm]\nkind = "isvf"\nvia = "cli"\nbin = "%s"\nstore = "%s/isvf.redb"\nservice = "batch"\n' "$ISVF_BIN" "$T")
+  ISVF_CHANNEL=$(printf '\n[channel.isvm]\nkind = "isvf"\nvia = "cli"\nbin = "%s"\nstore = "%s/isvf.redb"\nservice = "batch"\n' "$ISVF_BIN" "$T")
 fi
 
 # a scratch estate: no real $AO_HOME or $AO_DATA is read or written
@@ -157,7 +157,7 @@ $ISVF_CHANNEL
 EOF
 
 ALL="--channel mail --channel push --channel am --channel gotify --channel matrix --channel syslog-udp --channel syslog-tcp --channel syslog-tls"
-[ -n "$ISVF_CHANNEL" ] && ALL="$ALL --channel itsm"
+[ -n "$ISVF_CHANNEL" ] && ALL="$ALL --channel isvm"
 # shellcheck disable=SC2086
 "$AOEX_NTFR" send --event wfen.run.failed --severity error --title 'live run r9 failed' --text 'step load exited 3' --field run=r9 --field card=nightly $ALL > "$T/send.out" 2>&1
 cat "$T/send.out"
@@ -172,17 +172,17 @@ grep -q 'wfen.run.failed \[ao@32473 event="wfen.run.failed"' "$T/udp.log" 2>/dev
 grep -q 'CEF:0|AO|wfen|' "$T/tcp.log" 2>/dev/null && ok "syslog tcp cef" || no "syslog tcp"
 grep -q '\[ERROR\] live run r9 failed' "$T/tls.log" 2>/dev/null && ok "syslog tls (private CA)" || no "syslog tls"
 if [ -n "$ISVF_CHANNEL" ]; then
-  grep -qE '^itsm +isvf +ok +opened INC-' "$T/send.out" && ok "isvf incident opened" || no "isvf incident opened"
+  grep -qE '^isvm +isvf +ok +opened INC-' "$T/send.out" && ok "isvf incident opened" || no "isvf incident opened"
 fi
 
 # the resolution: Alertmanager ends the alert, isvf resolves the incident
 # shellcheck disable=SC2086
-"$AOEX_NTFR" send --event wfen.run.recovered --severity info --title 'live run r9 recovered' --field run=r9 --channel am $([ -n "$ISVF_CHANNEL" ] && echo --channel itsm) > "$T/resolve.out" 2>&1
+"$AOEX_NTFR" send --event wfen.run.recovered --severity info --title 'live run r9 recovered' --field run=r9 --channel am $([ -n "$ISVF_CHANNEL" ] && echo --channel isvm) > "$T/resolve.out" 2>&1
 cat "$T/resolve.out"
 sleep 2
 if curl -fsS "http://127.0.0.1:19093/api/v2/alerts?filter=team%3D%22live%22&active=true" | grep -q '"alertname":"wfen.run"'; then no "alertmanager resolved"; else ok "alertmanager resolved"; fi
 if [ -n "$ISVF_CHANNEL" ]; then
-  grep -qE '^itsm +isvf +ok +resolved INC-' "$T/resolve.out" && ok "isvf incident resolved" || no "isvf incident resolved"
+  grep -qE '^isvm +isvf +ok +resolved INC-' "$T/resolve.out" && ok "isvf incident resolved" || no "isvf incident resolved"
 fi
 
 echo "notify-live: $pass passed, $fail failed"

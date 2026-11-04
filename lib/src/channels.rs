@@ -412,7 +412,7 @@ pub enum Via {
     Rest,
 }
 
-/// `kind = "isvf"` — an incident in AO's own ITSM; the resolving event
+/// `kind = "isvf"` — an incident in AO's own ICT service management (ISVM, stored by isvf); the resolving event
 /// resolves it.
 #[derive(Debug, Clone, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -439,6 +439,10 @@ pub struct Isvf {
     pub ci: Option<String>,
     #[serde(default)]
     pub assignee: Option<String>,
+    /// the incident's category (the desk's category list; routes it to an
+    /// assignment group); default the event's `category` field, if any
+    #[serde(default)]
+    pub category: Option<String>,
     #[serde(default)]
     pub timeout_secs: Option<u64>,
     #[serde(default)]

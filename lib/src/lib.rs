@@ -36,7 +36,7 @@
 //! Service Management alerts, create/close) · `alertmanager` (POST
 //! /api/v2/alerts, resolve by `endsAt`) · `twilio` and `sns` (SMS) · `ntfy` ·
 //! `gotify` · `syslog` (RFC 5424 over UDP, TCP or TLS; CEF payload option) ·
-//! `isvf` (an incident in AO's own ITSM, resolved by the resolving event).
+//! `isvf` (an incident in AO's own ICT service management, ISVM — stored by isvf — resolved by the resolving event).
 //! See [`channels`].
 //!
 //! SECRETS BY REFERENCE: a password, token or key is `env:NAME` or

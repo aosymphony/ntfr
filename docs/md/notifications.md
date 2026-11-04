@@ -131,7 +131,7 @@ A missing key is named when the file is read (`missing field routing_key`, `` `f
 | `ntfy` | JSON publish to the server (default `https://ntfy.sh`); Bearer `token`, `username` + `password`, or anonymous | topic, title, body, priority 5 critical · 4 error · 3 warning · 2 info, tags, click = the link | priority 2, a check-mark tag |
 | `gotify` | `POST <url>/message`, `X-Gotify-Key` = the application token | title, body, priority 10 · 8 · 5 · 2, the link as click URL | priority 2 |
 | `syslog` | RFC 5424 over `transport = udp` (default, port 514), `tcp` (octet counting) or `tls` (RFC 5425, port 6514; `ca_file` for a private CA) | `<PRI>1 time host ao pid <event> [ao@32473 event= severity= action= dedup= <fields>] <head — text>`; `format = "cef"` puts a CEF record in the message part | severity notice, `action="resolve"` |
-| `isvf` | AO's own ICT service management: `via = cli` (`aoex-isvf incident open \| resolve`, `AO_ISVF_BIN`) or `via = rest` (isvf's REST API, a service account's session token) | an incident `[AO <event>] <title>`, impact × urgency high × high critical · high × medium error · medium × medium warning · low × low info, the channel's service, CI (else the event's `ci` field) and assignee; one incident per dedup key | resolves the incident with a note |
+| `isvf` | AO's own ICT service management: `via = cli` (`aoex-isvf incident open \| note \| resolve`, `AO_ISVF_BIN`) or `via = rest` (isvf's REST API, a service account's session token) | an incident `[AO <event>] <title>` by the channel `alert` (requester: the event's source), impact × urgency high × high critical · high × medium error · medium × medium warning · low × low info, the channel's service, CI (else the event's `ci` field), category (else the event's `category` field) and assignee; one incident per dedup key — a repeat or a new member of a correlated group (moni's `moni.group:<id>`) is a note on it; an `isvf.*` event is never sent (a loop) | resolves the incident with a note when the last member resolves; before that, a note |
 
 The older `kind = "chat"` with `flavor = slack | mattermost | teams` is the same as the three kinds.
 `channels` notes a Teams URL of an Office 365 connector (`*.webhook.office.com`): Microsoft retires these connectors; a Teams workflow's URL replaces it.
@@ -223,13 +223,14 @@ transport = "tls"
 format = "cef"
 facility = "local3"
 
-[channel.itsm]
+[channel.isvm]
 kind = "isvf"
 via = "rest"
 url = "https://isvf.example.com:7860"
 token = "file:$AO_HOME/config/ntfr/isvf-notifier.session"
 service = "batch"
 assignee = "ops"
+category = "monitoring"
 ```
 
 ## Secrets by reference
