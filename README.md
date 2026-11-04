@@ -1,6 +1,6 @@
 # ao-ntfr — the notifier
 
-**One notifier every family hands what needs somebody's attention to: the channels, the routes per family, the calendars, throttling, secrets by reference.** A family raises an event (`wfen.run.failed`, `moni.problem.opened`, `prot.restore.refused`, `mftr.transfer.failed`, `ctpl.approval.requested`); the notifier decides by the routes in force for that family where it goes — mail, webhook, chat (Slack, Teams, Mattermost, Matrix), on-call (PagerDuty, Opsgenie / Jira Service Management, Alertmanager), SMS (Twilio, AWS SNS), push (ntfy, Gotify), syslog / CEF, or an incident in AO's own ITSM (isvf).
+**One notifier every family hands what needs somebody's attention to: the channels, the routes per family, the calendars, throttling, secrets by reference.** A family raises an event (`wfen.run.failed`, `moni.problem.opened`, `prot.restore.refused`, `mftr.transfer.failed`, `ctpl.approval.requested`); the notifier decides by the routes in force for that family where it goes — mail, webhook, chat (Slack, Teams, Mattermost, Matrix), on-call (PagerDuty, Opsgenie / Jira Service Management, Alertmanager), SMS (Twilio, AWS SNS), push (ntfy, Gotify), syslog / CEF, or an incident in AO's own ICT service management (isvf).
 
 > **substrate · service** · surfaces: **CLI** (`aoex-ntfr`) + **library** (`ntfr-lib`)
 
