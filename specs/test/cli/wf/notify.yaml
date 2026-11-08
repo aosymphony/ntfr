@@ -22,7 +22,7 @@ sandbox:
     AO_NOTIFY_CONFIG: $CASE_TMP/notify.toml
     AO_NOTIFY_TEST_TOKEN: tok-123
 tier: journey
-# WHO RUNS IT, AND WHAT IT NEEDS (the Devops → Test view: its group and
+# WHO RUNS IT, AND WHAT IT NEEDS (the SDLC → Test view: its group and
 # its prerequisites; `config:<area>/<file>` is copied into the run's
 # sandbox AO_HOME from the estate's config — nothing else of it is seen)
 audience: quick
