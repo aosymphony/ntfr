@@ -1,0 +1,49 @@
+---
+kind: reference
+topic: providers
+---
+
+# NTFR providers
+
+*The outside systems the shared notifier delivers to, and how it reaches them. ntfr keeps no provider catalogue of its own (no `specs/provision/providers.yaml`) and provisions nothing: every destination is a `[channel.<name>]` of the central file, and the far side is the operator's own service. Every key per kind: [`notifications.md`](notifications.md).*
+
+## The destinations
+
+| Kind | Reaches | Transport |
+|---|---|---|
+| `smtp` | a mail server | SMTP, `tls = none \| starttls \| tls`, AUTH PLAIN |
+| `webhook` | any HTTP receiver | POST JSON; optional Bearer token and HMAC-SHA256 signature |
+| `slack` | Slack | incoming webhook |
+| `teams` | Microsoft Teams | a Teams workflow's webhook URL |
+| `mattermost` | Mattermost | incoming webhook |
+| `matrix` | a Matrix homeserver | client-server API, access token |
+| `pagerduty` | PagerDuty | Events API v2 |
+| `opsgenie` | Opsgenie, or Jira Service Management (`flavor = jsm`) | Alerts API |
+| `alertmanager` | Prometheus Alertmanager | `POST /api/v2/alerts` |
+| `twilio` | Twilio SMS | Programmable Messaging |
+| `sns` | AWS SNS (SMS or a topic) | `Publish`, SigV4 |
+| `ntfy` | an ntfy server (default `https://ntfy.sh`) | JSON publish |
+| `gotify` | a Gotify server | `POST /message` |
+| `syslog` | a syslog collector or SIEM | RFC 5424 over UDP, TCP or TLS; CEF with `format = "cef"` |
+| `isvf` | AO's own ICT service management | `via = cli` (`aoex-isvf incident …`, `AO_ISVF_BIN`) or `via = rest` |
+
+- `send --webhook-url U` and `send --mail-to A` reach a destination ad hoc, without a channel.
+- Every web destination takes `timeout_secs` (default 10) and `retries` (default 2).
+- The secrets of a destination are references (`env:NAME`, `file:PATH`), never plain values.
+
+## Open and closed
+
+- `ntfr-lib` with the commodity destinations is open source.
+- The ITSM destinations are the closed extension `ntfr.enterprise`; the `isvf` destination still lives in `ntfr-lib` until that crate is cut.
+
+## How they are checked
+
+| Destinations | Checked against |
+|---|---|
+| smtp, ntfy, Alertmanager, Gotify, Matrix, syslog (UDP, TCP, TLS), isvf | real servers in containers, `scripts/notify-live.sh` ([`scripts.md`](scripts.md)) |
+| Slack, Teams, Mattermost, webhook, PagerDuty, Opsgenie/JSM, Twilio, SNS | local mock servers in the unit tests: their real endpoints are not free and local |
+
+## Where it runs
+
+- On the host of the family that calls it: every `send` is its own process; there is no daemon.
+- Installed by `specs/deploy/host/repo.conf` (`BINS="aoex-ntfr"`); no container or cluster form.
