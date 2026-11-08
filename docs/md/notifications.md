@@ -263,7 +263,7 @@ The files belong under `$AO_HOME/config/` (never the account's `~/.config`, a fl
 | `ctpl.approval.requested` | warning | a self-service request waits for a four-eyes approval | `request`, `requester`, `product`, `card` |
 | `ctpl.approval.granted`, `ctpl.approval.rejected` | info (a resolve) | the approval was decided | `request`, `requester`, `by`, `product`, `card` |
 | `ctpl.access.refused` | warning | an approval refused: no approve permission, one's own request | `request`, `user`, `reason`, `product`, `card` |
-| `ao.test` | info | `aoex ntfr test` | `config` |
+| `ntfr.test` | info | `aoex ntfr test` | `config` |
 
 wfen says what it delivered as messages of the run (WFEN2006I delivered, WFEN2007W not delivered); a notification never fails the work.
 Each family has an off switch: `AO_WFEN_NOTIFY`, `AO_PROT_NOTIFY`, `AO_MFTR_NOTIFY`, `AO_CTPL_NOTIFY` = `off`.
