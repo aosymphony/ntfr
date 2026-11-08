@@ -57,6 +57,23 @@ enum Top {
         #[command(subcommand)]
         cmd: ConfigCmd,
     },
+    /// Create, change or delete one channel of the notifier's file.
+    ///
+    /// Writes `$AO_HOME/config/ntfr/notify.toml` (--notify-config another)
+    /// in place, keeping its comments and the rest of it. A secret is given
+    /// only by reference (`env:NAME`, `file:/path`): a file holding a plain
+    /// secret, or a route naming a channel that is gone, is refused and
+    /// nothing is written.
+    Channel {
+        #[command(subcommand)]
+        cmd: ChannelCmd,
+    },
+    /// Create, change or delete one business-hours calendar of the
+    /// notifier's file (what a route's `when` names).
+    Calendar {
+        #[command(subcommand)]
+        cmd: CalendarCmd,
+    },
     /// Write the man pages (`aoex-ntfr.1`, `aoex-ntfr-<verb>.1`).
     #[command(hide = true)]
     GenMan {
@@ -68,6 +85,65 @@ enum Top {
     GenSpecsCli {
         #[arg(long, default_value = "specs/run/cli/cli.yaml")]
         out: PathBuf,
+    },
+}
+
+#[derive(Subcommand)]
+enum ChannelCmd {
+    /// Create a channel, or change fields of one.
+    ///
+    /// `--kind` names what it is (smtp, webhook, slack, …: `aoex ntfr
+    /// channels` shows the form); a channel of another kind is replaced
+    /// whole. Each `--set KEY=VALUE` sets one field: a number, true/false
+    /// or a TOML array (`["a@x", "b@x"]`) as such, anything else as text.
+    Set {
+        /// The channel's name, as routes name it.
+        #[arg(long, value_name = "NOTIFY_CHANNEL")]
+        name: String,
+        /// The channel's kind; empty = keep the existing channel's.
+        #[arg(long, value_name = "NOTIFY_CHANNEL_KIND", default_value = "")]
+        kind: String,
+        /// One field, KEY=VALUE (repeatable).
+        #[arg(long = "set", value_name = "NOTIFY_SET")]
+        set: Vec<String>,
+        /// JSON instead of text.
+        #[arg(long)]
+        json: bool,
+    },
+    /// Delete a channel. Refused while a route names it.
+    Delete {
+        /// The channel's name.
+        #[arg(long, value_name = "NOTIFY_CHANNEL")]
+        name: String,
+        /// JSON instead of text.
+        #[arg(long)]
+        json: bool,
+    },
+}
+
+#[derive(Subcommand)]
+enum CalendarCmd {
+    /// Create a calendar, or change fields of one: `--set timezone=Europe/Berlin
+    /// --set 'days=["mon-fri"]' --set hours=08:00-18:00 --set 'holidays=["2026-12-25"]'`.
+    Set {
+        /// The calendar's name, as a route's `when` names it.
+        #[arg(long, value_name = "NOTIFY_CALENDAR")]
+        name: String,
+        /// One field, KEY=VALUE (repeatable).
+        #[arg(long = "set", value_name = "NOTIFY_SET")]
+        set: Vec<String>,
+        /// JSON instead of text.
+        #[arg(long)]
+        json: bool,
+    },
+    /// Delete a calendar. Refused while a route names it.
+    Delete {
+        /// The calendar's name.
+        #[arg(long, value_name = "NOTIFY_CALENDAR")]
+        name: String,
+        /// JSON instead of text.
+        #[arg(long)]
+        json: bool,
     },
 }
 
@@ -274,6 +350,18 @@ fn run(cli: Cli) -> Result<ExitCode, String> {
         Top::GenMan { out } => gen_man(&out).map(|_| ExitCode::SUCCESS),
         Top::GenSpecsCli { out } => gen_specs_cli(&out).map(|_| ExitCode::SUCCESS),
         Top::Notify(NotifyCmd::Channels { json }) => channels(&path, json),
+        Top::Channel { cmd: ChannelCmd::Set { name, kind, set, json } } => {
+            edit_entry(&path, "channel", &name, Some(&kind), &set, false).map(|what| said(&path, "channel", &name, what, json))
+        }
+        Top::Channel { cmd: ChannelCmd::Delete { name, json } } => {
+            edit_entry(&path, "channel", &name, None, &[], true).map(|what| said(&path, "channel", &name, what, json))
+        }
+        Top::Calendar { cmd: CalendarCmd::Set { name, set, json } } => {
+            edit_entry(&path, "calendar", &name, None, &set, false).map(|what| said(&path, "calendar", &name, what, json))
+        }
+        Top::Calendar { cmd: CalendarCmd::Delete { name, json } } => {
+            edit_entry(&path, "calendar", &name, None, &[], true).map(|what| said(&path, "calendar", &name, what, json))
+        }
         Top::Notify(NotifyCmd::Events { json }) => {
             if json {
                 let v: Vec<Value> = STANDARD_EVENTS.iter().map(|(n, k, d)| json!({ "event": n, "kinds": k, "about": d })).collect();
@@ -621,6 +709,95 @@ channels = ["ops-mail", "ops-chat"]
 # a family's own routes: $AO_HOME/config/<family>/notify.toml (routes only)
 "#;
 
+/// One field's value: a TOML number, boolean or array as such, else text.
+fn toml_value(v: &str) -> toml_edit::Item {
+    let t = v.trim();
+    if let Ok(doc) = format!("x = {t}").parse::<toml_edit::DocumentMut>() {
+        if let Some(item) = doc.get("x") {
+            if !item.is_str() {
+                return item.clone();
+            }
+        }
+    }
+    toml_edit::value(v)
+}
+
+/// EDIT ONE ENTRY of the notifier's file (`[channel.<name>]`,
+/// `[calendar.<name>]`) in place — comments and the rest kept. The result is
+/// checked as the notifier reads it (a plain secret, a route to a channel
+/// or calendar that is gone: refused, nothing written). Says what was done.
+fn edit_entry(path: &Path, table: &str, name: &str, kind: Option<&str>, set: &[String], delete: bool) -> Result<&'static str, String> {
+    if name.is_empty() || !name.chars().all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_') {
+        return Err(format!("--name {name:?}: letters, digits, - and _"));
+    }
+    let text = match std::fs::read_to_string(path) {
+        Ok(t) => t,
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => String::new(),
+        Err(e) => return Err(format!("{}: {e}", path.display())),
+    };
+    let mut doc: toml_edit::DocumentMut = text.parse().map_err(|e| format!("{}: {e}", path.display()))?;
+    let what;
+    if delete {
+        let gone = doc.get_mut(table).and_then(|t| t.as_table_like_mut()).and_then(|t| t.remove(name));
+        if gone.is_none() {
+            return Err(format!("{}: no {table} {name}", path.display()));
+        }
+        what = "deleted";
+    } else {
+        if !doc.contains_key(table) {
+            let mut t = toml_edit::Table::new();
+            t.set_implicit(true);
+            doc.insert(table, toml_edit::Item::Table(t));
+        }
+        let parent = doc[table].as_table_mut().ok_or_else(|| format!("{}: `{table}` is not a table", path.display()))?;
+        let existed = parent.contains_key(name);
+        let kind = kind.unwrap_or("").trim();
+        let replace = existed && !kind.is_empty() && parent[name].get("kind").and_then(|k| k.as_str()) != Some(kind);
+        if !existed || replace {
+            if table == "channel" && kind.is_empty() {
+                return Err(format!("channel {name} is new: --kind names what it is ({})", ntfr_lib::channels::KINDS));
+            }
+            parent.insert(name, toml_edit::Item::Table(toml_edit::Table::new()));
+        }
+        let entry = parent[name].as_table_mut().ok_or_else(|| format!("{table} {name} is not a table"))?;
+        if !kind.is_empty() {
+            entry.insert("kind", toml_edit::value(kind));
+        }
+        for kv in set {
+            let (k, v) = kv.split_once('=').ok_or_else(|| format!("--set {kv}: KEY=VALUE"))?;
+            let k = k.trim();
+            if k.is_empty() || k == "kind" {
+                return Err(format!("--set {kv}: a field name (the kind is --kind)"));
+            }
+            entry.insert(k, toml_value(v));
+        }
+        what = if existed && !replace { "changed" } else { "created" };
+    }
+    let out = doc.to_string();
+    Config::parse(&out).map_err(|e| format!("not written — {table} {name}: {e}"))?;
+    if let Some(dir) = path.parent().filter(|d| !d.as_os_str().is_empty()) {
+        std::fs::create_dir_all(dir).map_err(|e| format!("{}: {e}", dir.display()))?;
+    }
+    let tmp = path.with_extension(format!("toml.{}", std::process::id()));
+    {
+        use std::os::unix::fs::OpenOptionsExt as _;
+        use std::io::Write as _;
+        let mut f = std::fs::OpenOptions::new().create(true).truncate(true).write(true).mode(0o640).open(&tmp).map_err(|e| format!("{}: {e}", tmp.display()))?;
+        f.write_all(out.as_bytes()).map_err(|e| format!("{}: {e}", tmp.display()))?;
+    }
+    std::fs::rename(&tmp, path).map_err(|e| format!("{}: {e}", path.display()))?;
+    Ok(what)
+}
+
+fn said(path: &Path, table: &str, name: &str, what: &str, json: bool) -> ExitCode {
+    if json {
+        println!("{}", json!({ "config": path.display().to_string(), table: name, "done": what }));
+    } else {
+        println!("{table} {name} {what} in {}", path.display());
+    }
+    ExitCode::SUCCESS
+}
+
 fn channels(path: &Path, json: bool) -> Result<ExitCode, String> {
     let text = match std::fs::read_to_string(path) {
         Ok(t) => t,
@@ -783,4 +960,37 @@ fn config_migrate(dry_run: bool, json: bool) -> Result<ExitCode, String> {
         }
     }
     Ok(ExitCode::SUCCESS)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn channels_and_calendars_are_edited_in_place() {
+        let d = tempfile::tempdir().unwrap();
+        let f = d.path().join("ntfr/notify.toml");
+        // a new channel needs its kind
+        assert!(edit_entry(&f, "channel", "ops", None, &["url=http://x".into()], false).is_err());
+        assert_eq!(edit_entry(&f, "channel", "ops", Some("webhook"), &["url=http://127.0.0.1:9/hook".into()], false).unwrap(), "created");
+        // a plain secret is refused, nothing written
+        let before = std::fs::read_to_string(&f).unwrap();
+        let e = edit_entry(&f, "channel", "ops", None, &["token=s3cret".into()], false).unwrap_err();
+        assert!(e.contains("by reference"), "{e}");
+        assert_eq!(std::fs::read_to_string(&f).unwrap(), before);
+        assert_eq!(edit_entry(&f, "channel", "ops", None, &["token=env:OPS_TOKEN".into(), "timeout_secs=5".into()], false).unwrap(), "changed");
+        // comments survive an edit
+        std::fs::write(&f, format!("# the estate's channels\n{}", std::fs::read_to_string(&f).unwrap())).unwrap();
+        assert_eq!(edit_entry(&f, "calendar", "office", None, &["timezone=Europe/Berlin".into(), "days=[\"mon-fri\"]".into(), "hours=08:00-18:00".into()], false).unwrap(), "created");
+        let text = std::fs::read_to_string(&f).unwrap();
+        assert!(text.starts_with("# the estate's channels"), "{text}");
+        let cfg = Config::parse(&text).unwrap();
+        assert_eq!(cfg.channel["ops"].kind(), "webhook");
+        assert_eq!(cfg.calendar["office"].days, vec!["mon-fri".to_string()]);
+        // a route naming the channel: its delete is refused
+        std::fs::write(&f, format!("{text}\n[[route]]\nevents = [\"*\"]\nchannels = [\"ops\"]\n")).unwrap();
+        assert!(edit_entry(&f, "channel", "ops", None, &[], true).is_err());
+        assert_eq!(edit_entry(&f, "calendar", "office", None, &[], true).unwrap(), "deleted");
+        assert!(edit_entry(&f, "calendar", "office", None, &[], true).is_err(), "gone already");
+    }
 }

@@ -254,6 +254,8 @@ The files belong under `$AO_HOME/config/` (never the account's `~/.config`, a fl
 | `wfen.run.completed` | info | the enterprise server's alert rules (`wfen-daemon`) | `run`, `card` |
 | `moni.problem.opened`, `.escalated` | the problem's | moni's watch, through an action `kind: notify` | `trigger`, `asset`, `level` |
 | `moni.problem.resolved` | info (a resolve) | the same | `trigger`, `asset` |
+| `obsv.alert.firing` | the rule's (else warning) | `aoex obsv alert evaluate --notify` (the schedule `obsv-alert-evaluate`), when a stored rule starts firing; dedup key `obsv.alert:<namespace>/<name>` | `rule`, `namespace`, `name`, `series` |
+| `obsv.alert.resolved` | info (a resolve) | the same, when it stops | the same |
 | `prot.restore.refused` | error | `scan malware` refuses a restore (malware found, the scan incomplete) | `package`, `chain`, `path`, `reason`, `user`, `command` |
 | `prot.legal-hold.placed` | warning | a legal hold placed | `case`, `hold`, `package`, `chain`, `by`, `reason`, `command` |
 | `prot.legal-hold.released` | info (a resolve) | a legal hold released | the same |

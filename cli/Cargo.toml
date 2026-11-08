@@ -21,6 +21,8 @@ clap = { version = "4", features = ["derive", "env", "string"] }
 clap_mangen = "0.2"
 serde_json = "1"
 chrono = { version = "0.4", default-features = false, features = ["clock", "std"] }
+# `channel set|delete`, `calendar set|delete`: notify.toml edited in place, comments kept
+toml_edit = "0.22"
 
 [dev-dependencies]
 tempfile = "3"
