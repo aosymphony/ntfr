@@ -14,7 +14,7 @@ area: common
 - **A delivery confirmed** over a message sent
 - **Secrets by reference** over secrets in the configuration
 
-*We do not throw away what stands on the right; it has its use. But when the two conflict, the left decides: the left is what the work **is**, the right is how it **appears** at a given moment.*
+*What we value less is not thrown away; it serves. But appearances multiply without end, and only two things are infinite: the universe and human stupidity. The work is finite. Where the endless meets the finite, the finite decides.*
 
 **Substance decides; appearance serves.**
 
