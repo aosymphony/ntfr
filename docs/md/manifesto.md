@@ -14,8 +14,8 @@ area: common
 - **A delivery confirmed** over a message sent
 - **Secrets by reference** over secrets in the configuration
 
-*Tools are guests: welcome, and free to leave.*  
-*The work is the house.*
+*Tools come as guests and leave as friends.*  
+*The work remains: a promise kept.*
 
 **Substance decides; appearance serves.**
 
