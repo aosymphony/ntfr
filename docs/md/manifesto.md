@@ -14,8 +14,8 @@ area: common
 - **A delivery confirmed** over a message sent
 - **Secrets by reference** over secrets in the configuration
 
-*Tools come and go; we welcome them, and let them go.*  
-*The work is one meal, cooked slow and served once. When the endless crowds the table, the meal decides.*
+*Tools are guests: welcome, and free to leave.*  
+*The work is the house.*
 
 **Substance decides; appearance serves.**
 
