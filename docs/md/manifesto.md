@@ -14,11 +14,6 @@ area: common
 - **A delivery confirmed** over a message sent
 - **Secrets by reference** over secrets in the configuration
 
-*Tools come as guests, and leave as friends.*  
-*The work stays: our promise.*
-
-**Substance decides; appearance serves.**
-
 ## Propositions
 
 - **1** A family raises an event. The notifier decides where it goes.
