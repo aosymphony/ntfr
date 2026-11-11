@@ -22,8 +22,7 @@ aoex ntfr test --family prot --event run.failed --save-command prot-route-test -
 ```
 
 - `--save-command NAME` stores the call with its values as a **stored command** (`$AO_DATA/ntfr/commands/<name>.yaml`), run by its name: `aoex ntfr prot-route-test`.
-- `--schedule S` binds it to a schedule: a schedule object's name, or a calendar expression.
-- A schedule says only *when*; the parameters stay the command's (a parameter policy holds them under a name: [`policies.md`](policies.md)).
+- Stored commands, `--schedule`, what a scheduled call must name, calendars and triggers: [scheduling a command of any family](../../../ao-ao/docs/md/schedules.md#scheduling-a-command-of-any-family).
 
 ## Calendars of the routes — not schedules
 
