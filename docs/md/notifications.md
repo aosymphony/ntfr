@@ -1,3 +1,7 @@
+---
+kind: architecture
+---
+
 # Notifications — the shared notifier, family ntfr
 
 One notifier, family `ntfr`, carries every family's notifications.
