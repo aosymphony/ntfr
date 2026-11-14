@@ -5,7 +5,7 @@ topic: policies
 
 # NTFR policies
 
-*The stored, named parameters of the shared notifier. ntfr's parameter policies are the fleet policy (ao-clap `policy-lib`), the same model, store and precedence as in [every family](../../../ao-ao/docs/md/policies.md#parameter-policies-in-every-family). Where a notification goes is not a policy: that is the routes ([`notifications.md`](notifications.md)).*
+*The stored, named parameters of the shared notifier. ntfr's parameter policies are the fleet policy (ao-clap `policy-lib`), the same model, store and precedence as in [every family](../../../ao/docs/md/policies.md#parameter-policies-in-every-family). Where a notification goes is not a policy: that is the routes ([`notifications.md`](notifications.md)).*
 
 ## Parameter policies
 

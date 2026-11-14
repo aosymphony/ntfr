@@ -4,7 +4,7 @@
 
 > **substrate · service** · surfaces: **CLI** (`aoex-ntfr`) + **library** (`ntfr-lib`)
 
-The library and its history come from family ao (`ao-ao/lib/notify`, crate `ao-notify`).
+The library and its history come from family ao (`ao/lib/notify`, crate `ao-notify`).
 
 ## The command
 

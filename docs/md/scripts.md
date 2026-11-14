@@ -9,7 +9,7 @@ topic: scripts
 
 ## The entry point
 
-- `scripts/aoex.sh` delegates every verb to the fleet driver: [the entry point](../../../ao-ao/docs/md/scripts.md#the-entry-point).
+- `scripts/aoex.sh` delegates every verb to the fleet driver: [the entry point](../../../ao/docs/md/scripts.md#the-entry-point).
 
 ```sh
 scripts/aoex.sh ntfr test cli          # the shell scenario suite
@@ -19,7 +19,7 @@ scripts/aoex.sh ntfr test cli          # the shell scenario suite
 
 - `scripts/wf/atomic/<command>.sh` — one standalone shell form per card of `specs/run/wf/atomic/` (9 of them): the compiled command as plain shell, for a host without the workflow engine.
 - Required parameters are exported as environment variables (`NOTIFY_EVENT`, `NOTIFY_TITLE` for `send.sh`); the optional ones are `--flag` or environment variable.
-- How the shell forms are made and run, and the policy scripts every family has: [the shell forms of the cards](../../../ao-ao/docs/md/scripts.md#the-shell-forms-of-the-cards-in-every-family).
+- How the shell forms are made and run, and the policy scripts every family has: [the shell forms of the cards](../../../ao/docs/md/scripts.md#the-shell-forms-of-the-cards-in-every-family).
 - There is no `scripts/wf/base/`: ntfr has no workflow cards.
 
 | Script | Card |

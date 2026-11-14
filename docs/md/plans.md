@@ -5,7 +5,7 @@ topic: plans
 
 # NTFR plans
 
-*What will run, and when, is the workflow engine's plan ([`../../../ao-wfen/docs/md/plans.md`](../../../ao-wfen/docs/md/plans.md)). ntfr ships no plan of its own: the notifier is called when something happens, so its sends are not planned.*
+*What will run, and when, is the workflow engine's plan ([`../../../wfen/docs/md/plans.md`](../../../wfen/docs/md/plans.md)). ntfr ships no plan of its own: the notifier is called when something happens, so its sends are not planned.*
 
 ## Where ntfr stands in a plan
 
@@ -23,4 +23,4 @@ aoex wfen plan --hours 24      # every planned run, ntfr's stored commands among
 
 ## Projects
 
-- A project with manual steps is planned in `ao-proj` and runs on the workflow engine ([`../../../ao-proj/docs/md/commands.md`](../../../ao-proj/docs/md/commands.md)); a failed or held run of it reaches ntfr as the engine's events (`wfen.run.failed`, `wfen.run.held`).
+- A project with manual steps is planned in `ao-proj` and runs on the workflow engine ([`../../../proj/docs/md/commands.md`](../../../proj/docs/md/commands.md)); a failed or held run of it reaches ntfr as the engine's events (`wfen.run.failed`, `wfen.run.held`).

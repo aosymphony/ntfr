@@ -9,8 +9,8 @@ A family that has to tell a person something hands the notifier an *event*; it o
 
 | piece | where |
 |---|---|
-| the library | `ao-ntfr/lib` — crate `ntfr-lib` (MIT, like `msgh-lib`) |
-| the command | `aoex ntfr send \| test \| routes \| events \| channels \| config` — binary `aoex-ntfr` (`ao-ntfr/cli`) |
+| the library | `ntfr/lib` — crate `ntfr-lib` (MIT, like `msgh-lib`) |
+| the command | `aoex ntfr send \| test \| routes \| events \| channels \| config` — binary `aoex-ntfr` (`ntfr/cli`) |
 | the old command | `aoex ao notify …` — family ao's forwarder to `aoex-ntfr`, for one release |
 | the channels, calendars and default routes | `$AO_HOME/config/ntfr/notify.toml` (`AO_NOTIFY_CONFIG` names another file) |
 | the old central file | `$AO_HOME/config/ao/notify.toml` — read while the new one does not exist; never rewritten; `aoex ntfr config migrate` copies it once |
