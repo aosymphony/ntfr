@@ -6,5 +6,5 @@
 # AO_DOCS_ROOT overrides where ao-docs is (default: the sibling checkout).
 set -euo pipefail
 here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-root="${AO_DOCS_ROOT:-$here/../../ao-docs}"
+root="${AO_DOCS_ROOT:-$here/../../docs}"
 exec bash "$root/office/build-docx.sh" --docs-dir "$here" "$@"
