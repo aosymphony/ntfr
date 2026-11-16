@@ -4,9 +4,9 @@
 # the docs family, office/build-docx.sh; outputs land here as before.
 #   docs/build-docx.sh [STEM]          (or: aoex docs office <repo> [--doc STEM])
 # AO_DOCS_ROOT overrides where ao-docs is (default: the sibling checkout —
-# a flat fleet, or in/docs from in/<x> — else in/docs from op/<x>, cl/<x>).
+# op/docs from op/<x>, a flat fleet's docs — else op/docs from cl/<x>, in/<x>).
 set -euo pipefail
 here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 root="${AO_DOCS_ROOT:-$here/../../docs}"
-[ -n "${AO_DOCS_ROOT:-}" ] || [ -f "$root/office/build-docx.sh" ] || root="$here/../../../in/docs"
+[ -n "${AO_DOCS_ROOT:-}" ] || [ -f "$root/office/build-docx.sh" ] || root="$here/../../../op/docs"
 exec bash "$root/office/build-docx.sh" --docs-dir "$here" "$@"
