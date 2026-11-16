@@ -28,7 +28,10 @@ variables:
   NOTIFY_TEXT: ''  # The body
   NOTIFY_TITLE: ''  # One line: the mail's subject, the chat message's head
   NOTIFY_WEBHOOK_URL: ''  # Also POST the event to this URL (an ad-hoc webhook — an alert rule's own target). Repeatable
+  TIME_LIMIT: ''  # the step's time limit (90s, 30m, 2h); empty = none — wlen ends the step at it
+  MEMORY_LIMIT: ''  # the step's memory limit (512MiB, 8GiB); empty = none
 tasks:
 - name: send
   command: >-
     aoex ntfr send --action "${NOTIFY_ACTION}" --channel "${NOTIFY_CHANNEL}" --dedup-key "${NOTIFY_DEDUP_KEY}" --dry-run "${DRY_RUN}" --event "${NOTIFY_EVENT}" --field "${NOTIFY_FIELD}" --json "${JSON}" --link "${NOTIFY_LINK}" --mail-to "${NOTIFY_MAIL_TO}" --mail-via "${NOTIFY_MAIL_VIA}" --severity "${NOTIFY_SEVERITY}" --text "${NOTIFY_TEXT}" --title "${NOTIFY_TITLE}" --webhook-url "${NOTIFY_WEBHOOK_URL}"
+  constraints: {time: '${TIME_LIMIT}', memory: '${MEMORY_LIMIT}'}

@@ -17,7 +17,10 @@ variables:
   NOTIFY_FIELD: ''  # A named fact for the route globs, KEY=VALUE. Repeatable
   JSON: 'false'  # JSON instead of text — true | false
   NOTIFY_SEVERITY: 'error'  # info | warning | error | critical (default error)
+  TIME_LIMIT: ''  # the step's time limit (90s, 30m, 2h); empty = none — wlen ends the step at it
+  MEMORY_LIMIT: ''  # the step's memory limit (512MiB, 8GiB); empty = none
 tasks:
 - name: test
   command: >-
     aoex ntfr test --channel "${NOTIFY_CHANNEL}" --event "${NOTIFY_EVENT}" --family "${NOTIFY_FAMILY}" --field "${NOTIFY_FIELD}" --json "${JSON}" --severity "${NOTIFY_SEVERITY}"
+  constraints: {time: '${TIME_LIMIT}', memory: '${MEMORY_LIMIT}'}

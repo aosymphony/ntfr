@@ -8,7 +8,8 @@
 # Optional (--flag, or environment variable): --workflow, --workload,
 # --notify-action, --notify-channel, --notify-dedup-key, --dry-run,
 # --notify-field, --json, --notify-link, --notify-mail-to, --notify-
-# mail-via, --notify-severity, --notify-text, --notify-webhook-url
+# mail-via, --notify-severity, --notify-text, --notify-webhook-url,
+# --time-limit, --memory-limit
 # Generated from the wfen workflow by ao/gen-wf-scripts.py — edit the yaml.
 
 set -euo pipefail
@@ -30,6 +31,8 @@ NOTIFY_MAIL_VIA="${NOTIFY_MAIL_VIA:-}"
 NOTIFY_SEVERITY="${NOTIFY_SEVERITY:-info}"
 NOTIFY_TEXT="${NOTIFY_TEXT:-}"
 NOTIFY_WEBHOOK_URL="${NOTIFY_WEBHOOK_URL:-}"
+TIME_LIMIT="${TIME_LIMIT:-}"
+MEMORY_LIMIT="${MEMORY_LIMIT:-}"
 
 while [ $# -gt 0 ]; do
   case "$1" in
@@ -47,6 +50,8 @@ while [ $# -gt 0 ]; do
     --notify-severity) NOTIFY_SEVERITY="$2"; shift 2 ;;
     --notify-text) NOTIFY_TEXT="$2"; shift 2 ;;
     --notify-webhook-url) NOTIFY_WEBHOOK_URL="$2"; shift 2 ;;
+    --time-limit) TIME_LIMIT="$2"; shift 2 ;;
+    --memory-limit) MEMORY_LIMIT="$2"; shift 2 ;;
     -h | --help) grep "^# " "$0" | sed "s/^# //"; exit 0 ;;
     *) echo "unknown flag: $1" >&2; exit 2 ;;
   esac
@@ -55,6 +60,6 @@ done
 log() { printf '[%s] %s\n' "$(date -u +%FT%TZ)" "$*" >&2; }
 
 log "Step 1/1: send"
-aoex ntfr send --action "${NOTIFY_ACTION}" --channel "${NOTIFY_CHANNEL}" --dedup-key "${NOTIFY_DEDUP_KEY}" --dry-run "${DRY_RUN}" --event "${NOTIFY_EVENT}" --field "${NOTIFY_FIELD}" --json "${JSON}" --link "${NOTIFY_LINK}" --mail-to "${NOTIFY_MAIL_TO}" --mail-via "${NOTIFY_MAIL_VIA}" --severity "${NOTIFY_SEVERITY}" --text "${NOTIFY_TEXT}" --title "${NOTIFY_TITLE}" --webhook-url "${NOTIFY_WEBHOOK_URL}"
+${TIME_LIMIT:+timeout ${TIME_LIMIT}} aoex ntfr send --action "${NOTIFY_ACTION}" --channel "${NOTIFY_CHANNEL}" --dedup-key "${NOTIFY_DEDUP_KEY}" --dry-run "${DRY_RUN}" --event "${NOTIFY_EVENT}" --field "${NOTIFY_FIELD}" --json "${JSON}" --link "${NOTIFY_LINK}" --mail-to "${NOTIFY_MAIL_TO}" --mail-via "${NOTIFY_MAIL_VIA}" --severity "${NOTIFY_SEVERITY}" --text "${NOTIFY_TEXT}" --title "${NOTIFY_TITLE}" --webhook-url "${NOTIFY_WEBHOOK_URL}"
 
 log "send complete."

@@ -18,7 +18,10 @@ variables:
   NOTIFY_PRODUCT: ''  # The product layer between ao and the family (an event's `family` field: wfen running a prot card)
   NOTIFY_ROUTES_FILE: ''  # Read the family's routes from this file instead (a candidate to check before it is written)
   NOTIFY_SEVERITY: 'error'  # The severity of the --event (default error)
+  TIME_LIMIT: ''  # the step's time limit (90s, 30m, 2h); empty = none — wlen ends the step at it
+  MEMORY_LIMIT: ''  # the step's memory limit (512MiB, 8GiB); empty = none
 tasks:
 - name: routes
   command: >-
     aoex ntfr routes --event "${NOTIFY_EVENT}" --family "${NOTIFY_FAMILY}" --field "${NOTIFY_FIELD}" --json "${JSON}" --product "${NOTIFY_PRODUCT}" --routes-file "${NOTIFY_ROUTES_FILE}" --severity "${NOTIFY_SEVERITY}"
+  constraints: {time: '${TIME_LIMIT}', memory: '${MEMORY_LIMIT}'}

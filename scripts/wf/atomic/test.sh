@@ -5,7 +5,7 @@
 # 1 step(s).
 # Optional (--flag, or environment variable): --workflow, --workload,
 # --notify-channel, --notify-event, --notify-family, --notify-field,
-# --json, --notify-severity
+# --json, --notify-severity, --time-limit, --memory-limit
 # Generated from the wfen workflow by ao/gen-wf-scripts.py — edit the yaml.
 
 set -euo pipefail
@@ -18,6 +18,8 @@ NOTIFY_FAMILY="${NOTIFY_FAMILY:-}"
 NOTIFY_FIELD="${NOTIFY_FIELD:-}"
 JSON="${JSON:-false}"
 NOTIFY_SEVERITY="${NOTIFY_SEVERITY:-error}"
+TIME_LIMIT="${TIME_LIMIT:-}"
+MEMORY_LIMIT="${MEMORY_LIMIT:-}"
 
 while [ $# -gt 0 ]; do
   case "$1" in
@@ -29,6 +31,8 @@ while [ $# -gt 0 ]; do
     --notify-field) NOTIFY_FIELD="$2"; shift 2 ;;
     --json) JSON="$2"; shift 2 ;;
     --notify-severity) NOTIFY_SEVERITY="$2"; shift 2 ;;
+    --time-limit) TIME_LIMIT="$2"; shift 2 ;;
+    --memory-limit) MEMORY_LIMIT="$2"; shift 2 ;;
     -h | --help) grep "^# " "$0" | sed "s/^# //"; exit 0 ;;
     *) echo "unknown flag: $1" >&2; exit 2 ;;
   esac
@@ -37,6 +41,6 @@ done
 log() { printf '[%s] %s\n' "$(date -u +%FT%TZ)" "$*" >&2; }
 
 log "Step 1/1: test"
-aoex ntfr test --channel "${NOTIFY_CHANNEL}" --event "${NOTIFY_EVENT}" --family "${NOTIFY_FAMILY}" --field "${NOTIFY_FIELD}" --json "${JSON}" --severity "${NOTIFY_SEVERITY}"
+${TIME_LIMIT:+timeout ${TIME_LIMIT}} aoex ntfr test --channel "${NOTIFY_CHANNEL}" --event "${NOTIFY_EVENT}" --family "${NOTIFY_FAMILY}" --field "${NOTIFY_FIELD}" --json "${JSON}" --severity "${NOTIFY_SEVERITY}"
 
 log "test complete."
