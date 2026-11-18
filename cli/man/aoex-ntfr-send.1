@@ -28,7 +28,7 @@ A named fact, KEY=VALUE (`run`, `command`, `card` are what route globs read; `fa
 Where to look (a GUI link)
 .TP
 \fB\-\-action\fR \fI<NOTIFY_ACTION>\fR
-trigger | resolve. A resolve closes what the trigger of the same dedup key opened (PagerDuty, Opsgenie, Alertmanager, isvf); default: resolve for a kind ending in .resolved, .released, .recovered or .cleared, else trigger
+trigger | resolve. A resolve closes what the trigger of the same dedup key opened (PagerDuty, Opsgenie, Alertmanager, ifsv); default: resolve for a kind ending in .resolved, .released, .recovered or .cleared, else trigger
 .TP
 \fB\-\-dedup\-key\fR \fI<NOTIFY_DEDUP_KEY>\fR
 The dedup key (default `<source>.<stem>:<subject>`, e.g. `wfen.run:r7`)

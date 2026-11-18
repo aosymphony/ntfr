@@ -34,7 +34,7 @@ scripts/aoex.sh ntfr test cli          # the shell scenario suite
 ## The live checks
 
 - `scripts/notify-live.sh [path/to/aoex-ntfr]` — runs the notifier against real servers in containers (podman) on the loopback, in a temporary directory, and removes them at the end, pass or fail.
-- The servers: mailpit (smtp), ntfy, Alertmanager, Gotify, a Matrix homeserver (conduit), syslog listeners for UDP, TCP and TLS; isvf through `aoex-isvf` on a scratch store when it is found.
+- The servers: mailpit (smtp), ntfy, Alertmanager, Gotify, a Matrix homeserver (conduit), syslog listeners for UDP, TCP and TLS; ifsv through `aoex-ifsv` on a scratch store when it is found.
 - Exit 0 when every check passed.
 
 ## No provisioning scripts

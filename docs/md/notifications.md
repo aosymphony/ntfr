@@ -111,7 +111,7 @@ A trigger and its resolution share it: `moni.problem.opened` and `moni.problem.r
 An event is a *trigger* or a *resolve* (`--action trigger | resolve`).
 A kind ending in `.resolved`, `.released`, `.recovered` or `.cleared` is a resolve by default.
 A resolve goes where its trigger went: a route's pattern of the same stem takes it (`run.failed` takes `run.recovered`), its severity floor does not hold it back, and it passes the time window and the throttle.
-PagerDuty, Opsgenie/JSM, Alertmanager and isvf close what the trigger of the same dedup key opened; the other destinations carry it as a message headed `[RESOLVED]`.
+PagerDuty, Opsgenie/JSM, Alertmanager and ifsv close what the trigger of the same dedup key opened; the other destinations carry it as a message headed `[RESOLVED]`.
 
 ## Destinations
 
@@ -135,7 +135,7 @@ A missing key is named when the file is read (`missing field routing_key`, `` `f
 | `ntfy` | JSON publish to the server (default `https://ntfy.sh`); Bearer `token`, `username` + `password`, or anonymous | topic, title, body, priority 5 critical · 4 error · 3 warning · 2 info, tags, click = the link | priority 2, a check-mark tag |
 | `gotify` | `POST <url>/message`, `X-Gotify-Key` = the application token | title, body, priority 10 · 8 · 5 · 2, the link as click URL | priority 2 |
 | `syslog` | RFC 5424 over `transport = udp` (default, port 514), `tcp` (octet counting) or `tls` (RFC 5425, port 6514; `ca_file` for a private CA) | `<PRI>1 time host ao pid <event> [ao@32473 event= severity= action= dedup= <fields>] <head — text>`; `format = "cef"` puts a CEF record in the message part | severity notice, `action="resolve"` |
-| `isvf` | AO's own ICT service management: `via = cli` (`aoex-isvf incident open \| note \| resolve`, `AO_ISVF_BIN`) or `via = rest` (isvf's REST API, a service account's session token) | an incident `[AO <event>] <title>` by the channel `alert` (requester: the event's source), impact × urgency high × high critical · high × medium error · medium × medium warning · low × low info, the channel's service, CI (else the event's `ci` field), category (else the event's `category` field) and assignee; one incident per dedup key — a repeat or a new member of a correlated group (moni's `moni.group:<id>`) is a note on it; an `isvf.*` event is never sent (a loop) | resolves the incident with a note when the last member resolves; before that, a note |
+| `ifsv` | AO's own ICT service management: `via = cli` (`aoex-ifsv incident open \| note \| resolve`, `AO_IFSV_BIN`) or `via = rest` (ifsv's REST API, a service account's session token) | an incident `[AO <event>] <title>` by the channel `alert` (requester: the event's source), impact × urgency high × high critical · high × medium error · medium × medium warning · low × low info, the channel's service, CI (else the event's `ci` field), category (else the event's `category` field) and assignee; one incident per dedup key — a repeat or a new member of a correlated group (moni's `moni.group:<id>`) is a note on it; an `ifsv.*` event is never sent (a loop) | resolves the incident with a note when the last member resolves; before that, a note |
 
 The older `kind = "chat"` with `flavor = slack | mattermost | teams` is the same as the three kinds.
 `channels` notes a Teams URL of an Office 365 connector (`*.webhook.office.com`): Microsoft retires these connectors; a Teams workflow's URL replaces it.
@@ -227,11 +227,11 @@ transport = "tls"
 format = "cef"
 facility = "local3"
 
-[channel.isvm]
-kind = "isvf"
+[channel.icsv]
+kind = "ifsv"
 via = "rest"
-url = "https://isvf.example.com:7860"
-token = "file:$AO_HOME/config/ntfr/isvf-notifier.session"
+url = "https://ifsv.example.com:7860"
+token = "file:$AO_HOME/config/ntfr/ifsv-notifier.session"
 service = "batch"
 assignee = "ops"
 category = "monitoring"
@@ -294,5 +294,5 @@ The fgui daemon serves it at `GET /api/v1/notify/routes?family=F`, `PUT /api/v1/
 The unit tests drive every destination against local mock HTTP servers (payload shape, signature, auth headers, retries), a syslog listener (UDP, TCP) and a scripted SMTP server.
 The scenario `notify` runs mail, webhook and chat against local sinks (`fixtures/notify/sink.py`: an SMTP server and an HTTP receiver on free loopback ports); with `MAILPIT_SMTP=host:port` and `MAILPIT_API=http://…` set, the mail goes to a mailpit and is read back through its API.
 The scenario `notify-routes` resolves routes per family (replace, off, forced, product layer, time windows, a candidate file), sends tests through them and throttles a flapping run.
-The live checks (`scripts/notify-live.sh [aoex-ntfr]`) run against containers on the loopback and remove them at the end: mailpit (`docker.io/axllent/mailpit`) for smtp, ntfy (`docker.io/binwiederhier/ntfy`), Alertmanager (`quay.io/prometheus/alertmanager`, firing and resolved), Gotify (`docker.io/gotify/server`), a Matrix homeserver (`docker.io/matrixconduit/matrix-conduit`, a room alias resolved), syslog listeners for UDP, TCP (CEF) and TLS with a private CA, and isvf through `aoex-isvf` on a scratch store (an incident opened and resolved).
+The live checks (`scripts/notify-live.sh [aoex-ntfr]`) run against containers on the loopback and remove them at the end: mailpit (`docker.io/axllent/mailpit`) for smtp, ntfy (`docker.io/binwiederhier/ntfy`), Alertmanager (`quay.io/prometheus/alertmanager`, firing and resolved), Gotify (`docker.io/gotify/server`), a Matrix homeserver (`docker.io/matrixconduit/matrix-conduit`, a room alias resolved), syslog listeners for UDP, TCP (CEF) and TLS with a private CA, and ifsv through `aoex-ifsv` on a scratch store (an incident opened and resolved).
 Slack, Teams, Mattermost, webhook, PagerDuty, Opsgenie/JSM, Twilio and SNS are checked against the mock servers only: their real endpoints are not free and local.

@@ -2,8 +2,8 @@
 # LIVE CHECKS OF THE SHARED NOTIFIER against real servers in containers on
 # the loopback — free and local: mailpit (SMTP), ntfy, Alertmanager, Gotify,
 # a Matrix homeserver (conduit), and a syslog listener (UDP, TCP, and TLS
-# through `openssl s_server` with a self-signed CA); isvf through its CLI on
-# a scratch store when `aoex-isvf` is found. Every container is removed at
+# through `openssl s_server` with a self-signed CA); ifsv through its CLI on
+# a scratch store when `aoex-ifsv` is found. Every container is removed at
 # the end, pass or fail. Nothing outside a temp dir is written.
 #
 #   scripts/notify-live.sh [path/to/aoex-ntfr]   (default: aoex-ntfr on the PATH)
@@ -98,10 +98,10 @@ PY
 SINK_PIDS="$SINK_PIDS $!"
 sleep 1
 
-ISVF_BIN="$(command -v aoex-isvf || true)"
-ISVF_CHANNEL=""
-if [ -n "$ISVF_BIN" ]; then
-  ISVF_CHANNEL=$(printf '\n[channel.isvm]\nkind = "isvf"\nvia = "cli"\nbin = "%s"\nstore = "%s/isvf.redb"\nservice = "batch"\n' "$ISVF_BIN" "$T")
+IFSV_BIN="$(command -v aoex-ifsv || true)"
+IFSV_CHANNEL=""
+if [ -n "$IFSV_BIN" ]; then
+  IFSV_CHANNEL=$(printf '\n[channel.icsv]\nkind = "ifsv"\nvia = "cli"\nbin = "%s"\nstore = "%s/ifsv.redb"\nservice = "batch"\n' "$IFSV_BIN" "$T")
 fi
 
 # a scratch estate: no real $AO_HOME or $AO_DATA is read or written
@@ -153,11 +153,11 @@ kind = "syslog"
 address = "localhost:$TLS"
 transport = "tls"
 ca_file = "$T/ca.pem"
-$ISVF_CHANNEL
+$IFSV_CHANNEL
 EOF
 
 ALL="--channel mail --channel push --channel am --channel gotify --channel matrix --channel syslog-udp --channel syslog-tcp --channel syslog-tls"
-[ -n "$ISVF_CHANNEL" ] && ALL="$ALL --channel isvm"
+[ -n "$IFSV_CHANNEL" ] && ALL="$ALL --channel icsv"
 # shellcheck disable=SC2086
 "$AOEX_NTFR" send --event wfen.run.failed --severity error --title 'live run r9 failed' --text 'step load exited 3' --field run=r9 --field card=nightly $ALL > "$T/send.out" 2>&1
 cat "$T/send.out"
@@ -171,18 +171,18 @@ curl -fsS -H "Authorization: Bearer $MX_TOKEN" "http://127.0.0.1:16167/_matrix/c
 grep -q 'wfen.run.failed \[ao@32473 event="wfen.run.failed"' "$T/udp.log" 2>/dev/null && ok "syslog udp rfc5424" || no "syslog udp"
 grep -q 'CEF:0|AO|wfen|' "$T/tcp.log" 2>/dev/null && ok "syslog tcp cef" || no "syslog tcp"
 grep -q '\[ERROR\] live run r9 failed' "$T/tls.log" 2>/dev/null && ok "syslog tls (private CA)" || no "syslog tls"
-if [ -n "$ISVF_CHANNEL" ]; then
-  grep -qE '^isvm +isvf +ok +opened INC-' "$T/send.out" && ok "isvf incident opened" || no "isvf incident opened"
+if [ -n "$IFSV_CHANNEL" ]; then
+  grep -qE '^icsv +ifsv +ok +opened INC-' "$T/send.out" && ok "ifsv incident opened" || no "ifsv incident opened"
 fi
 
-# the resolution: Alertmanager ends the alert, isvf resolves the incident
+# the resolution: Alertmanager ends the alert, ifsv resolves the incident
 # shellcheck disable=SC2086
-"$AOEX_NTFR" send --event wfen.run.recovered --severity info --title 'live run r9 recovered' --field run=r9 --channel am $([ -n "$ISVF_CHANNEL" ] && echo --channel isvm) > "$T/resolve.out" 2>&1
+"$AOEX_NTFR" send --event wfen.run.recovered --severity info --title 'live run r9 recovered' --field run=r9 --channel am $([ -n "$IFSV_CHANNEL" ] && echo --channel icsv) > "$T/resolve.out" 2>&1
 cat "$T/resolve.out"
 sleep 2
 if curl -fsS "http://127.0.0.1:19093/api/v2/alerts?filter=team%3D%22live%22&active=true" | grep -q '"alertname":"wfen.run"'; then no "alertmanager resolved"; else ok "alertmanager resolved"; fi
-if [ -n "$ISVF_CHANNEL" ]; then
-  grep -qE '^isvm +isvf +ok +resolved INC-' "$T/resolve.out" && ok "isvf incident resolved" || no "isvf incident resolved"
+if [ -n "$IFSV_CHANNEL" ]; then
+  grep -qE '^icsv +ifsv +ok +resolved INC-' "$T/resolve.out" && ok "ifsv incident resolved" || no "ifsv incident resolved"
 fi
 
 echo "notify-live: $pass passed, $fail failed"

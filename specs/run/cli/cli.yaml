@@ -10,7 +10,7 @@ about: |-
   The shared notifier every family hands its notifications to —
   mail, webhook, chat (Slack, Teams, Mattermost, Matrix), on-call
   (PagerDuty, Opsgenie/JSM, Alertmanager), SMS (Twilio, AWS SNS),
-  push (ntfy, Gotify), syslog/CEF and isvf incidents. Channels and
+  push (ntfy, Gotify), syslog/CEF and ifsv incidents. Channels and
   the default routes live in `$AO_HOME/config/ntfr/notify.toml`
   (AO_NOTIFY_CONFIG names another file; the old
   `$AO_HOME/config/ao/notify.toml` is read while the new one does
@@ -315,7 +315,7 @@ commands:
         help: |-
           trigger | resolve. A resolve closes what the trigger of
           the same dedup key opened (PagerDuty, Opsgenie,
-          Alertmanager, isvf); default: resolve for a kind ending
+          Alertmanager, ifsv); default: resolve for a kind ending
           in .resolved, .released, .recovered or .cleared, else
           trigger
         type: string

@@ -31,7 +31,7 @@ use serde_json::{json, Value};
 /// The shared notifier every family hands its notifications to — mail,
 /// webhook, chat (Slack, Teams, Mattermost, Matrix), on-call (PagerDuty,
 /// Opsgenie/JSM, Alertmanager), SMS (Twilio, AWS SNS), push (ntfy, Gotify),
-/// syslog/CEF and isvf incidents. Channels and the default routes live in
+/// syslog/CEF and ifsv incidents. Channels and the default routes live in
 /// `$AO_HOME/config/ntfr/notify.toml` (AO_NOTIFY_CONFIG names another file;
 /// the old `$AO_HOME/config/ao/notify.toml` is read while the new one does
 /// not exist), a family's own routes in `$AO_HOME/config/<family>/notify.toml`.
@@ -126,7 +126,7 @@ enum NotifyCmd {
         #[arg(long, value_name = "NOTIFY_LINK")]
         link: Option<String>,
         /// trigger | resolve. A resolve closes what the trigger of the same
-        /// dedup key opened (PagerDuty, Opsgenie, Alertmanager, isvf);
+        /// dedup key opened (PagerDuty, Opsgenie, Alertmanager, ifsv);
         /// default: resolve for a kind ending in .resolved, .released,
         /// .recovered or .cleared, else trigger.
         #[arg(long, value_name = "NOTIFY_ACTION")]
@@ -413,9 +413,9 @@ fn run(cli: Cli) -> Result<ExitCode, String> {
                 cfg.channel.insert("mail-to".into(), ntfr_lib::Channel::Smtp(m));
                 names.push("mail-to".into());
             }
-            // named channels keep their state too (an isvf incident's id)
+            // named channels keep their state too (an ifsv incident's id)
             let st_path = ntfr_lib::state::path();
-            let stateful = names.iter().any(|n| matches!(cfg.channel.get(n), Some(ntfr_lib::Channel::Isvf(_)) | Some(ntfr_lib::Channel::Alertmanager(_))));
+            let stateful = names.iter().any(|n| matches!(cfg.channel.get(n), Some(ntfr_lib::Channel::Ifsv(_)) | Some(ntfr_lib::Channel::Alertmanager(_))));
             let ds = if stateful {
                 let (ds, _) = ntfr_lib::state::with(&st_path, chrono::Utc::now().timestamp(), |st| cfg.deliver_with(&ev, &names, st));
                 ds
@@ -594,7 +594,7 @@ fn route_json(r: &EffectiveRoute) -> Value {
 const EXAMPLE: &str = r#"# $AO_HOME/config/ntfr/notify.toml — secrets by reference (env:NAME | file:PATH)
 [channel.ops-mail]
 kind = "smtp"                  # smtp | webhook | slack | teams | mattermost | matrix | pagerduty | opsgenie
-host = "mail.example.com"      #   | alertmanager | twilio | sns | ntfy | gotify | syslog | isvf
+host = "mail.example.com"      #   | alertmanager | twilio | sns | ntfy | gotify | syslog | ifsv
 port = 587
 tls = "starttls"               # none | starttls | tls
 from = "ao@example.com"

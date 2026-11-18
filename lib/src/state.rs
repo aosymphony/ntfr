@@ -1,6 +1,6 @@
 //! What the notifier remembers between two calls (each `aoex ntfr
 //! send` is its own process): when a route last sent a key (THROTTLING) and
-//! the alerts a stateful destination holds open (the isvf incident a
+//! the alerts a stateful destination holds open (the ifsv incident a
 //! resolution resolves, the severity an Alertmanager alert opened with).
 //!
 //! `AO_NOTIFY_STATE` names the file, else `$AO_DATA/state/ntfr/notify-state.json` (the old `state/ao/` one while it is the only one)
@@ -18,7 +18,7 @@ use crate::Severity;
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Open {
     pub severity: Severity,
-    /// the far end's id (an isvf incident `INC-7`)
+    /// the far end's id (an ifsv incident `INC-7`)
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub id: Option<String>,
     /// unix seconds

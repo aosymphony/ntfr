@@ -7,7 +7,7 @@ license = "MIT"
 authors.workspace = true
 readme.workspace = true
 # MIT like msgh-lib: commodity plumbing the open-source wfen core links (open-core concept §5)
-description = "AO — the shared notifier (family ntfr): mail, webhook, chat (Slack, Teams, Mattermost, Matrix), on-call (PagerDuty, Opsgenie/JSM, Alertmanager), SMS (Twilio, AWS SNS), push (ntfy, Gotify), syslog/CEF and isvf incidents; routes per family, secrets by reference"
+description = "AO — the shared notifier (family ntfr): mail, webhook, chat (Slack, Teams, Mattermost, Matrix), on-call (PagerDuty, Opsgenie/JSM, Alertmanager), SMS (Twilio, AWS SNS), push (ntfy, Gotify), syslog/CEF and ifsv incidents; routes per family, secrets by reference"
 
 [lib]
 name = "ntfr_lib"

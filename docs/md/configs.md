@@ -28,7 +28,7 @@ topic: configs
 | `AO_NOTIFY_ROUTES_DIR` | unset | a directory of family route files, `<dir>/<family>/notify.toml`, instead of the place next to the central file (tests) |
 | `AO_HOME` | `/appl/ao` | the installation root |
 | `AO_DATA` | `/dat/ao` | the data root (state; the parameter policies) |
-| `AO_ISVF_BIN` | `aoex-isvf` | the isvf binary of an `isvf` channel with `via = cli` |
+| `AO_IFSV_BIN` | `aoex-ifsv` | the ifsv binary of an `ifsv` channel with `via = cli` |
 | `AO_NODE` | the kernel's host name | the host named in a message |
 | the `env:NAME` of a channel | — | the secret or URL that channel reads (`AO_NOTIFY_PD_KEY`, `AO_NOTIFY_SLACK_URL`, … — names the operator chooses) |
 

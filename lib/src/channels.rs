@@ -405,30 +405,30 @@ pub struct Syslog {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum Via {
-    /// `aoex-isvf incident open | resolve` on this host
+    /// `aoex-ifsv incident open | resolve` on this host
     #[default]
     Cli,
-    /// isvf's REST API (`aoex isvf serve`) with a service account's token
+    /// ifsv's REST API (`aoex ifsv serve`) with a service account's token
     Rest,
 }
 
-/// `kind = "isvf"` — an incident in AO's own ICT service management (ISVM, stored by isvf); the resolving event
+/// `kind = "ifsv"` — an incident in AO's own ICT service management (ICSV, stored by ifsv); the resolving event
 /// resolves it.
 #[derive(Debug, Clone, Deserialize)]
 #[serde(deny_unknown_fields)]
-pub struct Isvf {
+pub struct Ifsv {
     #[serde(default)]
     pub via: Via,
-    /// rest: isvf's base URL (`https://isvf.example.com:7860`)
+    /// rest: ifsv's base URL (`https://ifsv.example.com:7860`)
     #[serde(default)]
     pub url: Option<String>,
     /// rest: a REFERENCE — the service account's session token
     #[serde(default)]
     pub token: Option<String>,
-    /// cli: the binary (default `AO_ISVF_BIN`, else `aoex-isvf`)
+    /// cli: the binary (default `AO_IFSV_BIN`, else `aoex-ifsv`)
     #[serde(default)]
     pub bin: Option<String>,
-    /// cli: the store (default isvf's own)
+    /// cli: the store (default ifsv's own)
     #[serde(default)]
     pub store: Option<String>,
     /// the service the incident is for (selects its SLA policy)
@@ -468,11 +468,11 @@ pub enum Channel {
     Ntfy(Ntfy),
     Gotify(Gotify),
     Syslog(Syslog),
-    Isvf(Isvf),
+    Ifsv(Ifsv),
 }
 
 /// Every `kind`, for the messages that list them.
-pub const KINDS: &str = "smtp | webhook | slack | teams | mattermost | matrix | pagerduty | opsgenie | alertmanager | twilio | sns | ntfy | gotify | syslog | isvf";
+pub const KINDS: &str = "smtp | webhook | slack | teams | mattermost | matrix | pagerduty | opsgenie | alertmanager | twilio | sns | ntfy | gotify | syslog | ifsv";
 
 impl Channel {
     pub fn kind(&self) -> &'static str {
@@ -492,13 +492,13 @@ impl Channel {
             Channel::Ntfy(_) => "ntfy",
             Channel::Gotify(_) => "gotify",
             Channel::Syslog(_) => "syslog",
-            Channel::Isvf(_) => "isvf",
+            Channel::Ifsv(_) => "ifsv",
         }
     }
 
     /// Does it close what a trigger opened (`Action::Resolve`)?
     pub fn resolves(&self) -> bool {
-        matches!(self, Channel::Pagerduty(_) | Channel::Opsgenie(_) | Channel::Alertmanager(_) | Channel::Isvf(_))
+        matches!(self, Channel::Pagerduty(_) | Channel::Opsgenie(_) | Channel::Alertmanager(_) | Channel::Ifsv(_))
     }
 
     /// Where it delivers, without a secret (a referenced URL shows its
@@ -523,8 +523,8 @@ impl Channel {
             Channel::Ntfy(n) => format!("{} topic {}", shown_url(n.url.as_deref().unwrap_or(crate::push::NTFY_URL)), n.topic),
             Channel::Gotify(g) => shown_url(&g.url),
             Channel::Syslog(s) => format!("{} {} ({})", transport_word(s.transport), s.address, if s.format == SyslogFormat::Cef { "cef" } else { "rfc5424" }),
-            Channel::Isvf(s) => match s.via {
-                Via::Cli => format!("incident via {}", s.bin.as_deref().unwrap_or("aoex-isvf")),
+            Channel::Ifsv(s) => match s.via {
+                Via::Cli => format!("incident via {}", s.bin.as_deref().unwrap_or("aoex-ifsv")),
                 Via::Rest => format!("incident via {}", shown_url(s.url.as_deref().unwrap_or("?"))),
             },
         }
@@ -599,10 +599,10 @@ impl Channel {
                     out.push("`address` (host:port) is missing".into());
                 }
             }
-            Channel::Isvf(s) => {
+            Channel::Ifsv(s) => {
                 secret(&mut out, "token", s.token.as_ref());
                 if s.via == Via::Rest && s.url.is_none() {
-                    out.push("via = \"rest\" needs `url` (isvf's base URL)".into());
+                    out.push("via = \"rest\" needs `url` (ifsv's base URL)".into());
                 }
                 if s.via == Via::Rest && s.token.is_none() {
                     out.push("via = \"rest\" needs `token` (a service account's session, by reference)".into());
@@ -686,7 +686,7 @@ pub fn send_with(c: &Channel, name: &str, ev: &Event, st: &mut State) -> Result<
         Channel::Ntfy(n) => crate::push::ntfy(n, ev),
         Channel::Gotify(g) => crate::push::gotify(g, ev),
         Channel::Syslog(s) => crate::syslog::send(s, ev),
-        Channel::Isvf(s) => crate::isvf::send(s, name, ev, st),
+        Channel::Ifsv(s) => crate::ifsv::send(s, name, ev, st),
     }
 }
 
@@ -707,7 +707,7 @@ mod tests {
         assert!(e.contains("missing field `routing_key`"), "{e}");
         let e = Config::parse("[channel.m]\nkind = \"matrix\"\nhomeserver = \"http://h\"\nroom = \"ops\"\naccess_token = \"env:M\"\n").unwrap_err();
         assert!(e.contains("room `ops`"), "{e}");
-        let e = Config::parse("[channel.s]\nkind = \"isvf\"\nvia = \"rest\"\n").unwrap_err();
+        let e = Config::parse("[channel.s]\nkind = \"ifsv\"\nvia = \"rest\"\n").unwrap_err();
         assert!(e.contains("needs `url`") && e.contains("needs `token`"), "{e}");
         let e = Config::parse("[channel.g]\nkind = \"gotify\"\nurl = \"http://g\"\ntoken = \"Aplain\"\n").unwrap_err();
         assert!(e.contains("token is a secret"), "{e}");
