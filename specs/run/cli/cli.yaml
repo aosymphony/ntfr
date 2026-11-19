@@ -12,17 +12,13 @@ about: |-
   (PagerDuty, Opsgenie/JSM, Alertmanager), SMS (Twilio, AWS SNS),
   push (ntfy, Gotify), syslog/CEF and ifsv incidents. Channels and
   the default routes live in `$AO_HOME/config/ntfr/notify.toml`
-  (AO_NOTIFY_CONFIG names another file; the old
-  `$AO_HOME/config/ao/notify.toml` is read while the new one does
-  not exist), a family's own routes in
+  (AO_NOTIFY_CONFIG names another file), a family's own routes in
   `$AO_HOME/config/<family>/notify.toml`
 parameters:
   notify-config:
     help: |-
       The notifier's central configuration file (default
-      `$AO_HOME/config/ntfr/notify.toml`, else the old
-      `$AO_HOME/config/ao/notify.toml` while only that one
-      exists)
+      `$AO_HOME/config/ntfr/notify.toml`)
     type: path
     value: NOTIFY_CONFIG
     env: AO_NOTIFY_CONFIG
@@ -45,44 +41,11 @@ commands:
         - 'true'
         - 'false'
   config:
-    about: |-
-      The notifier's configuration file: its place, and the one-time
-      migration from family ao's old place
+    about: 'The notifier''s configuration file: its place'
     compiled: true
     commands:
-      migrate:
-        about: |-
-          Move the notification configuration to its own family directory,
-          once
-        about_long: |-
-          Move the notification configuration to its own family directory,
-          once.
-
-          Copy `$AO_HOME/config/ao/notify.toml` to
-          `$AO_HOME/config/ntfr/notify.toml` (and the state file
-          `$AO_DATA/state/ao/notify-state.json` to `state/ntfr/`), once.
-          The old files are kept — remove them yourself when the new
-          ones work. Refused when the new file exists and differs
-          (--dry-run shows what would be done).
-        parameters:
-          dry-run:
-            help: |-
-              Say what would be copied, copy nothing
-            value: DRY_RUN
-            possible_values:
-            - 'true'
-            - 'false'
-          json:
-            help: |-
-              JSON instead of text
-            value: JSON
-            possible_values:
-            - 'true'
-            - 'false'
       show:
-        about: |-
-          Where the central file is read from now, the new and the old
-          place, and whether a migration is due
+        about: Where the central file and the state file are read from
         parameters:
           json:
             help: |-
@@ -202,9 +165,7 @@ commands:
             parameters:
             - json
           config:
-            about: |-
-              The notifier's configuration file: its place, and the one-time
-              migration from family ao's old place
+            about: 'The notifier''s configuration file: its place'
           events:
             about: |-
               The standard events a route names without a family, and the

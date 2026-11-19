@@ -6,7 +6,7 @@ name: config show
 kind: atomic
 group: execute
 description: |-
-  Where the central file is read from now, the new and the old place, and whether a migration is due
+  Where the central file and the state file are read from
 runner: shell
 variables:
   WORKFLOW: 'wfen'  # wfen | queue — the workflow engine that runs this card

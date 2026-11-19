@@ -1,7 +1,6 @@
 #!/usr/bin/env bash
 # config show.sh — standalone shell form of ../../../specs/run/wf/atomic/config.show.yaml.
-# Where the central file is read from now, the new and the old place,
-# and whether a migration is due
+# Where the central file and the state file are read from
 # 1 step(s).
 # Optional (--flag, or environment variable): --workflow, --workload,
 # --json, --time-limit, --memory-limit

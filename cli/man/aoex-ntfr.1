@@ -2,15 +2,15 @@
 .el .ds Aq '
 .TH aoex-ntfr 1  "aoex-ntfr 1.0.0" 
 .SH NAME
-aoex\-ntfr \- The shared notifier every family hands its notifications to — mail, webhook, chat (Slack, Teams, Mattermost, Matrix), on\-call (PagerDuty, Opsgenie/JSM, Alertmanager), SMS (Twilio, AWS SNS), push (ntfy, Gotify), syslog/CEF and ifsv incidents. Channels and the default routes live in `$AO_HOME/config/ntfr/notify.toml` (AO_NOTIFY_CONFIG names another file; the old `$AO_HOME/config/ao/notify.toml` is read while the new one does not exist), a family\*(Aqs own routes in `$AO_HOME/config/<family>/notify.toml`
+aoex\-ntfr \- The shared notifier every family hands its notifications to — mail, webhook, chat (Slack, Teams, Mattermost, Matrix), on\-call (PagerDuty, Opsgenie/JSM, Alertmanager), SMS (Twilio, AWS SNS), push (ntfy, Gotify), syslog/CEF and ifsv incidents. Channels and the default routes live in `$AO_HOME/config/ntfr/notify.toml` (AO_NOTIFY_CONFIG names another file), a family\*(Aqs own routes in `$AO_HOME/config/<family>/notify.toml`
 .SH SYNOPSIS
 \fBaoex ntfr\fR [\fB\-\-notify\-config\fR] [\fB\-h\fR|\fB\-\-help\fR] [\fB\-V\fR|\fB\-\-version\fR] <\fIsubcommands\fR>
 .SH DESCRIPTION
-The shared notifier every family hands its notifications to — mail, webhook, chat (Slack, Teams, Mattermost, Matrix), on\-call (PagerDuty, Opsgenie/JSM, Alertmanager), SMS (Twilio, AWS SNS), push (ntfy, Gotify), syslog/CEF and ifsv incidents. Channels and the default routes live in `$AO_HOME/config/ntfr/notify.toml` (AO_NOTIFY_CONFIG names another file; the old `$AO_HOME/config/ao/notify.toml` is read while the new one does not exist), a family\*(Aqs own routes in `$AO_HOME/config/<family>/notify.toml`
+The shared notifier every family hands its notifications to — mail, webhook, chat (Slack, Teams, Mattermost, Matrix), on\-call (PagerDuty, Opsgenie/JSM, Alertmanager), SMS (Twilio, AWS SNS), push (ntfy, Gotify), syslog/CEF and ifsv incidents. Channels and the default routes live in `$AO_HOME/config/ntfr/notify.toml` (AO_NOTIFY_CONFIG names another file), a family\*(Aqs own routes in `$AO_HOME/config/<family>/notify.toml`
 .SH OPTIONS
 .TP
 \fB\-\-notify\-config\fR \fI<NOTIFY_CONFIG>\fR
-The notifier\*(Aqs central configuration file (default `$AO_HOME/config/ntfr/notify.toml`, else the old `$AO_HOME/config/ao/notify.toml` while only that one exists)
+The notifier\*(Aqs central configuration file (default `$AO_HOME/config/ntfr/notify.toml`)
 .RS
 May also be specified with the \fBAO_NOTIFY_CONFIG\fR environment variable. 
 .RE
@@ -38,7 +38,7 @@ aoex\-ntfr\-channels(1)
 List the configured channels, calendars and default routes
 .TP
 aoex\-ntfr\-config(1)
-The notifier\*(Aqs configuration file: its place, and the one\-time migration from family ao\*(Aqs old place
+The notifier\*(Aqs configuration file: its place
 .TP
 aoex\-ntfr\-policy(1)
 Set a parameter policy (one command\*(Aqs parameters with their values), or get the stored ones
