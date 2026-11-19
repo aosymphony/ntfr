@@ -6,7 +6,7 @@ rust-version.workspace = true
 license.workspace = true
 authors.workspace = true
 readme.workspace = true
-description = "aoex ntfr — the shared notifier: send | routes | events | test | channels | config migrate"
+description = "aoex ntfr — the shared notifier: send | routes | events | test | channels | config show"
 publish = false
 
 [[bin]]

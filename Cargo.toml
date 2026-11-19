@@ -3,7 +3,7 @@
 # every family hands its notifications to (lib/, crate `ntfr-lib`, split
 # with its history from ao-ao lib/notify, crate `ao-notify`) and the
 # family's command (cli/, binary `aoex-ntfr`: `aoex ntfr send | routes |
-# events | test | channels | config migrate`).
+# events | test | channels | config show`).
 [workspace]
 resolver = "2"
 members = ["lib", "cli"]
