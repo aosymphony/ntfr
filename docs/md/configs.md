@@ -36,7 +36,7 @@ The callers read their own variables, not ntfr:
 
 | Variable | Read by | Meaning |
 |---|---|---|
-| `AO_NOTIFY_BIN` | wfen, moni, prot, mftr, ctpl | the notifier binary, else `aoex-ntfr`, else `aoex-ao notify send` |
+| `AO_NOTIFY_BIN` | wfen, moni, prot, mftr, ctpl | the notifier binary, else `aoex-ntfr` |
 | `AO_WFEN_NOTIFY`, `AO_PROT_NOTIFY`, `AO_MFTR_NOTIFY`, `AO_CTPL_NOTIFY` | that family | `off` switches its notifications off |
 
 ntfr reads no `AO_NTFR_*` variable.

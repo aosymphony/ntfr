@@ -11,7 +11,6 @@ A family that has to tell a person something hands the notifier an *event*; it o
 |---|---|
 | the library | `ntfr/lib` — crate `ntfr-lib` (MIT, like `msgh-lib`) |
 | the command | `aoex ntfr send \| test \| routes \| events \| channels \| config` — binary `aoex-ntfr` (`ntfr/cli`) |
-| the old command | `aoex ao notify …` — family ao's forwarder to `aoex-ntfr`, for one release |
 | the channels, calendars and default routes | `$AO_HOME/config/ntfr/notify.toml` (`AO_NOTIFY_CONFIG` names another file) |
 | the old central file | `$AO_HOME/config/ao/notify.toml` — read while the new one does not exist; never rewritten; `aoex ntfr config migrate` copies it once |
 | a family's routes | `$AO_HOME/config/<family>/notify.toml` |
@@ -274,7 +273,7 @@ Each family has an off switch: `AO_WFEN_NOTIFY`, `AO_PROT_NOTIFY`, `AO_MFTR_NOTI
 
 ## How a family calls it
 
-Through the command: `aoex ntfr send --json --event … --title … [--severity …] [--text …] [--field K=V]… [--action trigger|resolve] [--dedup-key K] [--channel C]…` (`AO_NOTIFY_BIN` names the binary, else `aoex-ntfr` on the PATH or in `$AO_HOME/bin`, else family ao's forwarder `aoex-ao notify send …`).
+Through the command: `aoex ntfr send --json --event … --title … [--severity …] [--text …] [--field K=V]… [--action trigger|resolve] [--dedup-key K] [--channel C]…` (`AO_NOTIFY_BIN` names the binary, else `aoex-ntfr` on the PATH or in `$AO_HOME/bin`).
 The answer on stdout is `{"event", "action", "dedup_key", "delivered": [{"channel", "kind", "ok", "detail"}], "decisions": [{"route", "file", "verdict", "channels"}], "problems", "ok"}`; exit 1 when a delivery failed.
 A host without the notifier notifies nobody — the families stay buildable and runnable without it; the families start it as an optional spawn.
 The crate `ntfr-lib` is the same implementation as a library; a family links it once ao-ntfr is tagged with a cut.

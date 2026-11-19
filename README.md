@@ -28,7 +28,7 @@ The library and its history come from family ao (`ao/lib/notify`, crate `ao-noti
 
 ## The callers
 
-wfen, moni, prot, mftr and ctpl start `aoex-ntfr send …` (`AO_NOTIFY_BIN` names another binary). Where ntfr is not installed they fall back to `aoex-ao notify send …` (family ao's forwarder, kept for one release); where neither is there, nobody is notified and nothing fails — a notification is never a reason for a run to fail. The families start it as an OPTIONAL spawn (ao-ao `specs/deploy/spawn-optional.yaml`); the open/closed map installs it with ao at bootstrap once the map is in force.
+wfen, moni, prot, mftr and ctpl start `aoex-ntfr send …` (`AO_NOTIFY_BIN` names another binary). Where ntfr is not installed, nobody is notified and nothing fails — a notification is never a reason for a run to fail. The families start it as an OPTIONAL spawn (ao-ao `specs/deploy/spawn-optional.yaml`); the open/closed map installs it with ao at bootstrap once the map is in force.
 
 ## Documents
 

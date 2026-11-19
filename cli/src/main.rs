@@ -17,8 +17,6 @@
 //!   where the routes send it, or to the named channels;
 //! - `aoex ntfr config migrate` — copy the central file (and the state) from
 //!   family ao's old place to ntfr's, once, explicitly.
-//!
-//! `aoex ntfr …` forwards here for one release.
 
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;

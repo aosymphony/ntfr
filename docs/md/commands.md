@@ -53,4 +53,4 @@ aoex ntfr config migrate --dry-run
 ## The callers
 
 - wfen, moni, prot, mftr and ctpl call `aoex-ntfr send …` (`AO_NOTIFY_BIN` names another binary).
-- Where ntfr is not installed they fall back to family ao's forwarder `aoex-ao notify send …`; where neither is there, nobody is notified and nothing fails.
+- Where ntfr is not installed, nobody is notified and nothing fails.
