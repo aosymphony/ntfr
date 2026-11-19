@@ -29,7 +29,7 @@ scripts/aoex.sh ntfr test cli          # the shell scenario suite
 | `routes.sh` | `routes` |
 | `events.sh` | `events` |
 | `channels.sh` | `channels` |
-| `config.show.sh`, `config.migrate.sh` | `config show`, `config migrate` |
+| `config.show.sh` | `config show` |
 
 ## The live checks
 

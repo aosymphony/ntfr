@@ -22,8 +22,7 @@ topic: commands
 | `routes` | the routes in force for a family, each with its file and how it stands; with `--event`, which routes would take it now | `--family` (default `ao`), `--product`, `--routes-file`, `--event`, `--severity` (default error), `--field`, `--json` |
 | `events` | the standard events a route names, and the kinds the families raise for each | `--json` |
 | `channels` | the channels, calendars and default routes of the central file — never a secret — and what is wrong with it | `--json` |
-| `config show` | where the central file is read from, the new and the old place, whether a migration is due | `--json` |
-| `config migrate` | copies `$AO_HOME/config/ao/notify.toml` (and the state file) to the ntfr place, once; the old files are kept | `--dry-run`, `--json` |
+| `config show` | where the central file and the state file are read from | `--json` |
 | `policy set` | a parameter policy of one command, as its next version ([`policies.md`](policies.md)) | `--command`, `--name`, `--description`, `--dry-run`, `--<param> V` |
 | `policy get` | the stored policies, or one | `--command`, `--name`, `--json` |
 
@@ -47,7 +46,7 @@ aoex ntfr routes --family prot --event run.failed
 aoex ntfr test --channel ops-mail
 aoex ntfr test --family wfen --event run.failed
 aoex ntfr channels
-aoex ntfr config migrate --dry-run
+aoex ntfr config show
 ```
 
 ## The callers

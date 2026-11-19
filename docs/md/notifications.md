@@ -12,9 +12,8 @@ A family that has to tell a person something hands the notifier an *event*; it o
 | the library | `ntfr/lib` — crate `ntfr-lib` (MIT, like `msgh-lib`) |
 | the command | `aoex ntfr send \| test \| routes \| events \| channels \| config` — binary `aoex-ntfr` (`ntfr/cli`) |
 | the channels, calendars and default routes | `$AO_HOME/config/ntfr/notify.toml` (`AO_NOTIFY_CONFIG` names another file) |
-| the old central file | `$AO_HOME/config/ao/notify.toml` — read while the new one does not exist; never rewritten; `aoex ntfr config migrate` copies it once |
 | a family's routes | `$AO_HOME/config/<family>/notify.toml` |
-| what it remembers (throttles, open alerts) | `$AO_DATA/state/ntfr/notify-state.json` (`AO_NOTIFY_STATE` names another file; the old `state/ao/` file is read while it is the only one) |
+| what it remembers (throttles, open alerts) | `$AO_DATA/state/ntfr/notify-state.json` (`AO_NOTIFY_STATE` names another file) |
 | the scenarios | `specs/test/cli/wf/notify.yaml`, `notify-routes.yaml`, `notify-config-place.yaml` |
 
 ## The configuration per family

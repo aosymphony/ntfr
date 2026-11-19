@@ -15,14 +15,13 @@
 //!   routes;
 //! - `aoex ntfr send --event SOURCE.KIND --title T …` — a notification
 //!   where the routes send it, or to the named channels;
-//! - `aoex ntfr config migrate` — copy the central file (and the state) from
-//!   family ao's old place to ntfr's, once, explicitly.
+//! - `aoex ntfr config show` — where the central file and the state are.
 
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
 use ntfr_lib::routes::{Decision, EffectiveRoute, FamilyRoutes, Layer};
-use ntfr_lib::{config_path, default_config_path, family_routes_path, legacy_config_path, Action, Config, Delivery, Effective, Event, Severity, STANDARD_EVENTS};
+use ntfr_lib::{config_path, default_config_path, family_routes_path, Action, Config, Delivery, Effective, Event, Severity, STANDARD_EVENTS};
 use clap::{Parser, Subcommand};
 use serde_json::{json, Value};
 
@@ -30,15 +29,13 @@ use serde_json::{json, Value};
 /// webhook, chat (Slack, Teams, Mattermost, Matrix), on-call (PagerDuty,
 /// Opsgenie/JSM, Alertmanager), SMS (Twilio, AWS SNS), push (ntfy, Gotify),
 /// syslog/CEF and ifsv incidents. Channels and the default routes live in
-/// `$AO_HOME/config/ntfr/notify.toml` (AO_NOTIFY_CONFIG names another file;
-/// the old `$AO_HOME/config/ao/notify.toml` is read while the new one does
-/// not exist), a family's own routes in `$AO_HOME/config/<family>/notify.toml`.
+/// `$AO_HOME/config/ntfr/notify.toml` (AO_NOTIFY_CONFIG names another
+/// file), a family's own routes in `$AO_HOME/config/<family>/notify.toml`.
 #[derive(Parser)]
 #[command(name = "aoex-ntfr", bin_name = "aoex ntfr", version, disable_help_subcommand = true)]
 struct Cli {
     /// The notifier's central configuration file (default
-    /// `$AO_HOME/config/ntfr/notify.toml`, else the old
-    /// `$AO_HOME/config/ao/notify.toml` while only that one exists).
+    /// `$AO_HOME/config/ntfr/notify.toml`).
     #[arg(long, global = true, env = "AO_NOTIFY_CONFIG", value_name = "NOTIFY_CONFIG")]
     notify_config: Option<PathBuf>,
     #[command(subcommand)]
@@ -49,8 +46,7 @@ struct Cli {
 enum Top {
     #[command(flatten)]
     Notify(NotifyCmd),
-    /// The notifier's configuration file: its place, and the one-time
-    /// migration from family ao's old place.
+    /// The notifier's configuration file: its place.
     Config {
         #[command(subcommand)]
         cmd: ConfigCmd,
@@ -71,25 +67,8 @@ enum Top {
 
 #[derive(Subcommand)]
 enum ConfigCmd {
-    /// Where the central file is read from now, the new and the old place,
-    /// and whether a migration is due.
+    /// Where the central file and the state file are read from.
     Show {
-        /// JSON instead of text.
-        #[arg(long)]
-        json: bool,
-    },
-    /// Move the notification configuration to its own family directory, once.
-    ///
-    /// Copy `$AO_HOME/config/ao/notify.toml` to
-    /// `$AO_HOME/config/ntfr/notify.toml` (and the state file
-    /// `$AO_DATA/state/ao/notify-state.json` to `state/ntfr/`), once. The old
-    /// files are kept — remove them yourself when the new ones work.
-    /// Refused when the new file exists and differs (--dry-run shows what
-    /// would be done).
-    Migrate {
-        /// Say what would be copied, copy nothing.
-        #[arg(long)]
-        dry_run: bool,
         /// JSON instead of text.
         #[arg(long)]
         json: bool,
@@ -268,7 +247,6 @@ fn run(cli: Cli) -> Result<ExitCode, String> {
     let path = cli.notify_config.clone().unwrap_or_else(config_path);
     match cli.command {
         Top::Config { cmd: ConfigCmd::Show { json } } => config_show(&path, json),
-        Top::Config { cmd: ConfigCmd::Migrate { dry_run, json } } => config_migrate(dry_run, json),
         Top::GenMan { out } => gen_man(&out).map(|_| ExitCode::SUCCESS),
         Top::GenSpecsCli { out } => gen_specs_cli(&out).map(|_| ExitCode::SUCCESS),
         Top::Notify(NotifyCmd::Channels { json }) => channels(&path, json),
@@ -709,76 +687,15 @@ fn gen_man(out: &Path) -> Result<(), String> {
     write(&command_spec::clap_bridge::with_policy(Cli::command(), "ntfr"), "aoex-ntfr", out)
 }
 
-/// `aoex ntfr config show`: where the central file is read from now.
+/// `aoex ntfr config show`: where the central file and the state are.
 fn config_show(path: &Path, json: bool) -> Result<ExitCode, String> {
-    let new = default_config_path();
-    let old = legacy_config_path();
-    let due = !new.exists() && old.is_file();
+    let state = ntfr_lib::state::path();
     if json {
-        println!("{}", json!({ "config": path.display().to_string(), "new": new.display().to_string(), "new_exists": new.is_file(),
-            "old": old.display().to_string(), "old_exists": old.is_file(), "migration_due": due,
-            "state": ntfr_lib::state::path().display().to_string() }));
+        println!("{}", json!({ "config": path.display().to_string(), "config_exists": path.is_file(), "default": default_config_path().display().to_string(),
+            "state": state.display().to_string() }));
     } else {
-        println!("in force  {}", path.display());
-        println!("new place {}{}", new.display(), if new.is_file() { "" } else { " (none)" });
-        println!("old place {}{}", old.display(), if old.is_file() { "" } else { " (none)" });
-        println!("state     {}", ntfr_lib::state::path().display());
-        if due {
-            println!("the old place is read — `aoex ntfr config migrate` copies it to the new one");
-        }
-    }
-    Ok(ExitCode::SUCCESS)
-}
-
-/// One copy of `aoex ntfr config migrate`: (what, from, to, done).
-fn migrate_one(what: &str, from: &Path, to: &Path, dry_run: bool) -> Result<(String, String), String> {
-    if !from.is_file() {
-        return Ok(("nothing".into(), format!("{what}: no old file {}", from.display())));
-    }
-    let src = std::fs::read(from).map_err(|e| format!("{}: {e}", from.display()))?;
-    if to.exists() {
-        let dst = std::fs::read(to).map_err(|e| format!("{}: {e}", to.display()))?;
-        if dst == src {
-            return Ok(("same".into(), format!("{what}: {} is already a copy of {}", to.display(), from.display())));
-        }
-        return Err(format!("{what}: {} exists and differs from {} — merge them by hand (the notifier reads the new one)", to.display(), from.display()));
-    }
-    if dry_run {
-        return Ok(("would-copy".into(), format!("{what}: would copy {} → {}", from.display(), to.display())));
-    }
-    if let Some(d) = to.parent() {
-        std::fs::create_dir_all(d).map_err(|e| format!("{}: {e}", d.display()))?;
-    }
-    std::fs::write(to, &src).map_err(|e| format!("{}: {e}", to.display()))?;
-    // the same mode as the old file (a central file names secrets by reference; keep it private)
-    if let Ok(m) = std::fs::metadata(from) {
-        let _ = std::fs::set_permissions(to, m.permissions());
-    }
-    Ok(("copied".into(), format!("{what}: copied {} → {} (the old file is kept)", from.display(), to.display())))
-}
-
-/// `aoex ntfr config migrate`: the central file and the state, from family
-/// ao's old places to ntfr's — explicitly, once; never a silent rewrite.
-fn config_migrate(dry_run: bool, json: bool) -> Result<ExitCode, String> {
-    if std::env::var_os("AO_NOTIFY_CONFIG").is_some_and(|v| !v.is_empty()) {
-        return Err("AO_NOTIFY_CONFIG names the central file — there is no default place to migrate".into());
-    }
-    let items = [
-        ("config", legacy_config_path(), default_config_path()),
-        ("state", ntfr_lib::state::legacy_path(), ntfr_lib::state::default_path()),
-    ];
-    let mut rows = Vec::new();
-    for (what, from, to) in &items {
-        let (done, say) = migrate_one(what, from, to, dry_run)?;
-        rows.push((what.to_string(), from.clone(), to.clone(), done, say));
-    }
-    if json {
-        let v: Vec<Value> = rows.iter().map(|(w, f, t, d, _)| json!({ "what": w, "from": f.display().to_string(), "to": t.display().to_string(), "done": d })).collect();
-        println!("{}", json!({ "dry_run": dry_run, "items": v }));
-    } else {
-        for (_, _, _, _, say) in &rows {
-            println!("{say}");
-        }
+        println!("in force  {}{}", path.display(), if path.is_file() { "" } else { " (none)" });
+        println!("state     {}", state.display());
     }
     Ok(ExitCode::SUCCESS)
 }

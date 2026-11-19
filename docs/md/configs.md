@@ -12,7 +12,6 @@ topic: configs
 | File | What it holds | Who writes it |
 |---|---|---|
 | `$AO_HOME/config/ntfr/notify.toml` | the central file: the channels, the calendars, the default routes (layer `ao`) | the operator |
-| `$AO_HOME/config/ao/notify.toml` | family ao's old place; read only while the central file does not exist; never rewritten | — (`aoex ntfr config migrate` copies it once) |
 | `$AO_HOME/config/<family>/notify.toml` | one family's own routes — routes only; a `[channel.…]` or `[calendar.…]` there is refused by name | the operator, or the GUI's Notifications section |
 | the secret files a channel names (`file:PATH`) | a password, token or key | the operator; mode 600 |
 
@@ -45,7 +44,7 @@ ntfr reads no `AO_NTFR_*` variable.
 
 | What | Where |
 |---|---|
-| throttles and open alerts (incident ids, the opening severity) | `$AO_DATA/state/ntfr/notify-state.json`; the old `$AO_DATA/state/ao/notify-state.json` is read while it is the only one |
+| throttles and open alerts (incident ids, the opening severity) | `$AO_DATA/state/ntfr/notify-state.json` |
 | the lock that serialises writers | `notify-state.lock`, next to the state file |
 | parameter policies | `$AO_DATA/ntfr/policies/` ([`policies.md`](policies.md)) |
 
@@ -58,7 +57,7 @@ ntfr reads no `AO_NTFR_*` variable.
 ## Checking a configuration
 
 ```sh
-aoex ntfr config show                              # which file is read, and whether a migration is due
+aoex ntfr config show                              # which central file and state file are read
 aoex ntfr channels                                 # the central file, its problems (exit 1)
 aoex ntfr routes --family prot --routes-file new.toml   # a candidate route file, before it is written
 ```

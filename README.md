@@ -15,16 +15,16 @@ The library and its history come from family ao (`ao/lib/notify`, crate `ao-noti
 | `aoex ntfr events` | the standard events a route names |
 | `aoex ntfr test [--channel C]… \| --family F --event E` | a test straight to the channels, or through a family's effective routes |
 | `aoex ntfr channels` | the channels, calendars and default routes of the central file — never a secret — and what is wrong with it |
-| `aoex ntfr config show \| migrate [--dry-run]` | where the central file is read from; the one-time copy from family ao's old place |
+| `aoex ntfr config show` | where the central file and the state file are read from |
 | `aoex ntfr policy set \| get` | the fleet's parameter policies (ao-clap) |
 
 ## Where it reads and writes
 
 | file | what |
 |---|---|
-| `$AO_HOME/config/ntfr/notify.toml` (`AO_NOTIFY_CONFIG`) | the central file: channels, calendars, the default routes. While it does not exist and `$AO_HOME/config/ao/notify.toml` (family ao's old place) does, the old one is read — never rewritten; `aoex ntfr config migrate` copies it once, explicitly, and keeps the old file |
+| `$AO_HOME/config/ntfr/notify.toml` (`AO_NOTIFY_CONFIG`) | the central file: channels, calendars, the default routes |
 | `$AO_HOME/config/<family>/notify.toml` | a family's own routes (routes only) |
-| `$AO_DATA/state/ntfr/notify-state.json` (`AO_NOTIFY_STATE`) | throttles and the open alerts (incident ids); the old `state/ao/` file is read while it is the only one |
+| `$AO_DATA/state/ntfr/notify-state.json` (`AO_NOTIFY_STATE`) | throttles and the open alerts (incident ids) |
 
 ## The callers
 

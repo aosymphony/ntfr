@@ -16,7 +16,6 @@ topic: results
 | `send --dry-run` | **the rendered notification** and where it would go; nothing sent, no state stored | stdout |
 | `routes` | **the routes in force** for a family, each with its file and how it stands | stdout |
 | `channels`, `events`, `config show` | **the configuration as read** — never a secret | stdout |
-| `config migrate` | **the central file and the state file at the ntfr place**; the old files kept | `$AO_HOME/config/ntfr/`, `$AO_DATA/state/ntfr/` |
 
 ## Statuses
 

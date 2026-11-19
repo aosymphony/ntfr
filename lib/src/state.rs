@@ -3,7 +3,7 @@
 //! the alerts a stateful destination holds open (the ifsv incident a
 //! resolution resolves, the severity an Alertmanager alert opened with).
 //!
-//! `AO_NOTIFY_STATE` names the file, else `$AO_DATA/state/ntfr/notify-state.json` (the old `state/ao/` one while it is the only one)
+//! `AO_NOTIFY_STATE` names the file, else `$AO_DATA/state/ntfr/notify-state.json`
 //! (the fleet's state root). It is written only when a route throttles or a
 //! stateful destination is used; a lock file next to it serialises writers.
 
@@ -42,32 +42,17 @@ pub struct State {
 }
 
 /// The state file: `AO_NOTIFY_STATE`, else
-/// `$AO_DATA/state/ntfr/notify-state.json` — or, while that does not exist
-/// and the old one does, `$AO_DATA/state/ao/notify-state.json` (family ao's
-/// before the split; `aoex ntfr config migrate` copies it over).
+/// `$AO_DATA/state/ntfr/notify-state.json`.
 pub fn path() -> PathBuf {
     match std::env::var("AO_NOTIFY_STATE").ok().filter(|p| !p.is_empty()) {
         Some(p) => PathBuf::from(crate::expand(&p)),
-        None => {
-            let new = default_path();
-            let old = legacy_path();
-            if !new.exists() && old.is_file() {
-                old
-            } else {
-                new
-            }
-        }
+        None => default_path(),
     }
 }
 
 /// `$AO_DATA/state/ntfr/notify-state.json`.
 pub fn default_path() -> PathBuf {
     crate::ao_data().join("state").join(crate::FAMILY).join("notify-state.json")
-}
-
-/// `$AO_DATA/state/ao/notify-state.json` (before the split).
-pub fn legacy_path() -> PathBuf {
-    crate::ao_data().join("state").join("ao").join("notify-state.json")
 }
 
 /// Keep at most this many entries per map (the oldest go first).
