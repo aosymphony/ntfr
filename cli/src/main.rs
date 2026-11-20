@@ -15,7 +15,7 @@
 //!   routes;
 //! - `aoex ntfr send --event SOURCE.KIND --title T …` — a notification
 //!   where the routes send it, or to the named channels;
-//! - `aoex ntfr config show` — where the central file and the state are.
+//! - `aoex ntfr show config` — where the central file and the state are.
 
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
@@ -46,10 +46,10 @@ struct Cli {
 enum Top {
     #[command(flatten)]
     Notify(NotifyCmd),
-    /// The notifier's configuration file: its place.
-    Config {
+    /// Show: config (the notifier's configuration file: its place).
+    Show {
         #[command(subcommand)]
-        cmd: ConfigCmd,
+        cmd: ShowCmd,
     },
     /// Write the man pages (`aoex-ntfr.1`, `aoex-ntfr-<verb>.1`).
     #[command(hide = true)]
@@ -66,9 +66,9 @@ enum Top {
 }
 
 #[derive(Subcommand)]
-enum ConfigCmd {
+enum ShowCmd {
     /// Where the central file and the state file are read from.
-    Show {
+    Config {
         /// JSON instead of text.
         #[arg(long)]
         json: bool,
@@ -246,7 +246,7 @@ fn event_of(family: &str, event: &str) -> (String, String) {
 fn run(cli: Cli) -> Result<ExitCode, String> {
     let path = cli.notify_config.clone().unwrap_or_else(config_path);
     match cli.command {
-        Top::Config { cmd: ConfigCmd::Show { json } } => config_show(&path, json),
+        Top::Show { cmd: ShowCmd::Config { json } } => config_show(&path, json),
         Top::GenMan { out } => gen_man(&out).map(|_| ExitCode::SUCCESS),
         Top::GenSpecsCli { out } => gen_specs_cli(&out).map(|_| ExitCode::SUCCESS),
         Top::Notify(NotifyCmd::Channels { json }) => channels(&path, json),
@@ -687,7 +687,7 @@ fn gen_man(out: &Path) -> Result<(), String> {
     write(&command_spec::clap_bridge::with_policy(Cli::command(), "ntfr"), "aoex-ntfr", out)
 }
 
-/// `aoex ntfr config show`: where the central file and the state are.
+/// `aoex ntfr show config`: where the central file and the state are.
 fn config_show(path: &Path, json: bool) -> Result<ExitCode, String> {
     let state = ntfr_lib::state::path();
     if json {

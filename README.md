@@ -15,8 +15,8 @@ The library and its history come from family ao (`ao/lib/notify`, crate `ao-noti
 | `aoex ntfr events` | the standard events a route names |
 | `aoex ntfr test [--channel C]… \| --family F --event E` | a test straight to the channels, or through a family's effective routes |
 | `aoex ntfr channels` | the channels, calendars and default routes of the central file — never a secret — and what is wrong with it |
-| `aoex ntfr config show` | where the central file and the state file are read from |
-| `aoex ntfr policy set \| get` | the fleet's parameter policies (ao-clap) |
+| `aoex ntfr show config` | where the central file and the state file are read from |
+| `aoex ntfr set \| get policy` | the fleet's parameter policies (ao-clap) |
 
 ## Where it reads and writes
 

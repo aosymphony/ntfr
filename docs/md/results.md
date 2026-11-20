@@ -15,7 +15,7 @@ topic: results
 | `send`, `test` | **the delivery report**: `event`, `action`, `dedup_key`, `delivered` (per channel: `ok`, `detail`), `decisions` (per route: `verdict`, `channels`), `problems`, `ok` | stdout (`--json`) |
 | `send --dry-run` | **the rendered notification** and where it would go; nothing sent, no state stored | stdout |
 | `routes` | **the routes in force** for a family, each with its file and how it stands | stdout |
-| `channels`, `events`, `config show` | **the configuration as read** — never a secret | stdout |
+| `channels`, `events`, `show config` | **the configuration as read** — never a secret | stdout |
 
 ## Statuses
 

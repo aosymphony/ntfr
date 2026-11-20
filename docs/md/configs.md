@@ -57,7 +57,7 @@ ntfr reads no `AO_NTFR_*` variable.
 ## Checking a configuration
 
 ```sh
-aoex ntfr config show                              # which central file and state file are read
+aoex ntfr show config                              # which central file and state file are read
 aoex ntfr channels                                 # the central file, its problems (exit 1)
 aoex ntfr routes --family prot --routes-file new.toml   # a candidate route file, before it is written
 ```

@@ -1,10 +1,10 @@
 .ie \n(.g .ds Aq \(aq
 .el .ds Aq '
-.TH aoex-ntfr-policy-set 1  "aoex-ntfr-policy-set " 
+.TH aoex-ntfr-set-policy 1  "aoex-ntfr-set-policy " 
 .SH NAME
-aoex\-ntfr\-policy\-set \- Set a parameter policy as its next version
+aoex\-ntfr\-set\-policy \- Set a parameter policy as its next version
 .SH SYNOPSIS
-\fBaoex\-ntfr\-policy\-set\fR <\fB\-\-command\fR> <\fB\-\-name\fR> [\fB\-\-dry\-run\fR] [\fB\-\-description\fR] [\fB\-h\fR|\fB\-\-help\fR] [\fI\-\-<param> <VALUE>\fR] 
+\fBaoex\-ntfr\-set\-policy\fR <\fB\-\-command\fR> <\fB\-\-name\fR> [\fB\-\-dry\-run\fR] [\fB\-\-description\fR] [\fB\-h\fR|\fB\-\-help\fR] [\fI\-\-<param> <VALUE>\fR] 
 .SH DESCRIPTION
 Set a parameter policy as its next version.
 .PP
@@ -29,7 +29,7 @@ events
 .IP \(bu 2
 channels
 .IP \(bu 2
-config
+show config
 .RE
 .TP
 \fB\-\-name\fR \fI<NAME>\fR
@@ -49,7 +49,7 @@ false
 .RE
 .TP
 \fB\-\-description\fR \fI<DESCRIPTION>\fR
-What the policy is for — kept with it, shown by `policy get`
+What the policy is for — kept with it, shown by `get policy`
 .TP
 \fB\-h\fR, \fB\-\-help\fR
 Print help (see a summary with \*(Aq\-h\*(Aq)

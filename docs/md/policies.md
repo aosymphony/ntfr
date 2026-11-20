@@ -13,10 +13,10 @@ topic: policies
 
 ```sh
 # the severity and channel of a recurring notification, under a name
-aoex ntfr policy set --command send --name ops-mail-warning --severity warning --channel ops-mail
+aoex ntfr set policy --command send --name ops-mail-warning --severity warning --channel ops-mail
 aoex ntfr send --policy ops-mail-warning --event prot.legal-hold.placed --title "legal hold placed"
 
-aoex ntfr policy get --command send --name ops-mail-warning
+aoex ntfr get policy --command send --name ops-mail-warning
 ```
 
 ## Storage
