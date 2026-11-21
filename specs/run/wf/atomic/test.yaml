@@ -12,7 +12,7 @@ variables:
   WORKFLOW: 'wfen'  # wfen | queue — the workflow engine that runs this card
   WORKLOAD: 'wlen'  # wlen | slurm — the workload engine that places its work
   NOTIFY_CHANNEL: ''  # The channel to test. Repeatable; none = every channel
-  NOTIFY_EVENT: ''  # The event to test (`run.failed`, or a full `wfen.run.failed`); needs --family
+  NOTIFY_EVENT: ''  # The event to test (`run.failed`, or a full `wfen.run.failed`); needs --family. Empty = run.failed
   NOTIFY_FAMILY: ''  # The family whose effective routes the test goes through
   NOTIFY_FIELD: ''  # A named fact for the route globs, KEY=VALUE. Repeatable
   JSON: 'false'  # JSON instead of text — true | false
