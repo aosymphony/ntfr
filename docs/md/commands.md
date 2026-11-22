@@ -17,9 +17,9 @@ topic: commands
 
 | Command | What it does | Parameters |
 |---|---|---|
-| `send` | a notification where the effective routes of its family send its event, or to the named channels | `--event SOURCE.KIND` and `--title T` (required), `--text`, `--severity info\|warning\|error\|critical` (default info), `--field K=V`…, `--link`, `--action trigger\|resolve`, `--dedup-key`, `--channel C`…, `--webhook-url U`…, `--mail-to A`…, `--mail-via`, `--json`, `--dry-run` |
+| `send` | a notification where the effective routes of its family send its event, or to the named channels | `--event SOURCE.KIND` and `--title T` (required), `--text` (empty = no body), `--severity info\|warning\|error\|critical` (default info), `--field K=V`…, `--link` (empty = none), `--action trigger\|resolve`, `--dedup-key`, `--channel C`…, `--webhook-url U`…, `--mail-to A`…, `--mail-via`, `--json`, `--dry-run` |
 | `test` | a test straight to the channels (all, or `--channel C`…), or through a family's routes (`--family F --event E`, default event `run.failed`) | `--channel`, `--family`, `--event`, `--severity`, `--field`, `--json` |
-| `routes` | the routes in force for a family, each with its file and how it stands; with `--event`, which routes would take it now | `--family` (default `ao`), `--product`, `--routes-file`, `--event`, `--severity` (default error), `--field`, `--json` |
+| `routes` | the routes in force for a family, each with its file and how it stands; with `--event`, which routes would take it now | `--family` (default `ao`), `--product` (empty = no product layer), `--routes-file` (empty = the family's own), `--event` (empty = the routes alone), `--severity` (default error), `--field`, `--json` |
 | `events` | the standard events a route names, and the kinds the families raise for each | `--json` |
 | `channels` | the channels, calendars and default routes of the central file — never a secret — and what is wrong with it | `--json` |
 | `show config` | where the central file and the state file are read from | `--json` |
