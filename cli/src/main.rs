@@ -217,6 +217,8 @@ enum NotifyCmd {
 }
 
 fn main() -> ExitCode {
+    // the release this binary was built from: `--version`, `info`, the GUI
+    command_spec::release_main!();
     let cli = command_spec::clap_bridge::parse_with_policy::<Cli>();
     match run(cli) {
         Ok(code) => code,

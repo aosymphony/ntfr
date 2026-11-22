@@ -24,3 +24,7 @@ chrono = { version = "0.4", default-features = false, features = ["clock", "std"
 
 [dev-dependencies]
 tempfile = "3"
+
+[build-dependencies]
+# build.rs: the release it was built from (command_spec::release::stamp)
+command-spec = { git = "https://github.com/aosymphony/clap.git", tag = "v1.0.84" }
