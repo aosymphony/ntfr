@@ -88,7 +88,7 @@ enum NotifyCmd {
         /// One line: the mail's subject, the chat message's head.
         #[arg(long, value_name = "NOTIFY_TITLE")]
         title: String,
-        /// The body.
+        /// The body; empty = no body.
         #[arg(long, value_name = "NOTIFY_TEXT", default_value = "")]
         text: String,
         /// info | warning | error | critical.
@@ -99,7 +99,7 @@ enum NotifyCmd {
         /// Repeatable.
         #[arg(long = "field", value_name = "NOTIFY_FIELD")]
         fields: Vec<String>,
-        /// Where to look (a GUI link).
+        /// Where to look (a GUI link); empty = no link.
         #[arg(long, value_name = "NOTIFY_LINK")]
         link: Option<String>,
         /// trigger | resolve. A resolve closes what the trigger of the same
@@ -152,7 +152,7 @@ enum NotifyCmd {
         #[arg(long, value_name = "NOTIFY_FAMILY")]
         family: Option<String>,
         /// The event to test (`run.failed`, or a full `wfen.run.failed`);
-        /// needs --family.
+        /// needs --family. Empty = run.failed.
         #[arg(long, value_name = "NOTIFY_EVENT", requires = "family")]
         event: Option<String>,
         /// info | warning | error | critical (default error).
@@ -176,15 +176,16 @@ enum NotifyCmd {
         #[arg(long, value_name = "NOTIFY_FAMILY", default_value = "ao")]
         family: String,
         /// The product layer between ao and the family (an event's
-        /// `family` field: wfen running a prot card).
+        /// `family` field: wfen running a prot card); empty = no product
+        /// layer.
         #[arg(long, value_name = "NOTIFY_PRODUCT")]
         product: Option<String>,
         /// Read the family's routes from this file instead (a candidate
-        /// to check before it is written).
+        /// to check before it is written); empty = the family's own file.
         #[arg(long = "routes-file", value_name = "NOTIFY_ROUTES_FILE")]
         routes_file: Option<PathBuf>,
         /// Show which routes take this event (`run.failed` or
-        /// `wfen.run.failed`) now.
+        /// `wfen.run.failed`) now; empty = no event, the routes alone.
         #[arg(long, value_name = "NOTIFY_EVENT")]
         event: Option<String>,
         /// The severity of the --event (default error).

@@ -102,7 +102,8 @@ commands:
       event:
         help: |-
           Show which routes take this event (`run.failed` or
-          `wfen.run.failed`) now
+          `wfen.run.failed`) now; empty = no event, the routes
+          alone
         type: string
         value: NOTIFY_EVENT
       family:
@@ -127,13 +128,15 @@ commands:
       product:
         help: |-
           The product layer between ao and the family (an event's
-          `family` field: wfen running a prot card)
+          `family` field: wfen running a prot card); empty = no
+          product layer
         type: string
         value: NOTIFY_PRODUCT
       routes-file:
         help: |-
           Read the family's routes from this file instead (a
-          candidate to check before it is written)
+          candidate to check before it is written); empty = the
+          family's own file
         type: path
         value: NOTIFY_ROUTES_FILE
       severity:
@@ -208,7 +211,7 @@ commands:
         - 'false'
       link:
         help: |-
-          Where to look (a GUI link)
+          Where to look (a GUI link); empty = no link
         type: string
         value: NOTIFY_LINK
       mail-to:
@@ -232,7 +235,7 @@ commands:
         default: info
       text:
         help: |-
-          The body
+          The body; empty = no body
         type: string
         value: NOTIFY_TEXT
         default: ''
@@ -399,7 +402,7 @@ commands:
       event:
         help: |-
           The event to test (`run.failed`, or a full
-          `wfen.run.failed`); needs --family
+          `wfen.run.failed`); needs --family. Empty = run.failed
         type: string
         value: NOTIFY_EVENT
       family:

@@ -16,7 +16,7 @@ The event, `<source>.<kind>` (`wfen.run.failed`, `moni.problem.opened`); its sou
 One line: the mail\*(Aqs subject, the chat message\*(Aqs head
 .TP
 \fB\-\-text\fR \fI<NOTIFY_TEXT>\fR [default: ]
-The body
+The body; empty = no body
 .TP
 \fB\-\-severity\fR \fI<NOTIFY_SEVERITY>\fR [default: info]
 info | warning | error | critical
@@ -25,7 +25,7 @@ info | warning | error | critical
 A named fact, KEY=VALUE (`run`, `command`, `card` are what route globs read; `family` names the product the event is for). Repeatable
 .TP
 \fB\-\-link\fR \fI<NOTIFY_LINK>\fR
-Where to look (a GUI link)
+Where to look (a GUI link); empty = no link
 .TP
 \fB\-\-action\fR \fI<NOTIFY_ACTION>\fR
 trigger | resolve. A resolve closes what the trigger of the same dedup key opened (PagerDuty, Opsgenie, Alertmanager, ifsv); default: resolve for a kind ending in .resolved, .released, .recovered or .cleared, else trigger

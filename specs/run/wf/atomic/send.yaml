@@ -21,11 +21,11 @@ variables:
   NOTIFY_EVENT: ''  # The event, `<source>.<kind>` (`wfen.run.failed`, `moni.problem.opened`); its source is the family whose routes apply
   NOTIFY_FIELD: ''  # A named fact, KEY=VALUE (`run`, `command`, `card` are what route globs read; `family` names the product the event is for). Repeatable
   JSON: 'false'  # JSON instead of text — true | false
-  NOTIFY_LINK: ''  # Where to look (a GUI link)
+  NOTIFY_LINK: ''  # Where to look (a GUI link); empty = no link
   NOTIFY_MAIL_TO: ''  # Also mail it to this address, through the mail server of an smtp channel (`--mail-via`, else the first one). Repeatable
   NOTIFY_MAIL_VIA: ''  # The smtp channel whose server `--mail-to` uses
   NOTIFY_SEVERITY: 'info'  # info | warning | error | critical
-  NOTIFY_TEXT: ''  # The body
+  NOTIFY_TEXT: ''  # The body; empty = no body
   NOTIFY_TITLE: ''  # One line: the mail's subject, the chat message's head
   NOTIFY_WEBHOOK_URL: ''  # Also POST the event to this URL (an ad-hoc webhook — an alert rule's own target). Repeatable
   TIME_LIMIT: ''  # the step's time limit (90s, 30m, 2h); empty = none — wlen ends the step at it
