@@ -27,4 +27,4 @@ tempfile = "3"
 
 [build-dependencies]
 # build.rs: the release it was built from (command_spec::release::stamp)
-command-spec = { git = "https://github.com/aosymphony/clap.git", tag = "v1.0.84" }
+command-spec = { git = "https://github.com/aosymphony/clap.git", tag = "v1.0.85" }
