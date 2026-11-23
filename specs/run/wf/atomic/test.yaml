@@ -12,15 +12,15 @@ variables:
   WORKFLOW: 'wfen'  # wfen | queue — the workflow engine that runs this card
   WORKLOAD: 'wlen'  # wlen | slurm — the workload engine that places its work
   NOTIFY_CHANNEL: ''  # The channel to test. Repeatable; none = every channel
-  NOTIFY_EVENT: ''  # The event to test (`run.failed`, or a full `wfen.run.failed`); needs --family. Empty = run.failed
   NOTIFY_FAMILY: ''  # The family whose effective routes the test goes through
+  NOTIFY_EVENT: ''  # The event to test (`run.failed`, or a full `wfen.run.failed`); needs --family. Empty = run.failed
+  NOTIFY_SEVERITY: 'error'  # info | warning | error | critical (default error)
   NOTIFY_FIELD: ''  # A named fact for the route globs, KEY=VALUE. Repeatable
   JSON: 'false'  # JSON instead of text — true | false
-  NOTIFY_SEVERITY: 'error'  # info | warning | error | critical (default error)
   TIME_LIMIT: ''  # the step's time limit (90s, 30m, 2h); empty = none — wlen ends the step at it
   MEMORY_LIMIT: ''  # the step's memory limit (512MiB, 8GiB); empty = none
 tasks:
 - name: test
   command: >-
-    aoex ntfr test --channel "${NOTIFY_CHANNEL}" --event "${NOTIFY_EVENT}" --family "${NOTIFY_FAMILY}" --field "${NOTIFY_FIELD}" --json "${JSON}" --severity "${NOTIFY_SEVERITY}"
+    aoex ntfr test --channel "${NOTIFY_CHANNEL}" --family "${NOTIFY_FAMILY}" --event "${NOTIFY_EVENT}" --severity "${NOTIFY_SEVERITY}" --field "${NOTIFY_FIELD}" --json "${JSON}"
   constraints: {time: '${TIME_LIMIT}', memory: '${MEMORY_LIMIT}'}

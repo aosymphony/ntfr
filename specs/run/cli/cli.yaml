@@ -65,6 +65,14 @@ commands:
           the parameters it sets), or one with --name (`name`, or
           `name@version` for a kept version). None stored is an error.
         parameters:
+          name:
+            help: |-
+              One policy: `name`, or `name@version` for a kept version
+              (none = every stored policy; without --command every
+              command's of that name — `--name default` shows every
+              command's default policy, each named like its command)
+            type: string
+            value: NAME
           command:
             help: |-
               One command's policies (a policy is keyed by command and
@@ -80,14 +88,6 @@ commands:
             possible_values:
             - 'true'
             - 'false'
-          name:
-            help: |-
-              One policy: `name`, or `name@version` for a kept version
-              (none = every stored policy; without --command every
-              command's of that name — `--name default` shows every
-              command's default policy, each named like its command)
-            type: string
-            value: NAME
   routes:
     about: Show the notification routes in force for a family
     about_long: |-
@@ -99,32 +99,12 @@ commands:
       which routes would take that event now. Exit 1 when a file is
       wrong.
     parameters:
-      event:
-        help: |-
-          Show which routes take this event (`run.failed` or
-          `wfen.run.failed`) now; empty = no event, the routes
-          alone
-        type: string
-        value: NOTIFY_EVENT
       family:
         help: |-
           The family (default ao: the defaults alone)
         type: string
         value: NOTIFY_FAMILY
         default: ao
-      field:
-        help: |-
-          A named fact of the --event, KEY=VALUE. Repeatable
-        type: string
-        value: NOTIFY_FIELD
-        repeatable: true
-      json:
-        help: |-
-          JSON instead of text
-        value: JSON
-        possible_values:
-        - 'true'
-        - 'false'
       product:
         help: |-
           The product layer between ao and the family (an event's
@@ -139,18 +119,77 @@ commands:
           family's own file
         type: path
         value: NOTIFY_ROUTES_FILE
+      event:
+        help: |-
+          Show which routes take this event (`run.failed` or
+          `wfen.run.failed`) now; empty = no event, the routes
+          alone
+        type: string
+        value: NOTIFY_EVENT
       severity:
         help: |-
           The severity of the --event (default error)
         type: string
         value: NOTIFY_SEVERITY
         default: error
+      field:
+        help: |-
+          A named fact of the --event, KEY=VALUE. Repeatable
+        type: string
+        value: NOTIFY_FIELD
+        repeatable: true
+      json:
+        help: |-
+          JSON instead of text
+        value: JSON
+        possible_values:
+        - 'true'
+        - 'false'
   send:
     about: |-
       Send a notification: where the effective routes of its family
       send its event, or to the named channels. Exit 1 when a delivery
       failed
     parameters:
+      event:
+        help: |-
+          The event, `<source>.<kind>` (`wfen.run.failed`,
+          `moni.problem.opened`); its source is the family whose
+          routes apply
+        type: string
+        value: NOTIFY_EVENT
+        required: true
+      title:
+        help: |-
+          One line: the mail's subject, the chat message's head
+        type: string
+        value: NOTIFY_TITLE
+        required: true
+      text:
+        help: |-
+          The body; empty = no body
+        type: string
+        value: NOTIFY_TEXT
+        default: ''
+      severity:
+        help: |-
+          info | warning | error | critical
+        type: string
+        value: NOTIFY_SEVERITY
+        default: info
+      field:
+        help: |-
+          A named fact, KEY=VALUE (`run`, `command`, `card` are
+          what route globs read; `family` names the product the
+          event is for). Repeatable
+        type: string
+        value: NOTIFY_FIELD
+        repeatable: true
+      link:
+        help: |-
+          Where to look (a GUI link); empty = no link
+        type: string
+        value: NOTIFY_LINK
       action:
         help: |-
           trigger | resolve. A resolve closes what the trigger of
@@ -160,18 +199,45 @@ commands:
           trigger
         type: string
         value: NOTIFY_ACTION
-      channel:
-        help: |-
-          Send to this channel, past the routes. Repeatable
-        type: string
-        value: NOTIFY_CHANNEL
-        repeatable: true
       dedup-key:
         help: |-
           The dedup key (default `<source>.<stem>:<subject>`, e.g.
           `wfen.run:r7`)
         type: string
         value: NOTIFY_DEDUP_KEY
+      channel:
+        help: |-
+          Send to this channel, past the routes. Repeatable
+        type: string
+        value: NOTIFY_CHANNEL
+        repeatable: true
+      webhook-url:
+        help: |-
+          Also POST the event to this URL (an ad-hoc webhook —
+          an alert rule's own target). Repeatable
+        type: string
+        value: NOTIFY_WEBHOOK_URL
+        repeatable: true
+      mail-to:
+        help: |-
+          Also mail it to this address, through the mail server of
+          an smtp channel (`--mail-via`, else the first one).
+          Repeatable
+        type: string
+        value: NOTIFY_MAIL_TO
+        repeatable: true
+      mail-via:
+        help: |-
+          The smtp channel whose server `--mail-to` uses
+        type: string
+        value: NOTIFY_MAIL_VIA
+      json:
+        help: |-
+          JSON instead of text
+        value: JSON
+        possible_values:
+        - 'true'
+        - 'false'
       dry-run:
         help: |-
           true = a DRY RUN: the notification rendered (event,
@@ -186,72 +252,6 @@ commands:
         possible_values:
         - 'true'
         - 'false'
-      event:
-        help: |-
-          The event, `<source>.<kind>` (`wfen.run.failed`,
-          `moni.problem.opened`); its source is the family whose
-          routes apply
-        type: string
-        value: NOTIFY_EVENT
-        required: true
-      field:
-        help: |-
-          A named fact, KEY=VALUE (`run`, `command`, `card` are
-          what route globs read; `family` names the product the
-          event is for). Repeatable
-        type: string
-        value: NOTIFY_FIELD
-        repeatable: true
-      json:
-        help: |-
-          JSON instead of text
-        value: JSON
-        possible_values:
-        - 'true'
-        - 'false'
-      link:
-        help: |-
-          Where to look (a GUI link); empty = no link
-        type: string
-        value: NOTIFY_LINK
-      mail-to:
-        help: |-
-          Also mail it to this address, through the mail server of
-          an smtp channel (`--mail-via`, else the first one).
-          Repeatable
-        type: string
-        value: NOTIFY_MAIL_TO
-        repeatable: true
-      mail-via:
-        help: |-
-          The smtp channel whose server `--mail-to` uses
-        type: string
-        value: NOTIFY_MAIL_VIA
-      severity:
-        help: |-
-          info | warning | error | critical
-        type: string
-        value: NOTIFY_SEVERITY
-        default: info
-      text:
-        help: |-
-          The body; empty = no body
-        type: string
-        value: NOTIFY_TEXT
-        default: ''
-      title:
-        help: |-
-          One line: the mail's subject, the chat message's head
-        type: string
-        value: NOTIFY_TITLE
-        required: true
-      webhook-url:
-        help: |-
-          Also POST the event to this URL (an ad-hoc webhook —
-          an alert rule's own target). Repeatable
-        type: string
-        value: NOTIFY_WEBHOOK_URL
-        repeatable: true
   set:
     about: Set a parameter policy (`set policy`)
     compiled: true
@@ -281,24 +281,6 @@ commands:
             - events
             - channels
             - show config
-          description:
-            help: |-
-              What the policy is for — kept with it, shown by `get
-              policy`
-            type: string
-            value: DESCRIPTION
-          dry-run:
-            help: |-
-              true = a DRY RUN: the policy checked as a set checks it,
-              the version it would write and every parameter it would
-              change reported — nothing written (`--dry-run`,
-              `--dry-run true|false`)
-            type: enum
-            value: DRY_RUN
-            default: 'false'
-            possible_values:
-            - 'true'
-            - 'false'
           name:
             help: |-
               The policy's name (the next version is written; a set
@@ -311,6 +293,24 @@ commands:
             type: string
             value: NAME
             required: true
+          dry-run:
+            help: |-
+              true = a DRY RUN: the policy checked as a set checks it,
+              the version it would write and every parameter it would
+              change reported — nothing written (`--dry-run`,
+              `--dry-run true|false`)
+            type: enum
+            value: DRY_RUN
+            default: 'false'
+            possible_values:
+            - 'true'
+            - 'false'
+          description:
+            help: |-
+              What the policy is for — kept with it, shown by `get
+              policy`
+            type: string
+            value: DESCRIPTION
         by_command:
           channels:
             about: List the configured channels, calendars and default routes
@@ -325,32 +325,32 @@ commands:
           routes:
             about: Show the notification routes in force for a family
             parameters:
-            - event
             - family
-            - field
-            - json
             - product
             - routes-file
+            - event
             - severity
+            - field
+            - json
           send:
             about: |-
               Send a notification: where the effective routes of its family
               send its event, or to the named channels. Exit 1 when a delivery
               failed
             parameters:
-            - action
-            - channel
-            - dedup-key
             - event
+            - title
+            - text
+            - severity
             - field
-            - json
             - link
+            - action
+            - dedup-key
+            - channel
+            - webhook-url
             - mail-to
             - mail-via
-            - severity
-            - text
-            - title
-            - webhook-url
+            - json
           show config:
             about: Where the central file and the state file are read from
             parameters:
@@ -361,11 +361,11 @@ commands:
               routes
             parameters:
             - channel
-            - event
             - family
+            - event
+            - severity
             - field
             - json
-            - severity
   show:
     about: 'Show: config (the notifier''s configuration file: its place)'
     compiled: true
@@ -399,17 +399,23 @@ commands:
         type: string
         value: NOTIFY_CHANNEL
         repeatable: true
+      family:
+        help: |-
+          The family whose effective routes the test goes through
+        type: string
+        value: NOTIFY_FAMILY
       event:
         help: |-
           The event to test (`run.failed`, or a full
           `wfen.run.failed`); needs --family. Empty = run.failed
         type: string
         value: NOTIFY_EVENT
-      family:
+      severity:
         help: |-
-          The family whose effective routes the test goes through
+          info | warning | error | critical (default error)
         type: string
-        value: NOTIFY_FAMILY
+        value: NOTIFY_SEVERITY
+        default: error
       field:
         help: |-
           A named fact for the route globs, KEY=VALUE. Repeatable
@@ -423,9 +429,3 @@ commands:
         possible_values:
         - 'true'
         - 'false'
-      severity:
-        help: |-
-          info | warning | error | critical (default error)
-        type: string
-        value: NOTIFY_SEVERITY
-        default: error
