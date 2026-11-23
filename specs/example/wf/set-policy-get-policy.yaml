@@ -1,0 +1,44 @@
+# AO example workflow — the example IS this file.
+# Run it with: scripts/aoex.sh ntfr example set-policy-get-policy
+#
+# `aoex ntfr set policy` / `get policy`: a PARAMETER POLICY is a named set of a
+# command's parameter values. Here `wfen-view` of `routes` (the family wfen,
+# as JSON), shown with `get policy` and used with `--policy`.
+
+name: set-policy-get-policy
+kind: atomic
+group: govern
+card: set policy
+description: |-
+  A parameter policy of routes set, shown and used with --policy; the commands' default policies shown.
+runner: shell
+variables:
+  COMMAND: 'routes'        # --command: the command whose parameters the policy holds
+  NAME: 'wfen-view'        # --name: the policy's name
+  NOTIFY_FAMILY: 'wfen'    # --family: the parameter the policy stores
+  WORK: ''                 # the run's scratch (bound by the sandbox)
+sandbox:
+  env:
+    WORK: $CASE_TMP/work
+    AO_HOME: $CASE_TMP/appl
+    AO_DATA: $CASE_TMP/data
+    HOME: $CASE_TMP/user
+    AO_SESSION_FILE: $CASE_TMP/no-session
+    AO_USERS_FILE: $CASE_TMP/no-accounts.toml
+    AO_ROLES_FILE: $CASE_TMP/no-roles.yaml
+tier: single
+tasks:
+- name: set-a-policy
+  command: >-
+    set -e; . "${FIXTURES}/estate.sh"; aoex ntfr set policy --command "${COMMAND}" --name "${NAME}" --family "${NOTIFY_FAMILY}" --description "wfen's routes" | tee "${WORK}/set.txt";
+    grep -q 'version 1' "${WORK}/set.txt"
+- name: get-it
+  depends_on: [set-a-policy]
+  command: >-
+    set -e; . "${FIXTURES}/estate.sh"; aoex ntfr get policy --command "${COMMAND}" --name "${NAME}" | tee "${WORK}/get.txt"; grep -q -- '--family  *wfen' "${WORK}/get.txt"
+- name: use-it
+  depends_on: [get-it]
+  command: >-
+    set -e; . "${FIXTURES}/estate.sh"; sed -e 's/@SP@/2525/g' -e 's/@HP@/8080/g' "${FIXTURES}/notify.toml.in" > "${AO_NOTIFY_CONFIG}"; cp "${FIXTURES}/wfen-notify.toml" "${AO_HOME}/config/wfen/notify.toml";
+    aoex ntfr routes --policy "${NAME}" | tee "${WORK}/use.txt"; grep -q 'wfen:failures' "${WORK}/use.txt";
+    aoex ntfr get policy --name default | head -20

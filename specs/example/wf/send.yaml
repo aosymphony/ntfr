@@ -1,0 +1,57 @@
+# AO example workflow — the example IS this file.
+# Run it with: scripts/aoex.sh ntfr example send
+#
+# `aoex ntfr send`: one notification, sent where the effective routes of its
+# family send its event (wfen.run.failed → wfen's routes) or to named
+# channels; a dry run first renders it and says where it would go. Mail,
+# webhook and chat deliver to LOCAL sinks (fixtures/sink.py) and are read back
+# from them; an event no route takes goes nowhere; an ad-hoc webhook and a mail
+# address join a send; a forced route cannot be switched off.
+
+name: send
+kind: atomic
+group: execute
+card: send
+description: |-
+  Send notifications to local sinks: a dry run, a routed failure by mail and webhook, a critical one to chat, an unrouted one, ad-hoc targets, a forced audit route.
+runner: shell
+variables:
+  NOTIFY_EVENT: 'moni.backup.failed'       # --event: <source>.<kind>; moni has no own routes, so ao's defaults apply
+  NOTIFY_SEVERITY: 'error'                 # --severity: info | warning | error | critical
+  NOTIFY_TITLE: 'backup of db01 failed'    # --title: the mail's subject, the chat message's head
+  NOTIFY_TEXT: 'step dump exited 3'        # --text: the body
+  WORK: ''                                 # the run's scratch (bound by the sandbox)
+sandbox:
+  env:
+    WORK: $CASE_TMP/work
+    AO_HOME: $CASE_TMP/appl
+    AO_DATA: $CASE_TMP/data
+    HOME: $CASE_TMP/user
+    AO_SESSION_FILE: $CASE_TMP/no-session
+    AO_USERS_FILE: $CASE_TMP/no-accounts.toml
+    AO_ROLES_FILE: $CASE_TMP/no-roles.yaml
+tier: single
+tasks:
+- name: a-dry-run
+  command: >-
+    set -e; . "${FIXTURES}/estate.sh" sinks;
+    aoex ntfr send --event moni.run.failed --severity "${NOTIFY_SEVERITY}" --title "${NOTIFY_TITLE}" --dry-run true | tee "${WORK}/dry.txt";
+    test -z "$(find "${WORK}/mail" "${WORK}/http" -type f 2>/dev/null)"
+- name: routed-mail-webhook-chat
+  depends_on: [a-dry-run]
+  command: >-
+    set -e; . "${FIXTURES}/estate.sh" sinks;
+    aoex ntfr send --event moni.run.failed --severity "${NOTIFY_SEVERITY}" --title "${NOTIFY_TITLE}" --text "${NOTIFY_TEXT}" --field host=db01.example.org | tee "${WORK}/send.txt";
+    grep -qE '^ops-mail +smtp +ok' "${WORK}/send.txt"; grep -qE '^ops-hook +webhook +ok' "${WORK}/send.txt";
+    grep -l "Subject: \[AO\] \[error\] ${NOTIFY_TITLE}" "${WORK}"/mail/*.eml;
+    aoex ntfr send --event moni.problem.opened --severity critical --title 'disk full on 192.0.2.41' --json > "${WORK}/crit.json";
+    grep -q '"channel":"ops-chat"' "${WORK}/crit.json"; grep -l 'disk full on 192.0.2.41' "${WORK}"/http/*.json
+- name: unrouted-ad-hoc-and-forced
+  depends_on: [routed-mail-webhook-chat]
+  command: >-
+    set -e; . "${FIXTURES}/estate.sh" sinks;
+    aoex ntfr send --event "${NOTIFY_EVENT}" --severity info --title quiet | tee "${WORK}/quiet.txt"; grep -q 'no route sends it anywhere' "${WORK}/quiet.txt";
+    aoex ntfr send --event moni.sla.breached --title 'ad hoc' --webhook-url "http://127.0.0.1:${HP}/adhoc" --mail-to oncall@example.org | tee "${WORK}/adhoc.txt";
+    grep -qE '^webhook-url-1 +webhook +ok' "${WORK}/adhoc.txt"; grep -qE '^mail-to +smtp +ok' "${WORK}/adhoc.txt";
+    aoex ntfr send --event wfen.access.refused --severity warning --title 'four eyes: no approval' --field user=anna | tee "${WORK}/forced.txt";
+    grep -qE '^ops-hook +webhook +ok' "${WORK}/forced.txt"

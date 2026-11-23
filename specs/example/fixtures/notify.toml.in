@@ -1,0 +1,50 @@
+# The scratch estate's central notifier file — rendered by fixtures/estate.sh
+# into $AO_HOME/config/ntfr/notify.toml with the ports of the run's local sinks
+# (@SP@ the SMTP sink, @HP@ the HTTP sink, both on 127.0.0.1). Every channel
+# delivers to those sinks; nothing leaves the host. Addresses: example.org.
+
+[channel.ops-mail]
+kind = "smtp"
+host = "127.0.0.1"
+port = @SP@
+tls = "none"
+from = "AO <ao@example.org>"
+to = ["ops@example.org"]
+
+[channel.ops-hook]
+kind = "webhook"
+url = "http://127.0.0.1:@HP@/hook"
+token = "env:AO_NOTIFY_EXAMPLE_TOKEN"   # a secret is named by reference, never written here
+
+[channel.ops-chat]
+kind = "chat"
+flavor = "slack"
+url = "http://127.0.0.1:@HP@/slack"
+username = "AO"
+
+[channel.pager]
+kind = "webhook"
+url = "http://127.0.0.1:@HP@/pager"
+
+[calendar.office]
+timezone = "UTC"
+days = ["mon-sun"]
+hours = "00:00-24:00"
+
+[[route]]
+name = "failures"
+events = ["run.failed", "sla.breach"]
+min_severity = "warning"
+channels = ["ops-mail", "ops-hook"]
+
+[[route]]
+name = "chatter"
+events = ["*"]
+min_severity = "critical"
+channels = ["ops-chat"]
+
+[[route]]
+name = "audit"
+events = ["access.refused", "legal-hold.*"]
+channels = ["ops-hook"]
+forced = true

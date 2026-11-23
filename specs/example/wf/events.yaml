@@ -1,0 +1,38 @@
+# AO example workflow — the example IS this file.
+# Run it with: scripts/aoex.sh ntfr example events
+#
+# `aoex ntfr events`: the standard events a route may name without a family
+# (`run.failed`, `sla.breach`, `access.refused` …) and the kinds the
+# families raise for each — what a route's `events = [...]` can say. As
+# text and as JSON. Reading only.
+
+name: events
+kind: atomic
+group: execute
+card: events
+description: |-
+  The standard events a route names without a family and the kinds the families raise for each, as text and JSON.
+runner: shell
+variables:
+  JSON: 'false'  # --json: text; the second step shows the JSON
+  WORK: ''       # the run's scratch (bound by the sandbox)
+sandbox:
+  env:
+    WORK: $CASE_TMP/work
+    AO_HOME: $CASE_TMP/appl
+    AO_DATA: $CASE_TMP/data
+    HOME: $CASE_TMP/user
+    AO_SESSION_FILE: $CASE_TMP/no-session
+    AO_USERS_FILE: $CASE_TMP/no-accounts.toml
+    AO_ROLES_FILE: $CASE_TMP/no-roles.yaml
+tier: single
+tasks:
+- name: the-standard-events
+  command: >-
+    set -e; . "${FIXTURES}/estate.sh"; aoex ntfr events | tee "${WORK}/events.txt";
+    grep -q '^run.failed' "${WORK}/events.txt" && grep -q '^sla.breach' "${WORK}/events.txt"
+- name: as-json
+  depends_on: [the-standard-events]
+  command: >-
+    set -e; . "${FIXTURES}/estate.sh"; aoex ntfr events --json > "${WORK}/events.json"; head -c 800 "${WORK}/events.json"; echo;
+    python3 -c 'import json,sys; json.load(open(sys.argv[1]))' "${WORK}/events.json"

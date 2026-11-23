@@ -1,0 +1,20 @@
+# wfen's OWN routes in the scratch estate ($AO_HOME/config/wfen/notify.toml —
+# routes only, the channels are the central file's): failures of the nightly
+# runs page (throttled), the chatter route is off for wfen, SLA breaches in
+# office hours go to mail.
+[[route]]
+name = "failures"
+events = ["run.failed"]
+runs = ["nightly-*"]
+throttle = "5m"
+channels = ["pager"]
+
+[[route]]
+name = "chatter"
+off = true
+
+[[route]]
+name = "office"
+events = ["sla.breach"]
+when = "in-hours"
+channels = ["ops-mail"]

@@ -1,0 +1,48 @@
+# AO example workflow — the example IS this file.
+# Run it with: scripts/aoex.sh ntfr example test
+#
+# `aoex ntfr test`: a test notification straight to the channels (every one,
+# or the named ones), or — with --family and --event — through that family's
+# effective routes. Every channel of the scratch file delivers to a LOCAL sink
+# (fixtures/sink.py: an SMTP server and an HTTP receiver on loopback ports
+# started by the step). A dead channel fails the test: exit 1.
+
+name: test
+kind: atomic
+group: execute
+card: test
+description: |-
+  Test notifications to local sinks: every channel, one channel, through wfen's routes; a dead channel exits 1.
+runner: shell
+variables:
+  NOTIFY_CHANNEL: 'ops-hook'   # --channel: the channel of the second step
+  NOTIFY_FAMILY: 'wfen'        # --family: the routes of the third step
+  NOTIFY_EVENT: 'run.failed'   # --event: the event sent through them
+  WORK: ''                     # the run's scratch (bound by the sandbox)
+sandbox:
+  env:
+    WORK: $CASE_TMP/work
+    AO_HOME: $CASE_TMP/appl
+    AO_DATA: $CASE_TMP/data
+    HOME: $CASE_TMP/user
+    AO_SESSION_FILE: $CASE_TMP/no-session
+    AO_USERS_FILE: $CASE_TMP/no-accounts.toml
+    AO_ROLES_FILE: $CASE_TMP/no-roles.yaml
+tier: single
+tasks:
+- name: every-channel-one-channel-a-familys-routes
+  # the sinks live for this step only
+  command: >-
+    set -e; . "${FIXTURES}/estate.sh" sinks;
+    aoex ntfr test | tee "${WORK}/all.txt"; test "$(grep -c ' ok ' "${WORK}/all.txt")" -eq 4;
+    aoex ntfr test --channel "${NOTIFY_CHANNEL}" | tee "${WORK}/one.txt"; grep -qE '^ops-hook +webhook +ok' "${WORK}/one.txt";
+    grep -l 'authorization: Bearer tok-example' "${WORK}"/http/*.json > /dev/null;
+    aoex ntfr test --family "${NOTIFY_FAMILY}" --event "${NOTIFY_EVENT}" --field run=nightly-1 --json > "${WORK}/routes.json";
+    python3 -c 'import json,sys; v=json.load(open(sys.argv[1])); print(v["delivered"]); assert [(d["channel"], d["ok"]) for d in v["delivered"]]==[("pager", True)], v' "${WORK}/routes.json"
+- name: a-dead-channel-fails
+  depends_on: [every-channel-one-channel-a-familys-routes]
+  # nothing listens on port 1 of the loopback
+  command: >-
+    . "${FIXTURES}/estate.sh"; printf '[channel.dead]\nkind = "webhook"\nurl = "http://127.0.0.1:1/x"\ntimeout_secs = 2\n' > "${WORK}/dead.toml";
+    rc=0; aoex ntfr test --notify-config "${WORK}/dead.toml" > "${WORK}/dead.txt" 2>&1 || rc=$?; cat "${WORK}/dead.txt";
+    test "$rc" -eq 1 && grep -qE '^dead +webhook +FAILED' "${WORK}/dead.txt"
