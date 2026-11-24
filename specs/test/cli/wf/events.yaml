@@ -1,0 +1,54 @@
+# AO workflow — scenario: events
+#
+# THE STANDARD EVENTS A ROUTE NAMES WITHOUT A FAMILY: `aoex ntfr events`
+# lists each with the kinds the families raise for it (`sla.breach` is also
+# `sla.breached` and `sla.missed`) and what it means, as text and as JSON —
+# the same list in both; it needs no configuration (an estate without a
+# notify.toml answers) and reads none of the central file's routes. A route
+# written with one of the listed events is accepted by the configuration's
+# own check (`show config`), which is what the list is for.
+name: events
+description: |-
+  Scenario: ntfr events — the standard events with their kinds and meaning, text and JSON alike, without any configuration; a route naming a listed event is a valid configuration.
+runner: shell
+variables:
+  SCRATCH: ''   # the sandbox estate and captured output. Required.
+sandbox:
+  env:
+    SCRATCH: $CASE_TMP
+    AO_HOME: $CASE_TMP/appl
+    AO_DATA: $CASE_TMP/data
+tier: single
+audience: quick
+tasks:
+- name: the-standard-events-as-json
+  command: >-
+    unset AO_NOTIFY_CONFIG AO_NOTIFY_STATE;
+    aoex ntfr events --json > "${SCRATCH}/events.json"
+    && python3 -c 'import json,sys; v=json.load(open(sys.argv[1])); e={x["event"]: x for x in v["events"]};
+    assert {"run.failed", "run.held", "sla.breach", "sla.warning", "restore.refused", "legal-hold.placed", "approval.requested", "access.refused"} <= set(e), sorted(e);
+    assert e["sla.breach"]["kinds"]==["sla.breach", "sla.breached", "sla.missed"], e["sla.breach"];
+    assert all(x["about"] and x["kinds"] and x["event"] in x["kinds"] for x in v["events"]), v;
+    assert len(e)==len(v["events"]), "an event listed twice"' "${SCRATCH}/events.json"
+- name: the-text-is-the-same-list
+  command: >-
+    unset AO_NOTIFY_CONFIG AO_NOTIFY_STATE;
+    aoex ntfr events > "${SCRATCH}/events.txt"
+    && python3 -c 'import json,sys; v=json.load(open(sys.argv[1]))["events"]; t=[l.split() for l in open(sys.argv[2]) if l.strip() and not l.startswith("A route")];
+    assert [l[0] for l in t]==[x["event"] for x in v], ([l[0] for l in t], [x["event"] for x in v]);
+    row=[l for l in open(sys.argv[2]) if l.startswith("sla.breach ")][0]; assert "sla.breach, sla.breached, sla.missed" in row and "an SLA deadline was breached or missed" in row, row' "${SCRATCH}/events.json" "${SCRATCH}/events.txt"
+    && grep -q '^A route names them bare (every family) or with a family' "${SCRATCH}/events.txt"
+- name: a-route-naming-a-listed-event-is-valid
+  command: >-
+    unset AO_NOTIFY_CONFIG AO_NOTIFY_STATE;
+    mkdir -p "$AO_HOME/config/ntfr"
+    && printf '[channel.hook]\nkind = "webhook"\nurl = "http://127.0.0.1:9/ntfr"\n\n[[route]]\nevents = ["sla.breach", "wfen.run.failed"]\nchannels = ["hook"]\n' > "$AO_HOME/config/ntfr/notify.toml"
+    && aoex ntfr show config > "${SCRATCH}/show.out"
+    && grep -q "in force  .*config/ntfr/notify.toml$" "${SCRATCH}/show.out"
+    && aoex ntfr events --json | cmp - "${SCRATCH}/events.json"
+    && aoex ntfr events --notify-config "${SCRATCH}/no-such.toml" --json | cmp - "${SCRATCH}/events.json"
+edges:
+- from: the-standard-events-as-json
+  to: the-text-is-the-same-list
+- from: the-text-is-the-same-list
+  to: a-route-naming-a-listed-event-is-valid
