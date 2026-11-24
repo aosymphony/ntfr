@@ -16,18 +16,19 @@ The gate `check-command-tests` reads the same model; the rules are in [`command-
 | CLI scenarios | `specs/test/cli/scenarios.tab` | 4 cases in 4 scenario files |
 | CLI scenarios, tier journey | `specs/test/cli/scenarios.tab` | 3 |
 | CLI scenarios, tier single | `specs/test/cli/scenarios.tab` | 1 |
-| unit tests | `#[test]` in the crates' `src/` | 40 |
+| unit tests | `#[test]` in the crates' `src/` | 41 |
 | integration tests | `#[test]` in the crates' `tests/` | 0 |
 
 ### Rust tests per crate
 
 | crate | unit | integration | ignored |
 |---|---|---|---|
+| `aoex-ntfr` | 1 | 0 | 0 |
 | `ntfr-lib` | 40 | 0 | 0 |
 
 ## 2. The commands and their tests
 
-8 commands; 5 have every test kind their class requires.
+8 commands; 6 have every test kind their class requires.
 One row per command and test: the kind, the test, what it proves.
 A scenario with cases names them; `exit` in the check column means only the exit code is checked, `asserted` that the outcome is.
 `<family>:<scenario>` is a scenario of another family that calls the command.
@@ -61,17 +62,14 @@ A scenario with cases names them; `exit` in the check column means only the exit
 | `set policy` | — | — | — | excluded by the test plan |
 | `show config` | cli | `events` | asserted | ntfr events — the standard events with their kinds and meaning, text and JSON alike, without any configuration |
 | `show config` | cli | `notify-config-place` | asserted | aoex ntfr show config — the central file and the state are ntfr's |
+| `show config` | unit | `aoex-ntfr` `show_config_names_the_file_in_force_whether_it_is_there_and_the_state` | test | show config names the file in force whether it is there and the state |
 | `test` | cli | `notify-routes` | asserted | aoex ntfr routes — family routes over ao's defaults (replace, off, forced, product layer), test sends through them, throttling, refused files. |
 | `test` | cli | `notify` | asserted | aoex ntfr — mail, webhook and chat channels against local sinks (or mailpit), routes by event and severity, secrets by reference. |
 | `test` | unit | `ntfr-lib` `sigv4_matches_the_aws_test_suite` | test | sigv4 matches the aws test suite |
 
 ## 3. Not tested yet
 
-A required kind without a test, and the rule that requires it.
-
-| command | missing | required because |
-|---|---|---|
-| `show config` | unit | a spec command of a family with Rust crates |
+Every command has every required kind.
 
 ## 4. Called, the result not checked
 
@@ -81,6 +79,6 @@ None.
 
 | command | reason |
 |---|---|
-| `get policy` | the router's own commands (ao-clap, the same code in every family) — tested once, in the clap and aoex suites |
-| `set policy` | the router's own commands (ao-clap, the same code in every family) — tested once, in the clap and aoex suites |
+| `get policy` | the router's own commands (ao-clap, the same code in every family) — tested once, by aoex's scenario policy-router |
+| `set policy` | the router's own commands (ao-clap, the same code in every family) — tested once, by aoex's scenario policy-router |
 
