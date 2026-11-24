@@ -20,7 +20,7 @@ fail=0
 ok() { echo "PASS  $*"; pass=$((pass + 1)); }
 no() { echo "FAIL  $*"; fail=$((fail + 1)); }
 cleanup() {
-  for c in mailpit ntfy alertmanager gotify conduit; do podman rm -f "$P-$c" >/dev/null 2>&1; done
+  for c in mailpit ntfy alertmanager gotify conduit; do podman rm -f -v "$P-$c" >/dev/null 2>&1; done
   for pid in ${SINK_PIDS:-}; do kill "$pid" 2>/dev/null; done
   rm -rf "$T"
 }
