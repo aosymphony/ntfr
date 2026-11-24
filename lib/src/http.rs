@@ -53,23 +53,28 @@ impl<'a> Req<'a> {
     /// Send it; `Err` names the status (and the far end's short answer) or
     /// the transport error of the last try.
     pub fn send(&self) -> Result<Answer, String> {
-        let agent = ureq::AgentBuilder::new().timeout(self.timeout).build();
+        let agent = agent(self.timeout);
         let mut last = String::new();
         for attempt in 0..=self.retries {
-            let mut req = agent.request(self.method, self.url).set("Content-Type", self.content_type);
+            let mut req = ureq::http::Request::builder().method(self.method).uri(self.url).header("Content-Type", self.content_type);
             for (k, v) in &self.headers {
-                req = req.set(k, v);
+                req = req.header(k, v);
             }
-            let r = if self.body.is_empty() && self.method == "GET" { req.call() } else { req.send_bytes(&self.body) };
+            let r = if self.body.is_empty() && self.method == "GET" {
+                req.body(()).map_err(|e| e.to_string()).and_then(|q| agent.run(q).map_err(|e| e.to_string()))
+            } else {
+                req.body(self.body.clone()).map_err(|e| e.to_string()).and_then(|q| agent.run(q).map_err(|e| e.to_string()))
+            };
             let pause = match r {
-                Ok(resp) => {
-                    let status = resp.status();
-                    let body = resp.into_string().unwrap_or_default();
+                Ok(mut resp) if resp.status().as_u16() < 400 => {
+                    let status = resp.status().as_u16();
+                    let body = resp.body_mut().read_to_string().unwrap_or_default();
                     return Ok(Answer { status, body });
                 }
-                Err(ureq::Error::Status(code, resp)) => {
-                    let after = resp.header("Retry-After").and_then(|s| s.trim().parse::<u64>().ok());
-                    let said = resp.into_string().unwrap_or_default();
+                Ok(mut resp) => {
+                    let code = resp.status().as_u16();
+                    let after = resp.headers().get("Retry-After").and_then(|v| v.to_str().ok()).and_then(|s| s.trim().parse::<u64>().ok());
+                    let said = resp.body_mut().read_to_string().unwrap_or_default();
                     let said = said.trim();
                     last = if said.is_empty() { format!("http {code}") } else { format!("http {code}: {}", short(said)) };
                     if !(code == 408 || code == 429 || code >= 500) {
@@ -78,7 +83,7 @@ impl<'a> Req<'a> {
                     after.map(|s| Duration::from_secs(s.min(5)))
                 }
                 Err(e) => {
-                    last = e.to_string();
+                    last = e;
                     None
                 }
             };
@@ -88,6 +93,17 @@ impl<'a> Req<'a> {
         }
         Err(if self.retries > 0 { format!("{last} (after {} tries)", self.retries + 1) } else { last })
     }
+}
+
+/// The HTTP agent: TLS on the AO provider (`fndn_tls`: aws-lc-rs, hybrid
+/// post-quantum key exchange X25519MLKEM768 first) with the webpki roots;
+/// an HTTP error status comes back as a response, the caller decides.
+pub(crate) fn agent(timeout: Duration) -> ureq::Agent {
+    let tls = ureq::tls::TlsConfig::builder()
+        .provider(ureq::tls::TlsProvider::Rustls)
+        .unversioned_rustls_crypto_provider(fndn_tls::provider())
+        .build();
+    ureq::Agent::config_builder().timeout_global(Some(timeout)).http_status_as_error(false).tls_config(tls).build().new_agent()
 }
 
 fn short(s: &str) -> String {
@@ -109,12 +125,12 @@ pub fn post_json(url: &str, headers: &[(String, String)], body: &Value, t: Durat
 // ── primitives ─────────────────────────────────────────────────────────
 
 pub(crate) fn hmac_sha256(key: &[u8], data: &[u8]) -> Vec<u8> {
-    let k = ring::hmac::Key::new(ring::hmac::HMAC_SHA256, key);
-    ring::hmac::sign(&k, data).as_ref().to_vec()
+    let k = aws_lc_rs::hmac::Key::new(aws_lc_rs::hmac::HMAC_SHA256, key);
+    aws_lc_rs::hmac::sign(&k, data).as_ref().to_vec()
 }
 
 pub(crate) fn sha256(data: &[u8]) -> Vec<u8> {
-    ring::digest::digest(&ring::digest::SHA256, data).as_ref().to_vec()
+    aws_lc_rs::digest::digest(&aws_lc_rs::digest::SHA256, data).as_ref().to_vec()
 }
 
 pub(crate) fn hex(b: &[u8]) -> String {

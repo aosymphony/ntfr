@@ -163,7 +163,7 @@ fn tls_config(ca_file: Option<&str>) -> Result<rustls::ClientConfig, String> {
         }
         None => roots.extend(webpki_roots::TLS_SERVER_ROOTS.iter().cloned()),
     }
-    let provider = Arc::new(rustls::crypto::ring::default_provider());
+    let provider = fndn_tls::provider();
     Ok(rustls::ClientConfig::builder_with_provider(provider).with_safe_default_protocol_versions().map_err(|e| format!("tls: {e}"))?.with_root_certificates(roots).with_no_client_auth())
 }
 
@@ -255,5 +255,22 @@ mod tests {
         let t = h.join().unwrap();
         let (len, rest) = t.split_once(' ').unwrap();
         assert_eq!(len.parse::<usize>().unwrap(), rest.len(), "octet counting: {t}");
+    }
+
+    #[test]
+    fn tls_negotiates_x25519mlkem768_and_verifies_ml_dsa() {
+        fndn_tls::require_openssl_pqc!();
+        use fndn_tls::testkit::{CertKind, Mode, OpensslServer, TestPki};
+        for kind in [CertKind::EcdsaP256, CertKind::MlDsa65] {
+            let pki = TestPki::new(kind).unwrap();
+            let srv = OpensslServer::start(&pki, "X25519MLKEM768", Mode::Raw).unwrap();
+            let mut c = cfg(format!("127.0.0.1:{}", srv.port()), Transport::Tls, SyslogFormat::Rfc5424);
+            c.ca_file = Some(pki.ca_pem.display().to_string());
+            let got = send(&c, &ev()).unwrap_or_else(|e| panic!("{kind:?}: {e}"));
+            assert!(got.starts_with("tls "), "{got}");
+            let h = srv.wait_handshake(std::time::Duration::from_secs(10)).expect("handshake report");
+            assert_eq!(h.shared_groups, vec!["X25519MLKEM768".to_string()], "{kind:?}");
+            assert_eq!(h.client_groups.first().map(String::as_str), Some("X25519MLKEM768"));
+        }
     }
 }
