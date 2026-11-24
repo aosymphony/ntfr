@@ -692,13 +692,39 @@ fn gen_man(out: &Path) -> Result<(), String> {
 
 /// `aoex ntfr show config`: where the central file and the state are.
 fn config_show(path: &Path, json: bool) -> Result<ExitCode, String> {
-    let state = ntfr_lib::state::path();
+    let (v, text) = config_report(path, &default_config_path(), &ntfr_lib::state::path());
     if json {
-        println!("{}", json!({ "config": path.display().to_string(), "config_exists": path.is_file(), "default": default_config_path().display().to_string(),
-            "state": state.display().to_string() }));
+        println!("{v}");
     } else {
-        println!("in force  {}{}", path.display(), if path.is_file() { "" } else { " (none)" });
-        println!("state     {}", state.display());
+        println!("{text}");
     }
     Ok(ExitCode::SUCCESS)
+}
+
+/// `show config`: the configuration in force (and whether it is there),
+/// the default one, the throttle state — as JSON and as two lines.
+fn config_report(path: &Path, default: &Path, state: &Path) -> (serde_json::Value, String) {
+    let v = json!({ "config": path.display().to_string(), "config_exists": path.is_file(), "default": default.display().to_string(),
+        "state": state.display().to_string() });
+    let text = format!("in force  {}{}\nstate     {}", path.display(), if path.is_file() { "" } else { " (none)" }, state.display());
+    (v, text)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    // tests: show config
+    #[test]
+    fn show_config_names_the_file_in_force_whether_it_is_there_and_the_state() {
+        let d = tempfile::tempdir().unwrap();
+        let cfg = d.path().join("notify.toml");
+        let (v, text) = config_report(&cfg, Path::new("/appl/ao/config/ntfr/notify.toml"), &d.path().join("state.json"));
+        assert_eq!(v["config_exists"], false);
+        assert!(text.starts_with(&format!("in force  {} (none)", cfg.display())), "{text}");
+        std::fs::write(&cfg, "").unwrap();
+        let (v, text) = config_report(&cfg, Path::new("/appl/ao/config/ntfr/notify.toml"), &d.path().join("state.json"));
+        assert_eq!((v["config_exists"].as_bool(), v["default"].as_str()), (Some(true), Some("/appl/ao/config/ntfr/notify.toml")));
+        assert!(!text.contains("(none)") && text.ends_with(&format!("state     {}", d.path().join("state.json").display())), "{text}");
+    }
 }
