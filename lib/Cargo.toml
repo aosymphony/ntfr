@@ -17,16 +17,20 @@ path = "src/lib.rs"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 toml = "0.8"
-# the webhook and chat transport (the HTTP client the fleet's families already link)
-ureq = { version = "2.12", default-features = false, features = ["tls"] }
-# SMTP over TLS (STARTTLS or implicit): the rustls ureq's tls already brings
-rustls = { version = "0.23", default-features = false, features = ["ring", "std", "tls12", "logging"] }
+# the webhook and chat transport (ureq 3 on the AO TLS provider)
+ureq = { version = "3", default-features = false, features = ["rustls-no-provider", "rustls-webpki-roots"] }
+# THE AO TLS provider (aws-lc-rs: hybrid post-quantum key exchange
+# X25519MLKEM768 first, ML-DSA verification) for every TLS leg here
+fndn-tls = { git = "https://github.com/aosymphony/fndn.git", tag = "v1.0.96" }
+# SMTP and syslog over TLS (STARTTLS or implicit)
+rustls = { version = "0.23.44", default-features = false, features = ["aws_lc_rs", "prefer-post-quantum", "std", "tls12", "logging"] }
 webpki-roots = "0.26"
-# HMAC-SHA256 (webhook signatures, AWS SigV4) and SHA-256: the ring rustls already links
-ring = "0.17"
+# HMAC-SHA256 (webhook signatures, AWS SigV4) and SHA-256: the aws-lc-rs the TLS provider already links
+aws-lc-rs = "1"
 # the routes' business-hours calendars: a time zone with its daylight-saving rules
 chrono = { version = "0.4", default-features = false, features = ["clock", "std"] }
 chrono-tz = "0.10"
 
 [dev-dependencies]
+fndn-tls = { git = "https://github.com/aosymphony/fndn.git", tag = "v1.0.96", features = ["testkit"] }
 tempfile = "3"
