@@ -1,0 +1,5 @@
+#!/bin/sh
+# A stand-in for aoex-moni in the servicenow scenario: it records the call
+# (one line of argv) to $MONI_CALLS and acknowledges.
+printf '%s\n' "$*" >> "${MONI_CALLS:?}"
+echo "acknowledged"

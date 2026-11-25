@@ -10,4 +10,5 @@ events               single        wf/events.yaml
 notify-config-place  journey       wf/notify-config-place.yaml
 notify-migr-route    journey-fake  wf/notify-migr-route.yaml
 notify-routes        journey       wf/notify-routes.yaml
+notify-servicenow    journey-fake  wf/notify-servicenow.yaml
 notify               journey       wf/notify.yaml

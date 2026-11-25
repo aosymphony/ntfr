@@ -22,8 +22,9 @@
 //! THE SHIPPED ROUTES ([`builtin_routes`]) join family ao's layer unless the
 //! central file has a route of the same name; a family's file replaces one
 //! by name or switches it off (`off = true`). `migr-alertmanager` sends
-//! every `migr.*` event to every `alertmanager` channel there is — none
-//! configured, it sends nowhere and says nothing.
+//! every `migr.*` event to every `alertmanager` channel there is,
+//! `moni-servicenow` every `moni.problem.*` event to every `servicenow`
+//! channel — none configured, they send nowhere and say nothing.
 //!
 //! An event pattern is a glob over the event's full name (`wfen.run.failed`)
 //! or its kind (`run.failed`); a standard event ([`crate::STANDARD_EVENTS`])
@@ -114,7 +115,7 @@ pub struct Route {
 }
 
 /// The channel kinds a route's `channel_kinds` may name.
-pub const CHANNEL_KINDS: &[&str] = &["smtp", "webhook", "chat", "slack", "teams", "mattermost", "matrix", "pagerduty", "opsgenie", "alertmanager", "twilio", "sns", "ntfy", "gotify", "syslog", "ifsv"];
+pub const CHANNEL_KINDS: &[&str] = &["smtp", "webhook", "chat", "slack", "teams", "mattermost", "matrix", "pagerduty", "opsgenie", "alertmanager", "twilio", "sns", "ntfy", "gotify", "syslog", "ifsv", "servicenow"];
 
 /// THE ROUTES THE NOTIFIER SHIPS: they join family ao's layer unless the
 /// central file has a route of the same name, and a family's file replaces
@@ -123,13 +124,25 @@ pub const CHANNEL_KINDS: &[&str] = &["smtp", "webhook", "chat", "slack", "teams"
 /// - `migr-alertmanager`: every `migr.*` event to every `alertmanager`
 ///   channel of the central file (the migration family's events in
 ///   Prometheus Alertmanager; none configured = nowhere, silently).
+/// - `moni-servicenow`: every `moni.problem.*` event (opened, escalated,
+///   acknowledged, resolved) to every `servicenow` channel of the central
+///   file (moni's problems as ServiceNow events or incidents; none
+///   configured = nowhere, silently — no write without a channel).
 pub fn builtin_routes() -> Vec<Route> {
-    vec![Route {
-        name: Some("migr-alertmanager".into()),
-        events: vec!["migr.*".into()],
-        channel_kinds: vec!["alertmanager".into()],
-        ..Default::default()
-    }]
+    vec![
+        Route {
+            name: Some("migr-alertmanager".into()),
+            events: vec!["migr.*".into()],
+            channel_kinds: vec!["alertmanager".into()],
+            ..Default::default()
+        },
+        Route {
+            name: Some("moni-servicenow".into()),
+            events: vec!["moni.problem.*".into()],
+            channel_kinds: vec!["servicenow".into()],
+            ..Default::default()
+        },
+    ]
 }
 
 /// Family ao's layer: the central file's routes, then the shipped ones it
@@ -724,7 +737,7 @@ impl<'c> Effective<'c> {
     pub fn dispatch_at(&self, ev: &Event, now: DateTime<Utc>, apply_throttle: bool) -> Dispatch {
         let mut out = Dispatch { problems: self.problems.clone(), ..Default::default() };
         let routes = self.routes();
-        let needs_state = routes.iter().any(|r| r.route.throttle.is_some()) || self.cfg.channel.values().any(|c| matches!(c, crate::Channel::Ifsv(_) | crate::Channel::Alertmanager(_)));
+        let needs_state = routes.iter().any(|r| r.route.throttle.is_some()) || self.cfg.channel.values().any(|c| matches!(c, crate::Channel::Ifsv(_) | crate::Channel::Alertmanager(_) | crate::Channel::Servicenow(_)));
         // phase 1, under the lock: the decisions (and the throttles they take)
         let (decisions, snapshot) = if needs_state {
             let ((d, s), p) = state::with(&self.state_path, now.timestamp(), |st| {
@@ -873,11 +886,35 @@ forced = true
         assert!(sent(&Effective::with_layers(&two, off, PathBuf::from("/x")), &ev, monday_10()).is_empty());
         let own = Config::parse("[channel.am]\nkind = \"alertmanager\"\nurl = \"http://127.0.0.1:1\"\n[channel.mail]\nkind = \"webhook\"\nurl = \"http://127.0.0.1:1/m\"\n[[route]]\nname = \"migr-alertmanager\"\nevents = [\"migr.job.*\"]\nchannels = [\"mail\"]\n").unwrap();
         let routes = defaults_layer(&own.route);
-        assert_eq!(routes.len(), 1, "the central file's route of that name replaces the shipped one");
-        assert_eq!(routes[0].channels, vec!["mail"]);
+        let named: Vec<&Route> = routes.iter().filter(|r| r.name.as_deref() == Some("migr-alertmanager")).collect();
+        assert_eq!(named.len(), 1, "the central file's route of that name replaces the shipped one");
+        assert_eq!(named[0].channels, vec!["mail"]);
         // a kind no channel has is refused by name
         let e = Config::parse("[channel.m]\nkind = \"webhook\"\nurl = \"u\"\n[[route]]\nevents = [\"*\"]\nchannel_kinds = [\"pager\"]\n").unwrap_err();
         assert!(e.contains("channel kind `pager`"), "{e}");
+    }
+
+    #[test]
+    fn the_shipped_moni_route_reaches_every_servicenow_and_only_moni_problems() {
+        let none = Config::parse("[channel.mail]\nkind = \"webhook\"\nurl = \"http://127.0.0.1:1/m\"\n").unwrap();
+        let layers = vec![Layer { family: "ao".into(), role: "ao", path: None, routes: defaults_layer(&none.route) }, layer("moni", "family", "")];
+        let e = Effective::with_layers(&none, layers, PathBuf::from("/nonexistent/state.json"));
+        let ev = Event::new("moni", "problem.opened", Severity::Critical, "x").field("trigger", "t").field("asset", "a");
+        let mut st = State::default();
+        let d = e.decide(&ev, monday_10(), &mut st, true);
+        assert_eq!((d[0].route.as_str(), d[0].verdict.as_str()), ("ao:moni-servicenow", "no channel of kind servicenow"), "no channel: no write");
+        let sn = Config::parse("[channel.snow]\nkind = \"servicenow\"\ninstance = \"acme.service-now.com\"\nusername = \"u\"\npassword = \"env:P\"\n").unwrap();
+        let layers = vec![Layer { family: "ao".into(), role: "ao", path: None, routes: defaults_layer(&sn.route) }];
+        let e = Effective::with_layers(&sn, layers.clone(), PathBuf::from("/nonexistent/state.json"));
+        assert_eq!(sent(&e, &ev, monday_10()), vec!["snow"]);
+        let ack = Event::new("moni", "problem.acknowledged", Severity::Critical, "x").field("by", "alice");
+        assert_eq!(sent(&e, &ack, monday_10()), vec!["snow"]);
+        assert_eq!(sent(&e, &Event::new("moni", "problem.resolved", Severity::Info, "x"), monday_10()), vec!["snow"]);
+        assert!(sent(&e, &Event::new("moni", "standing.stopped", Severity::Critical, "x"), monday_10()).is_empty());
+        assert!(sent(&e, &Event::new("migr", "job.failed", Severity::Critical, "x"), monday_10()).is_empty());
+        let mut off = layers;
+        off.push(layer("moni", "family", "[[route]]\nname = \"moni-servicenow\"\noff = true\n"));
+        assert!(sent(&Effective::with_layers(&sn, off, PathBuf::from("/x")), &ev, monday_10()).is_empty());
     }
 
     #[test]

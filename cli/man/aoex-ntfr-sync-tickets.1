@@ -1,0 +1,34 @@
+.ie \n(.g .ds Aq \(aq
+.el .ds Aq '
+.TH aoex-ntfr-sync-tickets 1  "aoex-ntfr-sync-tickets " 
+.SH NAME
+aoex\-ntfr\-sync\-tickets \- Read back the ServiceNow tickets of the open problems: number and state
+.SH SYNOPSIS
+\fBaoex\-ntfr\-sync\-tickets\fR [\fB\-\-channel\fR] [\fB\-\-dry\-run\fR] [\fB\-\-json\fR] [\fB\-h\fR|\fB\-\-help\fR] 
+.SH DESCRIPTION
+Read back the ServiceNow tickets of the open problems: number and state.
+.PP
+For every ticket a `servicenow` channel holds open (the notifier\*(Aqs state): the incident (`mode = "incident"`) or the alert Event Management made of the event (`mode = "event"`, found by its message key) is read; its number and state are kept, and once someone works on it in ServiceNow (an incident In Progress, On Hold or assigned, an alert acknowledged) or it is done there, the AO problem(s) it stands for are acknowledged — once — by `servicenow` with the number and the state as the comment (`aoex moni acknowledge problem`; AO_MONI_BIN names another binary). Run it on a schedule (every minute). Reads only from ServiceNow. Exit 1 when a ticket could not be read or a problem not acknowledged.
+.SH OPTIONS
+.TP
+\fB\-\-channel\fR \fI<NOTIFY_CHANNEL>\fR
+The servicenow channel to sync; empty = every one
+.TP
+\fB\-\-dry\-run\fR [\fI<DRY_RUN>\fR] [default: false]
+true = a DRY RUN: ServiceNow is read and what would be acknowledged is shown — nothing acknowledged, nothing kept
+.br
+
+.br
+\fIPossible values:\fR
+.RS 14
+.IP \(bu 2
+true
+.IP \(bu 2
+false
+.RE
+.TP
+\fB\-\-json\fR
+JSON instead of text
+.TP
+\fB\-h\fR, \fB\-\-help\fR
+Print help (see a summary with \*(Aq\-h\*(Aq)

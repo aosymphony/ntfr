@@ -154,7 +154,7 @@ pub(crate) fn alertmanager(a: &Alertmanager, ev: &Event, st: &mut State) -> Resu
     }
     let got = r.send()?;
     match ev.action {
-        Action::Trigger => st.set_open(&name, &key, Open { severity: ev.severity, id: None, at: now.timestamp(), members: Vec::new() }),
+        Action::Trigger => st.set_open(&name, &key, Open { severity: ev.severity, id: None, at: now.timestamp(), members: Vec::new(), ..Default::default() }),
         Action::Resolve => {
             st.close(&name, &key);
         }

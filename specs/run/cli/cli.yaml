@@ -291,6 +291,7 @@ commands:
             - events
             - channels
             - show config
+            - sync tickets
           name:
             help: |-
               The policy's name (the next version is written; a set
@@ -366,6 +367,13 @@ commands:
             about: Where the central file and the state file are read from
             parameters:
             - json
+          sync tickets:
+            about: |-
+              Read back the ServiceNow tickets of the open problems: number
+              and state
+            parameters:
+            - channel
+            - json
           test:
             about: |-
               Send a test notification to the channels or through a family's
@@ -384,6 +392,56 @@ commands:
       config:
         about: Where the central file and the state file are read from
         parameters:
+          json:
+            help: |-
+              JSON instead of text
+            value: JSON
+            possible_values:
+            - 'true'
+            - 'false'
+  sync:
+    about: |-
+      Sync: tickets (read back what a ticketing system made of the
+      open problems)
+    compiled: true
+    commands:
+      tickets:
+        about: |-
+          Read back the ServiceNow tickets of the open problems: number
+          and state
+        about_long: |-
+          Read back the ServiceNow tickets of the open problems: number
+          and state.
+
+          For every ticket a `servicenow` channel holds open (the
+          notifier's state): the incident (`mode = "incident"`) or the
+          alert Event Management made of the event (`mode = "event"`,
+          found by its message key) is read; its number and state are
+          kept, and once someone works on it in ServiceNow (an incident In
+          Progress, On Hold or assigned, an alert acknowledged) or it is
+          done there, the AO problem(s) it stands for are acknowledged —
+          once — by `servicenow` with the number and the state as the
+          comment (`aoex moni acknowledge problem`; AO_MONI_BIN names
+          another binary). Run it on a schedule (every minute). Reads only
+          from ServiceNow. Exit 1 when a ticket could not be read or a
+          problem not acknowledged.
+        parameters:
+          channel:
+            help: |-
+              The servicenow channel to sync; empty = every one
+            type: string
+            value: NOTIFY_CHANNEL
+          dry-run:
+            help: |-
+              true = a DRY RUN: ServiceNow is read and what would be
+              acknowledged is shown — nothing acknowledged, nothing
+              kept
+            type: enum
+            value: DRY_RUN
+            default: 'false'
+            possible_values:
+            - 'true'
+            - 'false'
           json:
             help: |-
               JSON instead of text

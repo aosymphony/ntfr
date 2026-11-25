@@ -1,6 +1,6 @@
 # ao-ntfr — the notifier
 
-**One notifier every family hands what needs somebody's attention to: the channels, the routes per family, the calendars, throttling, secrets by reference.** A family raises an event (`wfen.run.failed`, `moni.problem.opened`, `prot.restore.refused`, `mftr.transfer.failed`, `ctpl.approval.requested`); the notifier decides by the routes in force for that family where it goes — mail, webhook, chat (Slack, Teams, Mattermost, Matrix), on-call (PagerDuty, Opsgenie / Jira Service Management, Alertmanager), SMS (Twilio, AWS SNS), push (ntfy, Gotify), syslog / CEF, or an incident in AO's own ICT service management (ifsv).
+**One notifier every family hands what needs somebody's attention to: the channels, the routes per family, the calendars, throttling, secrets by reference.** A family raises an event (`wfen.run.failed`, `moni.problem.opened`, `prot.restore.refused`, `mftr.transfer.failed`, `ctpl.approval.requested`); the notifier decides by the routes in force for that family where it goes — mail, webhook, chat (Slack, Teams, Mattermost, Matrix), on-call (PagerDuty, Opsgenie / Jira Service Management, Alertmanager), SMS (Twilio, AWS SNS), push (ntfy, Gotify), syslog / CEF, an incident in AO's own ICT service management (ifsv), or a ServiceNow event or incident whose number and state come back to the AO problem (`sync tickets`).
 
 > **substrate · service** · surfaces: **CLI** (`aoex-ntfr`) + **library** (`ntfr-lib`)
 
@@ -39,4 +39,4 @@ wfen, moni, prot, mftr and ctpl start `aoex-ntfr send …` (`AO_NOTIFY_BIN` name
 
 ## Open/closed
 
-opn-src, split (`specs/catalogs/open-closed.yaml` of ao-ao): `ntfr-lib` with the commodity destinations is open; the ITSM destinations (`ifsv`, the planned ServiceNow, Jira SM, BMC) are the closed extension `ntfr.enterprise` (`ntfr-dest-itsm`, registration) — the `ifsv` destination still lives in `ntfr-lib` until that crate is cut.
+opn-src, split (`specs/catalogs/open-closed.yaml` of ao-ao): `ntfr-lib` with the commodity destinations is open; the ITSM destinations (`ifsv`, `servicenow`, the planned Jira SM, BMC) are the closed extension `ntfr.enterprise` (`ntfr-dest-itsm`, registration) — the `ifsv` and `servicenow` destinations still live in `ntfr-lib` until that crate is cut.
