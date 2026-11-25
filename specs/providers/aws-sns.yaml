@@ -1,0 +1,23 @@
+# ntfr's manifest part for this provider (ao/docs/md/provider-concept.md
+# §2.3): what ntfr does with the outside system for ITS purpose — delivering
+# a notification to it. WRITTEN BY scripts/gen-providers.py — edit the
+# script, not this file. Checked by `aoex prvd check`. `state: partial` =
+# wired, proven against a mock, a stand-in or an unrecorded live check only;
+# the note says which.
+provider: aws-sns
+title: "Amazon SNS"
+vendor: "Amazon Web Services"
+what: "an SMS or a topic message per event"
+class: messaging
+version: 0.1.0
+state: partial
+licence: Proprietary
+contributes:
+  - point: ntfr.channel@1
+    name: sns
+    load: builtin
+    crate: ntfr-lib
+    operations: [send, test]
+    edition: tiny
+    state: partial
+    note: "`kind = \"sns\"` — `Publish`, signed with Signature Version 4; proven against a local mock server in the unit tests only — its real endpoint is not free and local"

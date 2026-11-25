@@ -1,0 +1,13 @@
+# The extension point ntfr HOSTS (ao/docs/md/provider-concept.md §2.3): the
+# destinations a notification is delivered to. A part in
+# specs/providers/<p>.yaml names it as ntfr.channel@1; `aoex prvd check`
+# refuses an undeclared point. WRITTEN BY scripts/gen-providers.py.
+family: ntfr
+points:
+  - id: ntfr.channel
+    contract: 1
+    what: delivers an event to one outside destination — a mail, a chat message, an on-call alert, a push, a syslog line, a ticket — and resolves or syncs it where the destination can
+    rust: ntfr_lib::channels::Channel
+    protocol: {operations: [send, resolve, sync, test]}
+    selection: "`kind = \"<kind>\"` of a `[channel.<name>]` in notify.toml; `aoex ntfr channels` lists them"
+    external: false

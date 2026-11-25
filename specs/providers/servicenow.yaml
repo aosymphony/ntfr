@@ -1,0 +1,24 @@
+# ntfr's manifest part for this provider (ao/docs/md/provider-concept.md
+# §2.3): what ntfr does with the outside system for ITS purpose — delivering
+# a notification to it. WRITTEN BY scripts/gen-providers.py — edit the
+# script, not this file. Checked by `aoex prvd check`. `state: partial` =
+# wired, proven against a mock, a stand-in or an unrecorded live check only;
+# the note says which.
+provider: servicenow
+title: "ServiceNow"
+vendor: "ServiceNow"
+what: "the two-way ITOM link — an AO problem becomes an Event Management event or an incident, and the ticket's number and state flow back"
+class: itsm
+version: 0.1.0
+state: partial
+licence: Proprietary
+connections: [servicenow]
+contributes:
+  - point: ntfr.channel@1
+    name: servicenow
+    load: builtin
+    crate: ntfr-lib
+    operations: [send, resolve, sync, test]
+    edition: tiny
+    state: partial
+    note: "`kind = \"servicenow\"` — `mode = \"event\"` (POST /api/global/em/jsonv2) or `mode = \"incident\"` (the Table API); `aoex ntfr sync tickets` reads the ticket back and acknowledges the AO problem; the credentials inline by reference or a prvd connection of type `servicenow`; proven against a fake instance answering the Table API and the Event Management inbound API with the documented answers (scenario notify-servicenow) — no ServiceNow instance is reachable from the lab"
