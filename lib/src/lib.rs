@@ -181,6 +181,10 @@ pub struct Event {
     pub action: Action,
     /// the dedup key given by the caller ([`Event::dedup_key`] otherwise)
     pub dedup: Option<String>,
+    /// the fields that also IDENTIFY the alert (an Alertmanager label each):
+    /// what a trigger and its resolution carry alike (`job`, `source`,
+    /// `target`, `phase`) — never a measured value or a run id
+    pub labels: Vec<String>,
 }
 
 impl Event {
@@ -198,6 +202,7 @@ impl Event {
             host: hostname(),
             action,
             dedup: None,
+            labels: Vec::new(),
         }
     }
     pub fn text(mut self, t: &str) -> Self {
@@ -209,6 +214,21 @@ impl Event {
             self.fields.insert(k.to_string(), v.to_string());
         }
         self
+    }
+    /// A field that also identifies the alert ([`Event::labels`]); an
+    /// empty value is left out.
+    pub fn label(mut self, k: &str, v: &str) -> Self {
+        if !v.is_empty() {
+            self.fields.insert(k.to_string(), v.to_string());
+            if !self.labels.iter().any(|l| l == k) {
+                self.labels.push(k.to_string());
+            }
+        }
+        self
+    }
+    /// The label fields with their values, in the order given.
+    pub fn label_pairs(&self) -> Vec<(String, String)> {
+        self.labels.iter().filter_map(|k| self.fields.get(k).map(|v| (k.clone(), v.clone()))).collect()
     }
     pub fn link(mut self, l: &str) -> Self {
         self.link = Some(l.to_string()).filter(|l| !l.is_empty());

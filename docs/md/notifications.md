@@ -57,7 +57,12 @@ calendar = "office"                  # the calendar `when` reads (default office
 throttle = "5m"                      # at most one message per key per 5 minutes (s | m | h | d)
 throttle_key = ["run"]               # the fields of the key (default: the event and its subject)
 channels = ["oncall-pd", "ops-mail"]
+channel_kinds = ["alertmanager"]     # and every channel of these kinds the central file has
 ```
+
+`channel_kinds` names channel kinds (`alertmanager`, `pagerduty`, … — the `kind` words of the destinations); the route sends to every channel of those kinds the central file has.
+None of them configured is no problem: the route takes the event and sends it nowhere (`no channel of kind alertmanager`).
+A route needs `channels` or `channel_kinds`.
 
 An event pattern is a glob over the event's full name (`wfen.run.failed`) or its kind (`run.failed`): a bare kind selects that kind in every family.
 A standard event stands for the kinds the families raise for it.
@@ -79,6 +84,23 @@ An event goes to each channel once, however many routes name it.
 
 `aoex ntfr events` lists them.
 A family's own events are routed by their names (`moni.problem.escalated`, `mftr.partner.error`).
+
+### The shipped routes
+
+The notifier ships routes of its own; they join family ao's layer unless the central file has a route of the same name, and a family's file replaces one by name or switches it off (`off = true`).
+`aoex ntfr routes --family F` lists them as `ao:<name>`.
+
+| route | events | channels | about |
+|---|---|---|---|
+| `migr-alertmanager` | `migr.*` | `channel_kinds = ["alertmanager"]` | the migration family's events in Prometheus Alertmanager: every `alertmanager` channel of the central file; none configured, nothing is sent and nothing is said |
+
+The Alertmanager URL is the `url` of a `[channel.<name>]` with `kind = "alertmanager"` in the central file:
+
+```toml
+[channel.alertmanager]
+kind = "alertmanager"
+url = "http://alertmanager:9093"
+```
 
 ### Time windows
 
@@ -127,7 +149,7 @@ A missing key is named when the file is read (`missing field routing_key`, `` `f
 | `matrix` | client-server API: `PUT /_matrix/client/v3/rooms/<room>/send/m.room.message/<txn>`, Bearer access token; an alias `#name:server` is resolved first | `m.text` with an HTML `formatted_body` | a message |
 | `pagerduty` | Events API v2 (`url` default `https://events.pagerduty.com/v2/enqueue`) | `trigger` with summary, severity, source, component = family, the fields as custom details, `dedup_key` | `resolve` of the dedup key |
 | `opsgenie` | Alerts API, `Authorization: GenieKey`; `flavor = opsgenie` (default `https://api.opsgenie.com`, EU `https://api.eu.opsgenie.com`) or `jsm` (Jira Service Management, `https://api.atlassian.com/jsm/ops/integration`) | an alert: message, alias = dedup key, description, details, entity = subject, priority P1 critical · P2 error · P3 warning · P5 info, team responders, tags | close by alias |
-| `alertmanager` | `POST <url>/api/v2/alerts`; Bearer `token` or `username` + `password` | one alert: labels `alertname` = `<family>.<stem>`, `family`, `severity`, `dedup_key`, `instance`, `subject` and the channel's `labels`; annotations summary, description, event, fields; `endsAt` now + `active_hours` (default 24) | the same labels with `endsAt` = now (the opening severity kept in the state) |
+| `alertmanager` | `POST <url>/api/v2/alerts`; Bearer `token` or `username` + `password` | one alert: labels `alertname` = `<family>.<stem>`, `family`, `severity`, `dedup_key`, `instance`, the event's label fields (`--label`; without them `subject`) and the channel's `labels`; annotations summary, description, event, fields; `endsAt` now + `active_hours` (default 24) | the same labels with `endsAt` = now (the opening severity kept in the state) |
 | `twilio` | Programmable Messaging, `POST /2010-04-01/Accounts/<sid>/Messages.json`, basic auth | an SMS per number (≤ 300 characters: head, subject, family, host) | an SMS `[RESOLVED] …` |
 | `sns` | AWS SNS `Publish`, signed with SigV4 (`https://sns.<region>.amazonaws.com/`) | an SMS per number (`AWS.SNS.SMS.SMSType` Transactional by default, optional sender id), or a message to `topic_arn` | a message |
 | `ntfy` | JSON publish to the server (default `https://ntfy.sh`); Bearer `token`, `username` + `password`, or anonymous | topic, title, body, priority 5 critical · 4 error · 3 warning · 2 info, tags, click = the link | priority 2, a check-mark tag |
@@ -264,15 +286,24 @@ The files belong under `$AO_HOME/config/` (never the account's `~/.config`, a fl
 | `mftr.partner.error` | error | the partner was at fault: connect, auth, host key, TLS, rejected, MDN rejected | `partner`, `transfer`, `protocol`, `host`, `reason`, `command` |
 | `ctpl.approval.requested` | warning | a self-service request waits for a four-eyes approval | `request`, `requester`, `product`, `card` |
 | `ctpl.approval.granted`, `ctpl.approval.rejected` | info (a resolve) | the approval was decided | `request`, `requester`, `by`, `product`, `card` |
+| `migr.job.failed` | critical | `aoex migr run`: a phase's step workflow failed | labels `job`, `kind`, `source`, `target`, `plan`, `phase`; fields `value` (the exit status), `run`, `card` |
+| `migr.job.succeeded` | info (a resolve) | the same, completed | the same labels |
+| `migr.cutover.waiting` | warning | the cutover condition waits | the labels, `phase` = `cutover`; fields `reason`, `value` |
+| `migr.cutover.refused` | warning | `aoex migr run --phase cutover` refused by a cutover gate | the same; field `reason` |
+| `migr.cutover.done` | info (a resolve) | the cutover completed | the same labels |
+| `migr.check.failed`, `migr.check.ok` (a resolve) | warning, info | `aoex migr check cutover`; the cutover condition | the labels and `check`; fields `value`, `run`, `card` |
+| `migr.validate.mismatch`, `migr.validate.ok` (a resolve) | critical, info | `aoex migr validate` | the labels, `phase` = `validate`; fields `value` (the differences), `compare` |
 | `ctpl.access.refused` | warning | an approval refused: no approve permission, one's own request | `request`, `user`, `reason`, `product`, `card` |
 | `ntfr.test` | info | `aoex ntfr test` | `config` |
 
 wfen says what it delivered as messages of the run (WFEN2006I delivered, WFEN2007W not delivered); a notification never fails the work.
-Each family has an off switch: `AO_WFEN_NOTIFY`, `AO_PROT_NOTIFY`, `AO_MFTR_NOTIFY`, `AO_CTPL_NOTIFY` = `off`.
+Each family has an off switch: `AO_WFEN_NOTIFY`, `AO_PROT_NOTIFY`, `AO_MFTR_NOTIFY`, `AO_CTPL_NOTIFY`, `AO_MIGR_NOTIFY` = `off`.
+migr's events: [migr configs.md §8](../../../../cl/migr/docs/md/configs.md).
 
 ## How a family calls it
 
-Through the command: `aoex ntfr send --json --event … --title … [--severity …] [--text …] [--field K=V]… [--action trigger|resolve] [--dedup-key K] [--channel C]…` (`AO_NOTIFY_BIN` names the binary, else `aoex-ntfr` on the PATH or in `$AO_HOME/bin`).
+Through the command: `aoex ntfr send --json --event … --title … [--severity …] [--text …] [--field K=V]… [--label K=V]… [--action trigger|resolve] [--dedup-key K] [--channel C]…` (`AO_NOTIFY_BIN` names the binary, else `aoex-ntfr` on the PATH or in `$AO_HOME/bin`).
+A `--label` is a field that also identifies the alert — an Alertmanager label of its own, the same on the trigger and its resolution (a job, a source, a phase; never a measured value or a run id).
 The answer on stdout is `{"event", "action", "dedup_key", "delivered": [{"channel", "kind", "ok", "detail"}], "decisions": [{"route", "file", "verdict", "channels"}], "problems", "ok"}`; exit 1 when a delivery failed.
 A host without the notifier notifies nobody — the families stay buildable and runnable without it; the families start it as an optional spawn.
 The crate `ntfr-lib` is the same implementation as a library; a family links it once ao-ntfr is tagged with a cut.

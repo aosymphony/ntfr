@@ -4,7 +4,7 @@
 .SH NAME
 aoex\-ntfr\-send \- Send a notification: where the effective routes of its family send its event, or to the named channels. Exit 1 when a delivery failed
 .SH SYNOPSIS
-\fBaoex\-ntfr\-send\fR <\fB\-\-event\fR> <\fB\-\-title\fR> [\fB\-\-text\fR] [\fB\-\-severity\fR] [\fB\-\-field\fR] [\fB\-\-link\fR] [\fB\-\-action\fR] [\fB\-\-dedup\-key\fR] [\fB\-\-channel\fR] [\fB\-\-webhook\-url\fR] [\fB\-\-mail\-to\fR] [\fB\-\-mail\-via\fR] [\fB\-\-json\fR] [\fB\-\-dry\-run\fR] [\fB\-h\fR|\fB\-\-help\fR] 
+\fBaoex\-ntfr\-send\fR <\fB\-\-event\fR> <\fB\-\-title\fR> [\fB\-\-text\fR] [\fB\-\-severity\fR] [\fB\-\-field\fR] [\fB\-\-label\fR] [\fB\-\-link\fR] [\fB\-\-action\fR] [\fB\-\-dedup\-key\fR] [\fB\-\-channel\fR] [\fB\-\-webhook\-url\fR] [\fB\-\-mail\-to\fR] [\fB\-\-mail\-via\fR] [\fB\-\-json\fR] [\fB\-\-dry\-run\fR] [\fB\-h\fR|\fB\-\-help\fR] 
 .SH DESCRIPTION
 Send a notification: where the effective routes of its family send its event, or to the named channels. Exit 1 when a delivery failed
 .SH OPTIONS
@@ -23,6 +23,9 @@ info | warning | error | critical
 .TP
 \fB\-\-field\fR \fI<NOTIFY_FIELD>\fR
 A named fact, KEY=VALUE (`run`, `command`, `card` are what route globs read; `family` names the product the event is for). Repeatable
+.TP
+\fB\-\-label\fR \fI<NOTIFY_LABEL>\fR
+A named fact that also IDENTIFIES the alert, KEY=VALUE: a field, and an Alertmanager label of its own (`job`, `source`, `target`, `phase` — what the trigger and its resolution carry alike, never a measured value). Repeatable
 .TP
 \fB\-\-link\fR \fI<NOTIFY_LINK>\fR
 Where to look (a GUI link); empty = no link
