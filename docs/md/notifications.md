@@ -93,6 +93,7 @@ The notifier ships routes of its own; they join family ao's layer unless the cen
 | route | events | channels | about |
 |---|---|---|---|
 | `migr-alertmanager` | `migr.*` | `channel_kinds = ["alertmanager"]` | the migration family's events in Prometheus Alertmanager: every `alertmanager` channel of the central file; none configured, nothing is sent and nothing is said |
+| `hlth-alertmanager` | `hlth.*` | `channel_kinds = ["alertmanager"]` | the platform's health in Prometheus Alertmanager: a check turned warn or fail (`hlth.check.warn`, `hlth.check.fail`) and its recovery (`hlth.check.pass`, a resolution); every `alertmanager` channel of the central file; none configured, nothing is sent and nothing is said |
 
 The Alertmanager URL is the `url` of a `[channel.<name>]` with `kind = "alertmanager"` in the central file:
 

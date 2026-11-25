@@ -22,8 +22,9 @@
 //! THE SHIPPED ROUTES ([`builtin_routes`]) join family ao's layer unless the
 //! central file has a route of the same name; a family's file replaces one
 //! by name or switches it off (`off = true`). `migr-alertmanager` sends
-//! every `migr.*` event to every `alertmanager` channel there is — none
-//! configured, it sends nowhere and says nothing.
+//! every `migr.*` event, `hlth-alertmanager` every `hlth.*` event, to every
+//! `alertmanager` channel there is — none configured, they send nowhere and
+//! say nothing.
 //!
 //! An event pattern is a glob over the event's full name (`wfen.run.failed`)
 //! or its kind (`run.failed`); a standard event ([`crate::STANDARD_EVENTS`])
@@ -123,13 +124,18 @@ pub const CHANNEL_KINDS: &[&str] = &["smtp", "webhook", "chat", "slack", "teams"
 /// - `migr-alertmanager`: every `migr.*` event to every `alertmanager`
 ///   channel of the central file (the migration family's events in
 ///   Prometheus Alertmanager; none configured = nowhere, silently).
+/// - `hlth-alertmanager`: every `hlth.*` event (a health check turned warn
+///   or fail, its recovery) the same way.
 pub fn builtin_routes() -> Vec<Route> {
-    vec![Route {
-        name: Some("migr-alertmanager".into()),
-        events: vec!["migr.*".into()],
-        channel_kinds: vec!["alertmanager".into()],
-        ..Default::default()
-    }]
+    ["migr", "hlth"]
+        .into_iter()
+        .map(|f| Route {
+            name: Some(format!("{f}-alertmanager")),
+            events: vec![format!("{f}.*")],
+            channel_kinds: vec!["alertmanager".into()],
+            ..Default::default()
+        })
+        .collect()
 }
 
 /// Family ao's layer: the central file's routes, then the shipped ones it
@@ -873,11 +879,33 @@ forced = true
         assert!(sent(&Effective::with_layers(&two, off, PathBuf::from("/x")), &ev, monday_10()).is_empty());
         let own = Config::parse("[channel.am]\nkind = \"alertmanager\"\nurl = \"http://127.0.0.1:1\"\n[channel.mail]\nkind = \"webhook\"\nurl = \"http://127.0.0.1:1/m\"\n[[route]]\nname = \"migr-alertmanager\"\nevents = [\"migr.job.*\"]\nchannels = [\"mail\"]\n").unwrap();
         let routes = defaults_layer(&own.route);
-        assert_eq!(routes.len(), 1, "the central file's route of that name replaces the shipped one");
+        assert_eq!(routes.len(), 2, "the central file's route of that name replaces the shipped one; the other shipped one stays");
         assert_eq!(routes[0].channels, vec!["mail"]);
+        assert_eq!(routes[1].name.as_deref(), Some("hlth-alertmanager"));
         // a kind no channel has is refused by name
         let e = Config::parse("[channel.m]\nkind = \"webhook\"\nurl = \"u\"\n[[route]]\nevents = [\"*\"]\nchannel_kinds = [\"pager\"]\n").unwrap_err();
         assert!(e.contains("channel kind `pager`"), "{e}");
+    }
+
+    #[test]
+    fn the_shipped_hlth_route_takes_health_changes_and_their_recovery() {
+        let two = Config::parse("[channel.am]\nkind = \"alertmanager\"\nurl = \"http://127.0.0.1:1\"\n[channel.mail]\nkind = \"webhook\"\nurl = \"http://127.0.0.1:1/m\"\n").unwrap();
+        let layers = vec![Layer { family: "ao".into(), role: "ao", path: None, routes: defaults_layer(&two.route) }];
+        let e = Effective::with_layers(&two, layers.clone(), PathBuf::from("/nonexistent/state.json"));
+        let fail = Event::new("hlth", "check.fail", Severity::Critical, "hlth: ao02 ceph:quorum is fail");
+        assert_eq!(sent(&e, &fail, monday_10()), vec!["am"]);
+        let back = Event::new("hlth", "check.pass", Severity::Info, "x").action(Action::Resolve);
+        assert_eq!(sent(&e, &back, monday_10()), vec!["am"]);
+        // only hlth's events: migr's go their own route, wfen's none of them
+        assert!(sent(&e, &Event::new("wfen", "run.failed", Severity::Critical, "x"), monday_10()).is_empty());
+        // the family switches it off by name
+        let mut off = layers;
+        off.push(layer("hlth", "family", "[[route]]\nname = \"hlth-alertmanager\"\noff = true\n"));
+        assert!(sent(&Effective::with_layers(&two, off, PathBuf::from("/x")), &fail, monday_10()).is_empty());
+        // no alertmanager channel: nowhere, no problem
+        let none = Config::parse("[channel.mail]\nkind = \"webhook\"\nurl = \"http://127.0.0.1:1/m\"\n").unwrap();
+        let layers = vec![Layer { family: "ao".into(), role: "ao", path: None, routes: defaults_layer(&none.route) }];
+        assert!(sent(&Effective::with_layers(&none, layers, PathBuf::from("/x")), &fail, monday_10()).is_empty());
     }
 
     #[test]

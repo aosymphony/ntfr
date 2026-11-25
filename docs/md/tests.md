@@ -13,11 +13,11 @@ The gate `check-command-tests` reads the same model; the rules are in [`command-
 
 | suite | where | tests |
 |---|---|---|
-| CLI scenarios | `specs/test/cli/scenarios.tab` | 5 cases in 5 scenario files |
+| CLI scenarios | `specs/test/cli/scenarios.tab` | 6 cases in 6 scenario files |
 | CLI scenarios, tier journey | `specs/test/cli/scenarios.tab` | 3 |
-| CLI scenarios, tier journey-fake | `specs/test/cli/scenarios.tab` | 1 |
+| CLI scenarios, tier journey-fake | `specs/test/cli/scenarios.tab` | 2 |
 | CLI scenarios, tier single | `specs/test/cli/scenarios.tab` | 1 |
-| unit tests | `#[test]` in the crates' `src/` | 44 |
+| unit tests | `#[test]` in the crates' `src/` | 45 |
 | integration tests | `#[test]` in the crates' `tests/` | 0 |
 
 ### Rust tests per crate
@@ -25,7 +25,7 @@ The gate `check-command-tests` reads the same model; the rules are in [`command-
 | crate | unit | integration | ignored |
 |---|---|---|---|
 | `aoex-ntfr` | 1 | 0 | 0 |
-| `ntfr-lib` | 43 | 0 | 0 |
+| `ntfr-lib` | 44 | 0 | 0 |
 
 ## 2. The commands and their tests
 
@@ -45,6 +45,7 @@ A scenario with cases names them; `exit` in the check column means only the exit
 | `events` | unit | `ntfr-lib` `a_webhook_posts_the_event_signed_and_with_its_token` | test | a webhook posts the event signed and with its token |
 | `events` | unit | `ntfr-lib` `globs_and_standard_events` | test | globs and standard events |
 | `get policy` | — | — | — | excluded by the test plan |
+| `routes` | cli | `notify-hlth-route` | asserted | ntfr's shipped route hlth-alertmanager — silent without an alertmanager channel, with one a health check's fail and its recovery arrive at POST /api/v2/alerts with node, component and check as labels |
 | `routes` | cli | `notify-migr-route` | asserted | ntfr's shipped route migr-alertmanager — silent without an alertmanager channel, with one a migr event and its resolution arrive at POST /api/v2/alerts with the --label fields as labels |
 | `routes` | cli | `notify-routes` | asserted | aoex ntfr routes — family routes over ao's defaults (replace, off, forced, product layer), test sends through them, throttling, refused files. |
 | `routes` | cli | `ifsv:moni-incident` (moni-incident) | asserted | moni problems through ntfr's ifsv channel — one incident per correlated group, noted per member, resolved by the last member. |
@@ -52,10 +53,11 @@ A scenario with cases names them; `exit` in the check column means only the exit
 | `routes` | unit | `ntfr-lib` `plain_secrets_and_dangling_routes_are_refused` | test | plain secrets and dangling routes are refused |
 | `routes` | unit | `ntfr-lib` `family_route_files_sit_next_to_the_central_one` | test | family route files sit next to the central one |
 | `routes` | unit | `ntfr-lib` `the_shipped_migr_route_reaches_every_alertmanager_and_is_silent_without_one` | test | the shipped migr route reaches every alertmanager and is silent without one |
+| `routes` | unit | `ntfr-lib` `the_shipped_hlth_route_takes_health_changes_and_their_recovery` | test | the shipped hlth route takes health changes and their recovery |
 | `routes` | unit | `ntfr-lib` `globs_and_standard_events` | test | globs and standard events |
-| `routes` | unit | `ntfr-lib` `the_defaults_reach_every_family` | test | the defaults reach every family |
-| `routes` | unit | 6 more in `ntfr-lib` | test | |
+| `routes` | unit | 7 more in `ntfr-lib` | test | |
 | `routes` | integration | `ifsv:moni-incident` (moni-incident) | asserted | moni problems through ntfr's ifsv channel — one incident per correlated group, noted per member, resolved by the last member. |
+| `send` | cli | `notify-hlth-route` | asserted | ntfr's shipped route hlth-alertmanager — silent without an alertmanager channel, with one a health check's fail and its recovery arrive at POST /api/v2/alerts with node, component and check as labels |
 | `send` | cli | `notify-migr-route` | asserted | ntfr's shipped route migr-alertmanager — silent without an alertmanager channel, with one a migr event and its resolution arrive at POST /api/v2/alerts with the --label fields as labels |
 | `send` | cli | `notify-routes` | asserted | aoex ntfr routes — family routes over ao's defaults (replace, off, forced, product layer), test sends through them, throttling, refused files. |
 | `send` | cli | `notify` | asserted | aoex ntfr — mail, webhook and chat channels against local sinks (or mailpit), routes by event and severity, secrets by reference. |
