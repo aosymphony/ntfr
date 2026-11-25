@@ -4,7 +4,7 @@
 # script, not this file. Checked by `aoex prvd check`. `state: partial` =
 # wired, proven against a mock, a stand-in or an unrecorded live check only;
 # the note says which.
-provider: alertmanager
+provider: prometheus-alertmanager
 title: "Prometheus Alertmanager"
 vendor: "the Prometheus project (CNCF)"
 what: "an alert posted per problem; its resolution ends it"

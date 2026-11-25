@@ -68,7 +68,7 @@ P = [
     ("opsgenie", "Opsgenie · Jira Service Management", "Atlassian", M, "", [],
      "an on-call alert created per problem and closed with it", [], [],
      [ch("opsgenie", "the Alerts API: create, and close by alias; `flavor = \"jsm\"` for Jira Service Management's ops integration", MOCK, ("send", "resolve", "test"))]),
-    ("alertmanager", "Prometheus Alertmanager", "the Prometheus project (CNCF)", "monitoring", "", [],
+    ("prometheus-alertmanager", "Prometheus Alertmanager", "the Prometheus project (CNCF)", "monitoring", "", [],
      "an alert posted per problem; its resolution ends it", ["Alertmanager 0.27"], [],
      [ch("alertmanager", "POST /api/v2/alerts; a resolution sends `endsAt`", live_script("an Alertmanager v0.27.0"), ("send", "resolve", "test"))]),
     ("twilio", "Twilio SMS", "Twilio", M, "", [],
