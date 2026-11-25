@@ -34,7 +34,10 @@
 //! Service Management alerts, create/close) · `alertmanager` (POST
 //! /api/v2/alerts, resolve by `endsAt`) · `twilio` and `sns` (SMS) · `ntfy` ·
 //! `gotify` · `syslog` (RFC 5424 over UDP, TCP or TLS; CEF payload option) ·
-//! `ifsv` (an incident in AO's own ICT service management, ICSV — stored by ifsv — resolved by the resolving event).
+//! `ifsv` (an incident in AO's own ICT service management, ICSV — stored by ifsv — resolved by the resolving event) ·
+//! `servicenow` (a ServiceNow Event Management event or incident, cleared or
+//! resolved by the resolving event; its number and state read back by
+//! `sync tickets`, see [`servicenow`]).
 //! See [`channels`].
 //!
 //! SECRETS BY REFERENCE: a password, token or key is `env:NAME` or
@@ -61,6 +64,7 @@ pub mod routes;
 mod smtp;
 pub mod state;
 mod ifsv;
+pub mod servicenow;
 mod syslog;
 
 pub use channels::{send, send_with, Channel, Chat, Flavor, Pagerduty, Smtp, Tls, Webhook, PAGERDUTY_URL};

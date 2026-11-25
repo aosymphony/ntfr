@@ -94,6 +94,7 @@ The notifier ships routes of its own; they join family ao's layer unless the cen
 |---|---|---|---|
 | `migr-alertmanager` | `migr.*` | `channel_kinds = ["alertmanager"]` | the migration family's events in Prometheus Alertmanager: every `alertmanager` channel of the central file; none configured, nothing is sent and nothing is said |
 | `hlth-alertmanager` | `hlth.*` | `channel_kinds = ["alertmanager"]` | the platform's health in Prometheus Alertmanager: a check turned warn or fail (`hlth.check.warn`, `hlth.check.fail`) and its recovery (`hlth.check.pass`, a resolution); every `alertmanager` channel of the central file; none configured, nothing is sent and nothing is said |
+| `moni-servicenow` | `moni.problem.*` | `channel_kinds = ["servicenow"]` | moni's problems (opened, escalated, acknowledged, resolved) in ServiceNow, as Event Management events or incidents: every `servicenow` channel of the central file; none configured, nothing is written to ServiceNow and nothing is said |
 
 The Alertmanager URL is the `url` of a `[channel.<name>]` with `kind = "alertmanager"` in the central file:
 
@@ -132,7 +133,7 @@ A trigger and its resolution share it: `moni.problem.opened` and `moni.problem.r
 An event is a *trigger* or a *resolve* (`--action trigger | resolve`).
 A kind ending in `.resolved`, `.released`, `.recovered` or `.cleared` is a resolve by default.
 A resolve goes where its trigger went: a route's pattern of the same stem takes it (`run.failed` takes `run.recovered`), its severity floor does not hold it back, and it passes the time window and the throttle.
-PagerDuty, Opsgenie/JSM, Alertmanager and ifsv close what the trigger of the same dedup key opened; the other destinations carry it as a message headed `[RESOLVED]`.
+PagerDuty, Opsgenie/JSM, Alertmanager, ifsv and ServiceNow close what the trigger of the same dedup key opened; the other destinations carry it as a message headed `[RESOLVED]`.
 
 ## Destinations
 
@@ -157,6 +158,7 @@ A missing key is named when the file is read (`missing field routing_key`, `` `f
 | `gotify` | `POST <url>/message`, `X-Gotify-Key` = the application token | title, body, priority 10 · 8 · 5 · 2, the link as click URL | priority 2 |
 | `syslog` | RFC 5424 over `transport = udp` (default, port 514), `tcp` (octet counting) or `tls` (RFC 5425, port 6514; `ca_file` for a private CA) | `<PRI>1 time host ao pid <event> [ao@32473 event= severity= action= dedup= <fields>] <head — text>`; `format = "cef"` puts a CEF record in the message part | severity notice, `action="resolve"` |
 | `ifsv` | AO's own ICT service management: `via = cli` (`aoex-ifsv incident open \| note \| resolve`, `AO_IFSV_BIN`) or `via = rest` (ifsv's REST API, a service account's session token) | an incident `[AO <event>] <title>` by the channel `alert` (requester: the event's source), impact × urgency high × high critical · high × medium error · medium × medium warning · low × low info, the channel's service, CI (else the event's `ci` field), category (else the event's `category` field) and assignee; one incident per dedup key — a repeat or a new member of a correlated group (moni's `moni.group:<id>`) is a note on it; an `ifsv.*` event is never sent (a loop) | resolves the incident with a note when the last member resolves; before that, a note |
+| `servicenow` | the instance's REST API: `mode = event` (default; Event Management, `POST /api/global/em/jsonv2`) or `mode = incident` (the Table API, `/api/now/table/incident`); `instance` + `username` + `password` (basic) or `token` (OAuth bearer), or `connection` = a prvd connection of type `servicenow` | event: source `AO`, event_class `AO <family>`, node and resource from the `asset` field, metric_name = the trigger, type = the event, message_key = the dedup key, severity 1 critical · 2 error · 4 warning · 5 info (`severity` overrides), the fields, the link and the assignment group in additional_info; incident: `[AO <event>] <title>`, impact/urgency 1/1 critical · 1/2 error · 2/2 warning · 3/3 info (`impact_urgency` overrides), correlation_id = the dedup key, contact type monitoring, the assignment group (`assignment_groups` by family, else `assignment_group`, else the instance's assignment rules), `caller`, `category`, the event's `ci` field as cmdb_ci; one incident per dedup key — a repeat or a new group member is a work note, a lost state finds the open incident by its correlation_id; an acknowledgement in AO is a work note (an alert: `acknowledged`); a `servicenow.*` event or an acknowledgement by `servicenow` is never sent (a loop) | event: severity 0 (Clear) of the same message_key; incident: state 6 with `close_code` (default `Solved (Permanently)`) and close notes — when the last member resolves |
 
 The older `kind = "chat"` with `flavor = slack | mattermost | teams` is the same as the three kinds.
 `channels` notes a Teams URL of an Office 365 connector (`*.webhook.office.com`): Microsoft retires these connectors; a Teams workflow's URL replaces it.
@@ -257,6 +259,34 @@ service = "batch"
 assignee = "ops"
 category = "monitoring"
 ```
+
+### ServiceNow: the two-way link
+
+A `servicenow` channel takes moni's problems through the shipped route `moni-servicenow`; nothing is written to ServiceNow without such a channel.
+The integration account needs the roles `evt_mgmt_integration` (events, mode `event`) or `itil` (incidents, mode `incident`) and read access to `em_alert` / `incident` for the way back.
+
+```toml
+[channel.snow]
+kind = "servicenow"
+connection = "snow-prod"            # a prvd connection of type servicenow, or:
+# instance = "acme.service-now.com"
+# username = "ao.integration"
+# password = "env:AO_SNOW_PASSWORD"
+mode = "incident"                    # event (default) | incident
+assignment_groups = { moni = "Monitoring" }
+# assignment_group = "Service Desk"  # none = the instance's assignment rules
+# severity = { warning = 3 }         # Event Management severity per AO severity
+# impact_urgency = { info = [3, 3] } # incident impact and urgency per AO severity
+# caller = "ao.integration"
+# close_code = "Solved (Permanently)"
+```
+
+The prvd connection lives at `$AO_HOME/config/ntfr/connections/servicenow/<name>.yaml` (else `$AO_HOME/config/connections/servicenow/<name>.yaml`): `instance_url`, `auth_method` (`basic` or `oauth` — client credentials against `/oauth_token.do` with `client_id`), `user`, and the secrets `password` / `client_secret` only as `<secret>_env` or `<secret>_file`.
+
+THE WAY BACK is `aoex ntfr sync tickets` (on a schedule, every minute): for every ticket a `servicenow` channel holds open it reads the incident, or the alert Event Management made of the event (by its message key), keeps its number and state in the notifier's state, and once someone works on it in ServiceNow (an incident In Progress, On Hold or assigned; an alert acknowledged) or it is done there, it acknowledges the AO problem(s) it stands for — once — as `servicenow`, with the number and state as the comment (`ServiceNow INC0010042: In Progress (assigned to Beth Anglin)`), through `aoex moni acknowledge problem` (`AO_MONI_BIN`).
+The AO problem resolves when its check recovers; a ticket closed in ServiceNow before that is said in the comment.
+`sync tickets --dry-run` reads ServiceNow and shows what it would acknowledge; nothing is acknowledged or kept.
+`send --dry-run` shows the request a `servicenow` channel would get (`payloads`: method, URL, body — never a credential).
 
 ## Secrets by reference
 

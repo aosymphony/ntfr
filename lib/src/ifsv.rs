@@ -156,7 +156,7 @@ pub(crate) fn send(s: &Ifsv, name: &str, ev: &Event, st: &mut State) -> Result<S
                 return Ok(format!("updated {id} for {key} ({} member(s))", o.members.len()));
             }
             let id = open(s, ev)?;
-            st.set_open(name, &key, Open { severity: ev.severity, id: Some(id.clone()), at: chrono::Utc::now().timestamp(), members: vec![who] });
+            st.set_open(name, &key, Open { severity: ev.severity, id: Some(id.clone()), at: chrono::Utc::now().timestamp(), members: vec![who], ..Default::default() });
             Ok(format!("opened {id}"))
         }
         Action::Resolve => match st.open_of(name, &key).cloned() {

@@ -23,6 +23,7 @@ topic: commands
 | `events` | the standard events a route names, and the kinds the families raise for each | `--json` |
 | `channels` | the channels, calendars and default routes of the central file — never a secret — and what is wrong with it | `--json` |
 | `show config` | where the central file and the state file are read from | `--json` |
+| `sync tickets` | the ServiceNow tickets of the open problems read back: number and state kept, the AO problem acknowledged once someone works on it there ([`notifications.md`](notifications.md)) | `--channel` (empty = every servicenow channel), `--dry-run`, `--json` |
 | `set policy` | a parameter policy of one command, as its next version ([`policies.md`](policies.md)) | `--command`, `--name`, `--description`, `--dry-run`, `--<param> V` |
 | `get policy` | the stored policies, or one | `--command`, `--name`, `--json` |
 

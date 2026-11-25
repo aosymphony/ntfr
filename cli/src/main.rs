@@ -51,6 +51,11 @@ enum Top {
         #[command(subcommand)]
         cmd: ShowCmd,
     },
+    /// Sync: tickets (read back what a ticketing system made of the open problems).
+    Sync {
+        #[command(subcommand)]
+        cmd: SyncCmd,
+    },
     /// Write the man pages (`aoex-ntfr.1`, `aoex-ntfr-<verb>.1`).
     #[command(hide = true)]
     GenMan {
@@ -69,6 +74,36 @@ enum Top {
 enum ShowCmd {
     /// Where the central file and the state file are read from.
     Config {
+        /// JSON instead of text.
+        #[arg(long)]
+        json: bool,
+    },
+}
+
+#[derive(Subcommand)]
+enum SyncCmd {
+    /// Read back the ServiceNow tickets of the open problems: number and state.
+    ///
+    /// For every ticket a `servicenow` channel holds open (the notifier's
+    /// state): the incident (`mode = "incident"`) or the alert Event
+    /// Management made of the event (`mode = "event"`, found by its
+    /// message key) is read; its number and state are kept, and once
+    /// someone works on it in ServiceNow (an incident In Progress, On Hold
+    /// or assigned, an alert acknowledged) or it is done there, the AO
+    /// problem(s) it stands for are acknowledged — once — by `servicenow`
+    /// with the number and the state as the comment (`aoex moni acknowledge
+    /// problem`; AO_MONI_BIN names another binary). Run it on a schedule
+    /// (every minute). Reads only from ServiceNow. Exit 1 when a ticket
+    /// could not be read or a problem not acknowledged.
+    Tickets {
+        /// The servicenow channel to sync; empty = every one.
+        #[arg(long = "channel", value_name = "NOTIFY_CHANNEL")]
+        channel: Option<String>,
+        /// true = a DRY RUN: ServiceNow is read and what would be
+        /// acknowledged is shown — nothing acknowledged, nothing kept.
+        #[arg(long = "dry-run", value_name = "DRY_RUN", num_args = 0..=1, default_missing_value = "true",
+              action = clap::ArgAction::Set, default_value_t = false)]
+        dry_run: bool,
         /// JSON instead of text.
         #[arg(long)]
         json: bool,
@@ -256,6 +291,7 @@ fn run(cli: Cli) -> Result<ExitCode, String> {
     let path = cli.notify_config.clone().unwrap_or_else(config_path);
     match cli.command {
         Top::Show { cmd: ShowCmd::Config { json } } => config_show(&path, json),
+        Top::Sync { cmd: SyncCmd::Tickets { channel, dry_run, json } } => sync_tickets(&path, channel.as_deref(), dry_run, json),
         Top::GenMan { out } => gen_man(&out).map(|_| ExitCode::SUCCESS),
         Top::GenSpecsCli { out } => gen_specs_cli(&out).map(|_| ExitCode::SUCCESS),
         Top::Notify(NotifyCmd::Channels { json }) => channels(&path, json),
@@ -344,12 +380,21 @@ fn run(cli: Cli) -> Result<ExitCode, String> {
                 to.extend(channels.iter().cloned());
                 to.dedup();
                 let unknown: Vec<&String> = channels.iter().filter(|c| !cfg.channel.contains_key(*c)).collect();
+                // what a destination with a payload of its own would be sent (never a secret)
+                let payloads: serde_json::Map<String, Value> = to
+                    .iter()
+                    .filter_map(|n| match cfg.channel.get(n) {
+                        Some(ntfr_lib::Channel::Servicenow(s)) => Some((n.clone(), ntfr_lib::servicenow::preview(s, &ev))),
+                        _ => None,
+                    })
+                    .collect();
                 let doc = json!({
                     "dry_run": true,
                     "event": ev.name(), "title": ev.title, "text": ev.text, "severity": severity,
                     "action": ev.action.word(), "dedup_key": ev.dedup_key(), "fields": ev.fields, "labels": ev.labels,
                     "decisions": decisions_json(&decisions),
                     "channels": to, "unknown_channels": unknown, "webhook_urls": webhook_urls, "mail_to": mail_to,
+                    "payloads": payloads,
                     "sent": false,
                 });
                 if json {
@@ -360,6 +405,10 @@ fn run(cli: Cli) -> Result<ExitCode, String> {
                         println!("  route {:<24} {}", d.route, d.verdict);
                     }
                     println!("  would go to: {}", if to.is_empty() && webhook_urls.is_empty() && mail_to.is_empty() { "nowhere".to_string() } else { [to.clone(), webhook_urls.clone(), mail_to.clone()].concat().join(", ") });
+                    for (n, p) in &payloads {
+                        println!("  {n}: {} {}", p["method"].as_str().unwrap_or(""), p["url"].as_str().unwrap_or(""));
+                        println!("    {}", p["body"]);
+                    }
                     for u in &unknown {
                         println!("  PROBLEM: no channel `{u}` in {}", path.display());
                     }
@@ -404,7 +453,7 @@ fn run(cli: Cli) -> Result<ExitCode, String> {
             }
             // named channels keep their state too (an ifsv incident's id)
             let st_path = ntfr_lib::state::path();
-            let stateful = names.iter().any(|n| matches!(cfg.channel.get(n), Some(ntfr_lib::Channel::Ifsv(_)) | Some(ntfr_lib::Channel::Alertmanager(_))));
+            let stateful = names.iter().any(|n| matches!(cfg.channel.get(n), Some(ntfr_lib::Channel::Ifsv(_)) | Some(ntfr_lib::Channel::Alertmanager(_)) | Some(ntfr_lib::Channel::Servicenow(_))));
             let ds = if stateful {
                 let (ds, _) = ntfr_lib::state::with(&st_path, chrono::Utc::now().timestamp(), |st| cfg.deliver_with(&ev, &names, st));
                 ds
@@ -438,6 +487,40 @@ fn unrouted(ev: &Event, path: &Path, json: bool, decisions: &[Decision], problem
 
 fn decisions_json(ds: &[Decision]) -> Vec<Value> {
     ds.iter().map(|d| json!({ "route": d.route, "file": d.file.as_ref().map(|p| p.display().to_string()), "verdict": d.verdict, "channels": d.channels })).collect()
+}
+
+/// `sync tickets`: every open ServiceNow ticket read back.
+fn sync_tickets(path: &Path, channel: Option<&str>, dry_run: bool, json: bool) -> Result<ExitCode, String> {
+    let cfg = load(path)?;
+    if let Some(c) = channel {
+        match cfg.channel.get(c) {
+            Some(ntfr_lib::Channel::Servicenow(_)) => {}
+            Some(other) => return Err(format!("--channel {c}: a {} channel, not servicenow", other.kind())),
+            None => return Err(format!("--channel {c}: no channel `{c}` in {}", path.display())),
+        }
+    }
+    let st_path = ntfr_lib::state::path();
+    let ack = |t: &str, a: &str, c: &str| ntfr_lib::servicenow::moni_acknowledge(t, a, c);
+    let rows = if dry_run {
+        let mut st = ntfr_lib::State::read(&st_path);
+        ntfr_lib::servicenow::sync(&cfg, channel, &mut st, true, &ack)
+    } else {
+        ntfr_lib::state::with(&st_path, chrono::Utc::now().timestamp(), |st| ntfr_lib::servicenow::sync(&cfg, channel, st, false, &ack)).0
+    };
+    let failed = rows.iter().any(|r| r.action == "error");
+    if json {
+        println!("{}", json!({ "dry_run": dry_run, "tickets": rows, "ok": !failed }));
+    } else if rows.is_empty() {
+        println!("no open ServiceNow tickets{}", if dry_run { " (dry run)" } else { "" });
+    } else {
+        if dry_run {
+            println!("DRY RUN — nothing acknowledged, nothing kept");
+        }
+        for r in &rows {
+            println!("{:<10} {:<36} {:<14} {:<28} {:<18} {}", r.channel, r.key, r.number.as_deref().unwrap_or("—"), r.state.as_deref().unwrap_or("—"), r.action, r.detail);
+        }
+    }
+    Ok(if failed { ExitCode::from(1) } else { ExitCode::SUCCESS })
 }
 
 fn load(path: &Path) -> Result<Config, String> {

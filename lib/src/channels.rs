@@ -469,10 +469,11 @@ pub enum Channel {
     Gotify(Gotify),
     Syslog(Syslog),
     Ifsv(Ifsv),
+    Servicenow(crate::servicenow::Servicenow),
 }
 
 /// Every `kind`, for the messages that list them.
-pub const KINDS: &str = "smtp | webhook | slack | teams | mattermost | matrix | pagerduty | opsgenie | alertmanager | twilio | sns | ntfy | gotify | syslog | ifsv";
+pub const KINDS: &str = "smtp | webhook | slack | teams | mattermost | matrix | pagerduty | opsgenie | alertmanager | twilio | sns | ntfy | gotify | syslog | ifsv | servicenow";
 
 impl Channel {
     pub fn kind(&self) -> &'static str {
@@ -493,12 +494,13 @@ impl Channel {
             Channel::Gotify(_) => "gotify",
             Channel::Syslog(_) => "syslog",
             Channel::Ifsv(_) => "ifsv",
+            Channel::Servicenow(_) => "servicenow",
         }
     }
 
     /// Does it close what a trigger opened (`Action::Resolve`)?
     pub fn resolves(&self) -> bool {
-        matches!(self, Channel::Pagerduty(_) | Channel::Opsgenie(_) | Channel::Alertmanager(_) | Channel::Ifsv(_))
+        matches!(self, Channel::Pagerduty(_) | Channel::Opsgenie(_) | Channel::Alertmanager(_) | Channel::Ifsv(_) | Channel::Servicenow(_))
     }
 
     /// Where it delivers, without a secret (a referenced URL shows its
@@ -527,6 +529,7 @@ impl Channel {
                 Via::Cli => format!("incident via {}", s.bin.as_deref().unwrap_or("aoex-ifsv")),
                 Via::Rest => format!("incident via {}", shown_url(s.url.as_deref().unwrap_or("?"))),
             },
+            Channel::Servicenow(s) => s.target(),
         }
     }
 
@@ -599,6 +602,7 @@ impl Channel {
                     out.push("`address` (host:port) is missing".into());
                 }
             }
+            Channel::Servicenow(_) => {}
             Channel::Ifsv(s) => {
                 secret(&mut out, "token", s.token.as_ref());
                 if s.via == Via::Rest && s.url.is_none() {
@@ -612,6 +616,9 @@ impl Channel {
         if let Channel::Alertmanager(a) = self {
             secret(&mut out, "token", a.token.as_ref());
             secret(&mut out, "password", a.password.as_ref());
+        }
+        if let Channel::Servicenow(s) = self {
+            out.extend(s.problems());
         }
         if let Channel::Gotify(g) = self {
             secret(&mut out, "token", Some(&g.token));
@@ -687,6 +694,7 @@ pub fn send_with(c: &Channel, name: &str, ev: &Event, st: &mut State) -> Result<
         Channel::Gotify(g) => crate::push::gotify(g, ev),
         Channel::Syslog(s) => crate::syslog::send(s, ev),
         Channel::Ifsv(s) => crate::ifsv::send(s, name, ev, st),
+        Channel::Servicenow(s) => crate::servicenow::send(s, name, ev, st),
     }
 }
 

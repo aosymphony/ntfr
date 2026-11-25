@@ -15,7 +15,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::Severity;
 
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 pub struct Open {
     pub severity: Severity,
     /// the far end's id (an ifsv incident `INC-7`)
@@ -27,6 +27,20 @@ pub struct Open {
     /// it ends when the last of them resolves.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub members: Vec<String>,
+    /// What a ticketing system calls it (a ServiceNow `INC0010001` or
+    /// `Alert0010001`) and the state it stands in there — read back by
+    /// `sync tickets`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub number: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub remote_state: Option<String>,
+    /// The record's id in the far end's second table (a ServiceNow alert's
+    /// sys_id, which Event Management creates from the event).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub remote_id: Option<String>,
+    /// What `sync tickets` applied to the AO problem already (`acknowledged`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub synced: Option<String>,
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]

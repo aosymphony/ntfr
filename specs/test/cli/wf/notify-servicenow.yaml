@@ -1,0 +1,85 @@
+# AO workflow — scenario: notify-servicenow
+#
+# THE TWO-WAY SERVICENOW LINK against a FAKE instance (fixtures/servicenow/
+# fake.py: the Table API and the Event Management inbound API with the
+# documented answers — no ServiceNow instance is reachable from the lab) and
+# a stand-in aoex-moni that records its calls (AO_MONI_BIN). The shipped
+# route moni-servicenow sends nowhere without a servicenow channel; the dry
+# run shows the payload and sends nothing; a moni problem opens ONE incident
+# (impact/urgency from the severity, the family's assignment group), a repeat
+# is a work note; `sync tickets --dry-run` reads the ticket and acknowledges
+# nothing; `sync tickets` keeps its number and state and acknowledges the AO
+# problem once, by servicenow, with INC0010042 and In Progress as the comment;
+# the resolution resolves the incident (state 6). Event mode posts the event
+# and clears it. The password never appears in an output or a request body.
+name: notify-servicenow
+description: |-
+  Scenario: ntfr's servicenow channel against a fake instance — route moni-servicenow, dry-run payload, incident opened once, sync tickets acknowledges the AO problem with number and state, resolution, event mode; negatives: plain secret, unknown and wrong channel.
+runner: shell
+variables:
+  FIXTURES: ''  # the committed fixtures dir (servicenow/fake.py, servicenow/aoex-moni). Required.
+  SCRATCH: ''   # the fake's port and requests, the configuration, the state. Required.
+sandbox:
+  env:
+    SCRATCH: $CASE_TMP
+    AO_NOTIFY_CONFIG: $CASE_TMP/config/ntfr/notify.toml
+    AO_NOTIFY_ROUTES_DIR: $CASE_TMP/config
+    AO_NOTIFY_STATE: $CASE_TMP/state/notify-state.json
+    AO_NOTIFY_TEST_SN_PW: sn-secret-pw-77
+    MONI_CALLS: $CASE_TMP/moni.calls
+tier: journey-fake
+tasks:
+- name: two-way-incident
+  command: >-
+    set -e;
+    mkdir -p "${SCRATCH}/config/ntfr";
+    printf '[channel.hook]\nkind = "webhook"\nurl = "http://127.0.0.1:9/none"\n' > "${AO_NOTIFY_CONFIG}";
+    aoex ntfr routes --family moni > "${SCRATCH}/none.out";
+    grep -qE '^  ao:moni-servicenow +inherited +moni\.problem\.\* .*→ kind:servicenow' "${SCRATCH}/none.out";
+    aoex ntfr send --event moni.problem.opened --severity critical --title 'disk full on h1' --field trigger=disk --field asset=h1 --json > "${SCRATCH}/none.json";
+    python3 -c 'import json,sys; v=json.load(open(sys.argv[1])); assert v["delivered"]==[], v; d={x["route"]: x["verdict"] for x in v["decisions"]}; assert d.get("ao:moni-servicenow")=="no channel of kind servicenow", d' "${SCRATCH}/none.json";
+    python3 "${FIXTURES}/servicenow/fake.py" "${SCRATCH}/sn.port" "${SCRATCH}/sn" & s1=$!;
+    trap 'kill $s1 2>/dev/null' EXIT;
+    for i in $(seq 1 100); do test -s "${SCRATCH}/sn.port" && break; sleep 0.1; done;
+    printf '[channel.snow]\nkind = "servicenow"\nmode = "incident"\ninstance = "http://127.0.0.1:%s"\nusername = "ao.integration"\npassword = "env:AO_NOTIFY_TEST_SN_PW"\nassignment_groups = { moni = "Monitoring" }\nretries = 0\n' "$(cat "${SCRATCH}/sn.port")" > "${AO_NOTIFY_CONFIG}";
+    aoex ntfr send --event moni.problem.opened --severity critical --title 'disk full on h1' --field trigger=disk --field asset=h1 --dry-run --json > "${SCRATCH}/dry.json";
+    python3 -c 'import json,sys; v=json.load(open(sys.argv[1])); p=v["payloads"]["snow"]; assert v["sent"] is False and p["method"]=="POST" and p["url"].endswith("/api/now/table/incident"), v; b=p["body"]; assert (b["impact"], b["urgency"], b["assignment_group"], b["correlation_id"])==("1","1","Monitoring","moni.problem:disk/h1"), b' "${SCRATCH}/dry.json";
+    test ! -e "${SCRATCH}/sn" || test -z "$(ls "${SCRATCH}/sn")";
+    aoex ntfr send --event moni.problem.opened --severity critical --title 'disk full on h1' --field trigger=disk --field asset=h1 --json > "${SCRATCH}/open.json";
+    python3 -c 'import json,sys; v=json.load(open(sys.argv[1])); assert [(d["channel"], d["ok"], d["detail"]) for d in v["delivered"]]==[("snow", True, "opened INC0010042")], v' "${SCRATCH}/open.json";
+    aoex ntfr send --event moni.problem.escalated --severity critical --title 'disk full on h1' --field trigger=disk --field asset=h1 --json > "${SCRATCH}/again.json";
+    python3 -c 'import json,sys; v=json.load(open(sys.argv[1])); assert v["delivered"][0]["detail"].startswith("updated INC0010042"), v' "${SCRATCH}/again.json";
+    export AO_MONI_BIN="${FIXTURES}/servicenow/aoex-moni";
+    aoex ntfr sync tickets --dry-run --json > "${SCRATCH}/sync-dry.json";
+    python3 -c 'import json,sys; v=json.load(open(sys.argv[1])); t=v["tickets"]; assert v["dry_run"] and [(x["number"], x["action"]) for x in t]==[("INC0010042","would acknowledge")], v' "${SCRATCH}/sync-dry.json";
+    test ! -e "${MONI_CALLS}";
+    aoex ntfr sync tickets --json > "${SCRATCH}/sync.json";
+    python3 -c 'import json,sys; v=json.load(open(sys.argv[1])); t=v["tickets"][0]; assert v["ok"] and (t["number"], t["state"], t["action"])==("INC0010042","In Progress","acknowledge"), v' "${SCRATCH}/sync.json";
+    grep -qx 'acknowledge problem --trigger disk --asset h1 --comment ServiceNow INC0010042: In Progress (assigned to Beth Anglin) --by servicenow' "${MONI_CALLS}";
+    aoex ntfr sync tickets --channel snow --json > "${SCRATCH}/sync2.json";
+    test "$(wc -l < "${MONI_CALLS}")" -eq 1;
+    aoex ntfr send --event moni.problem.acknowledged --severity critical --title 'disk full on h1' --field trigger=disk --field asset=h1 --field by=servicenow --json > "${SCRATCH}/back.json";
+    python3 -c 'import json,sys; v=json.load(open(sys.argv[1])); assert v["delivered"][0]["detail"].startswith("not sent"), v' "${SCRATCH}/back.json";
+    aoex ntfr send --event moni.problem.resolved --severity info --title 'disk ok on h1' --field trigger=disk --field asset=h1 --json > "${SCRATCH}/resolve.json";
+    python3 -c 'import json,sys; v=json.load(open(sys.argv[1])); assert v["delivered"][0]["detail"]=="resolved INC0010042", v' "${SCRATCH}/resolve.json";
+    python3 -c 'import json,sys,glob; r=[open(f).read() for f in sorted(glob.glob(sys.argv[1]+"/*.req"))]; heads=[x.split("\n")[0].split("?")[0] for x in r]; assert heads.count("POST /api/now/table/incident")==1, heads; last=json.loads(r[-1].split("\n\n",1)[1]); assert heads[-1].startswith("PATCH /api/now/table/incident/") and last["state"]=="6", (heads, last); assert not any("sn-secret-pw-77" in x for x in r)' "${SCRATCH}/sn";
+    ! grep -rq 'sn-secret-pw-77' "${SCRATCH}"/*.json "${SCRATCH}/state"
+- name: event-mode-and-negatives
+  command: >-
+    set -e;
+    mkdir -p "${SCRATCH}/config/ntfr";
+    python3 "${FIXTURES}/servicenow/fake.py" "${SCRATCH}/sn2.port" "${SCRATCH}/sn2" & s1=$!;
+    trap 'kill $s1 2>/dev/null' EXIT;
+    for i in $(seq 1 100); do test -s "${SCRATCH}/sn2.port" && break; sleep 0.1; done;
+    printf '[channel.snow]\nkind = "servicenow"\ninstance = "http://127.0.0.1:%s"\nusername = "ao.integration"\npassword = "env:AO_NOTIFY_TEST_SN_PW"\nretries = 0\n[channel.hook]\nkind = "webhook"\nurl = "http://127.0.0.1:9/none"\n' "$(cat "${SCRATCH}/sn2.port")" > "${AO_NOTIFY_CONFIG}";
+    aoex ntfr send --event moni.problem.opened --severity warning --title 'cpu high on h2' --field trigger=cpu --field asset=linux#h2 --json > "${SCRATCH}/ev.json";
+    python3 -c 'import json,sys; v=json.load(open(sys.argv[1])); assert v["delivered"][0]["ok"] and v["delivered"][0]["detail"].startswith("event sent"), v' "${SCRATCH}/ev.json";
+    aoex ntfr send --event moni.problem.resolved --severity info --title 'cpu ok on h2' --field trigger=cpu --field asset=linux#h2 --json > "${SCRATCH}/clear.json";
+    python3 -c 'import json,sys,glob; r=[open(f).read() for f in sorted(glob.glob(sys.argv[1]+"/*.req"))]; recs=[json.loads(x.split("\n\n",1)[1])["records"][0] for x in r]; assert [x["severity"] for x in recs]==["4","0"] and recs[0]["node"]=="h2" and recs[0]["message_key"]=="moni.problem:cpu/linux#h2", recs' "${SCRATCH}/sn2";
+    if aoex ntfr sync tickets --channel nope > "${SCRATCH}/neg1.out" 2>&1; then exit 1; fi;
+    grep -q 'no channel `nope`' "${SCRATCH}/neg1.out";
+    if aoex ntfr sync tickets --channel hook > "${SCRATCH}/neg2.out" 2>&1; then exit 1; fi;
+    grep -q 'a webhook channel, not servicenow' "${SCRATCH}/neg2.out";
+    printf '[channel.snow]\nkind = "servicenow"\ninstance = "acme.service-now.com"\nusername = "u"\npassword = "plain-pw"\n' > "${AO_NOTIFY_CONFIG}";
+    if aoex ntfr channels > "${SCRATCH}/neg3.out" 2>&1; then exit 1; fi;
+    grep -q 'password is a secret' "${SCRATCH}/neg3.out"

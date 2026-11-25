@@ -11,4 +11,5 @@ notify-config-place  journey       wf/notify-config-place.yaml
 notify-hlth-route    journey-fake  wf/notify-hlth-route.yaml
 notify-migr-route    journey-fake  wf/notify-migr-route.yaml
 notify-routes        journey       wf/notify-routes.yaml
+notify-servicenow    journey-fake  wf/notify-servicenow.yaml
 notify               journey       wf/notify.yaml
