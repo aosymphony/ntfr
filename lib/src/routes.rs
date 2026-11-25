@@ -15,7 +15,15 @@
 //! throttle = "5m"                   # at most one message per key per 5 minutes
 //! throttle_key = ["run"]            # the fields of the key (default: event + subject)
 //! channels = ["oncall-pd", "ops-mail"]
+//! channel_kinds = ["alertmanager"]  # and every channel of these kinds the
+//!                                   #   central file has (none: nowhere, no problem)
 //! ```
+//!
+//! THE SHIPPED ROUTES ([`builtin_routes`]) join family ao's layer unless the
+//! central file has a route of the same name; a family's file replaces one
+//! by name or switches it off (`off = true`). `migr-alertmanager` sends
+//! every `migr.*` event to every `alertmanager` channel there is — none
+//! configured, it sends nowhere and says nothing.
 //!
 //! An event pattern is a glob over the event's full name (`wfen.run.failed`)
 //! or its kind (`run.failed`); a standard event ([`crate::STANDARD_EVENTS`])
@@ -98,6 +106,42 @@ pub struct Route {
     /// a family's: switch off the lower layer's route of this `name`
     #[serde(default)]
     pub off: bool,
+    /// every channel of these kinds (`alertmanager`, `pagerduty`, …) the
+    /// central file has, besides `channels`; none of them configured is no
+    /// problem — the route then sends nowhere
+    #[serde(default)]
+    pub channel_kinds: Vec<String>,
+}
+
+/// The channel kinds a route's `channel_kinds` may name.
+pub const CHANNEL_KINDS: &[&str] = &["smtp", "webhook", "chat", "slack", "teams", "mattermost", "matrix", "pagerduty", "opsgenie", "alertmanager", "twilio", "sns", "ntfy", "gotify", "syslog", "ifsv"];
+
+/// THE ROUTES THE NOTIFIER SHIPS: they join family ao's layer unless the
+/// central file has a route of the same name, and a family's file replaces
+/// or switches one off by name.
+///
+/// - `migr-alertmanager`: every `migr.*` event to every `alertmanager`
+///   channel of the central file (the migration family's events in
+///   Prometheus Alertmanager; none configured = nowhere, silently).
+pub fn builtin_routes() -> Vec<Route> {
+    vec![Route {
+        name: Some("migr-alertmanager".into()),
+        events: vec!["migr.*".into()],
+        channel_kinds: vec!["alertmanager".into()],
+        ..Default::default()
+    }]
+}
+
+/// Family ao's layer: the central file's routes, then the shipped ones it
+/// does not name.
+pub fn defaults_layer(cfg_routes: &[Route]) -> Vec<Route> {
+    let mut out = cfg_routes.to_vec();
+    for b in builtin_routes() {
+        if !cfg_routes.iter().any(|r| r.name.is_some() && r.name == b.name) {
+            out.push(b);
+        }
+    }
+    out
 }
 
 /// A glob: `*` any run of characters, `?` one.
@@ -163,6 +207,23 @@ pub fn pattern_matches(pattern: &str, name: &str) -> bool {
 }
 
 impl Route {
+    /// The channels it sends to in `cfg`: `channels`, then every channel of
+    /// a `channel_kinds` kind (by name), each once.
+    pub fn channels_in(&self, cfg: &Config) -> Vec<String> {
+        let mut out = self.channels.clone();
+        for (n, c) in &cfg.channel {
+            if self.channel_kinds.iter().any(|k| k == c.kind()) && !out.contains(n) {
+                out.push(n.clone());
+            }
+        }
+        out
+    }
+
+    /// `a, b, kind:alertmanager` — what it names, for a listing.
+    pub fn targets_text(&self) -> String {
+        self.channels.iter().cloned().chain(self.channel_kinds.iter().map(|k| format!("kind:{k}"))).collect::<Vec<_>>().join(", ")
+    }
+
     /// `name`, else `#<n>` (its place in its file, from 1)
     pub fn label(&self, index: usize) -> String {
         self.name.clone().unwrap_or_else(|| format!("#{}", index + 1))
@@ -409,8 +470,13 @@ pub(crate) fn route_problems(routes: &[Route], layer: &str, cfg: &Config, is_ao:
         if r.events.is_empty() {
             out.push(format!("{at}: names no events"));
         }
-        if r.channels.is_empty() {
+        if r.channels.is_empty() && r.channel_kinds.is_empty() {
             out.push(format!("{at}: names no channels"));
+        }
+        for k in &r.channel_kinds {
+            if !CHANNEL_KINDS.contains(&k.as_str()) {
+                out.push(format!("{at}: channel kind `{k}`: {}", CHANNEL_KINDS.join(" | ")));
+            }
         }
         for ch in &r.channels {
             if !cfg.channel.contains_key(ch) {
@@ -534,7 +600,7 @@ impl<'c> Effective<'c> {
     /// layer is left out — the defaults still deliver.
     pub fn load(cfg: &'c Config, family: &str, product: Option<&str>) -> Result<Self, String> {
         let central = cfg.path.clone().unwrap_or_else(crate::config_path);
-        let mut e = Effective { cfg, layers: vec![Layer { family: "ao".into(), role: "ao", path: cfg.path.clone(), routes: cfg.route.clone() }], problems: Vec::new(), state_path: state::path() };
+        let mut e = Effective { cfg, layers: vec![Layer { family: "ao".into(), role: "ao", path: cfg.path.clone(), routes: defaults_layer(&cfg.route) }], problems: Vec::new(), state_path: state::path() };
         let add = |fam: &str, role: &'static str, e: &mut Effective| {
             let p = family_routes_path(&central, fam);
             match FamilyRoutes::read(&p, &central.display().to_string()) {
@@ -599,7 +665,12 @@ impl<'c> Effective<'c> {
         let resolve = ev.action == Action::Resolve;
         let mut out = Vec::new();
         for r in matching {
-            let mut d = Decision { route: r.label(), file: r.path.clone(), verdict: "sent".into(), channels: r.route.channels.clone() };
+            let mut d = Decision { route: r.label(), file: r.path.clone(), verdict: "sent".into(), channels: r.route.channels_in(self.cfg) };
+            if d.channels.is_empty() {
+                d.verdict = format!("no channel of kind {}", r.route.channel_kinds.join(" | "));
+                out.push(d);
+                continue;
+            }
             if r.status != Status::Forced && Some(r.rank) != top {
                 d.verdict = format!("shadowed by {}", self.layers[top.unwrap_or(0)].family);
                 d.channels.clear();
@@ -772,6 +843,41 @@ forced = true
     fn monday_10() -> DateTime<Utc> {
         // Monday 2026-11-02 10:00 Berlin = 09:00 UTC
         Utc.with_ymd_and_hms(2026, 11, 2, 9, 0, 0).unwrap()
+    }
+
+    #[test]
+    fn the_shipped_migr_route_reaches_every_alertmanager_and_is_silent_without_one() {
+        // no alertmanager channel: the route takes the event and sends it nowhere, no problem
+        let none = Config::parse("[channel.mail]\nkind = \"webhook\"\nurl = \"http://127.0.0.1:1/m\"\n").unwrap();
+        assert!(none.problems().is_empty());
+        let layers = vec![Layer { family: "ao".into(), role: "ao", path: None, routes: defaults_layer(&none.route) }, layer("migr", "family", "")];
+        let e = Effective::with_layers(&none, layers, PathBuf::from("/nonexistent/state.json"));
+        let ev = Event::new("migr", "job.failed", Severity::Critical, "x");
+        let mut st = State::default();
+        let d = e.decide(&ev, monday_10(), &mut st, true);
+        assert_eq!(d.len(), 1);
+        assert_eq!((d[0].route.as_str(), d[0].verdict.as_str()), ("ao:migr-alertmanager", "no channel of kind alertmanager"));
+        assert!(d[0].channels.is_empty());
+        // two alertmanagers: both, by name; another family's event: not this route
+        let two = Config::parse("[channel.am-b]\nkind = \"alertmanager\"\nurl = \"http://127.0.0.1:1\"\n[channel.am-a]\nkind = \"alertmanager\"\nurl = \"http://127.0.0.1:2\"\n[channel.mail]\nkind = \"webhook\"\nurl = \"http://127.0.0.1:1/m\"\n").unwrap();
+        let layers = vec![Layer { family: "ao".into(), role: "ao", path: None, routes: defaults_layer(&two.route) }];
+        let e = Effective::with_layers(&two, layers.clone(), PathBuf::from("/nonexistent/state.json"));
+        assert_eq!(sent(&e, &ev, monday_10()), vec!["am-a", "am-b"]);
+        assert!(sent(&e, &Event::new("wfen", "run.failed", Severity::Critical, "x"), monday_10()).is_empty());
+        // a resolution goes the same way
+        let done = Event::new("migr", "job.succeeded", Severity::Info, "x").action(Action::Resolve);
+        assert_eq!(sent(&e, &done, monday_10()), vec!["am-a", "am-b"]);
+        // the family switches it off by name; the central file replaces it by name
+        let mut off = layers.clone();
+        off.push(layer("migr", "family", "[[route]]\nname = \"migr-alertmanager\"\noff = true\n"));
+        assert!(sent(&Effective::with_layers(&two, off, PathBuf::from("/x")), &ev, monday_10()).is_empty());
+        let own = Config::parse("[channel.am]\nkind = \"alertmanager\"\nurl = \"http://127.0.0.1:1\"\n[channel.mail]\nkind = \"webhook\"\nurl = \"http://127.0.0.1:1/m\"\n[[route]]\nname = \"migr-alertmanager\"\nevents = [\"migr.job.*\"]\nchannels = [\"mail\"]\n").unwrap();
+        let routes = defaults_layer(&own.route);
+        assert_eq!(routes.len(), 1, "the central file's route of that name replaces the shipped one");
+        assert_eq!(routes[0].channels, vec!["mail"]);
+        // a kind no channel has is refused by name
+        let e = Config::parse("[channel.m]\nkind = \"webhook\"\nurl = \"u\"\n[[route]]\nevents = [\"*\"]\nchannel_kinds = [\"pager\"]\n").unwrap_err();
+        assert!(e.contains("channel kind `pager`"), "{e}");
     }
 
     #[test]

@@ -99,6 +99,12 @@ enum NotifyCmd {
         /// Repeatable.
         #[arg(long = "field", value_name = "NOTIFY_FIELD")]
         fields: Vec<String>,
+        /// A named fact that also IDENTIFIES the alert, KEY=VALUE: a field,
+        /// and an Alertmanager label of its own (`job`, `source`, `target`,
+        /// `phase` — what the trigger and its resolution carry alike, never a
+        /// measured value). Repeatable.
+        #[arg(long = "label", value_name = "NOTIFY_LABEL")]
+        labels: Vec<String>,
         /// Where to look (a GUI link); empty = no link.
         #[arg(long, value_name = "NOTIFY_LINK")]
         link: Option<String>,
@@ -308,10 +314,14 @@ fn run(cli: Cli) -> Result<ExitCode, String> {
                 .dedup(&format!("ntfr.test:{}", ntfr_lib::now_rfc3339()));
             Ok(report(&cfg.deliver(&ev, &names), json))
         }
-        Top::Notify(NotifyCmd::Send { event, title, text, severity, fields, link, action, dedup_key, channels, webhook_urls, mail_to, mail_via, json, dry_run }) => {
+        Top::Notify(NotifyCmd::Send { event, title, text, severity, fields, labels, link, action, dedup_key, channels, webhook_urls, mail_to, mail_via, json, dry_run }) => {
             let (source, kind) = event.split_once('.').filter(|(s, k)| !s.is_empty() && !k.is_empty()).ok_or_else(|| format!("--event {event}: <source>.<kind>, e.g. wfen.run.failed"))?;
             let mut ev = Event::new(source, kind, Severity::parse(&severity)?, &title).text(&text);
             ev = fields_into(ev, &fields)?;
+            for l in &labels {
+                let (k, v) = l.split_once('=').filter(|(k, _)| !k.trim().is_empty()).ok_or_else(|| format!("--label {l}: KEY=VALUE"))?;
+                ev = ev.label(k.trim(), v);
+            }
             if let Some(l) = &link {
                 ev = ev.link(l);
             }
@@ -337,7 +347,7 @@ fn run(cli: Cli) -> Result<ExitCode, String> {
                 let doc = json!({
                     "dry_run": true,
                     "event": ev.name(), "title": ev.title, "text": ev.text, "severity": severity,
-                    "action": ev.action.word(), "dedup_key": ev.dedup_key(), "fields": ev.fields,
+                    "action": ev.action.word(), "dedup_key": ev.dedup_key(), "fields": ev.fields, "labels": ev.labels,
                     "decisions": decisions_json(&decisions),
                     "channels": to, "unknown_channels": unknown, "webhook_urls": webhook_urls, "mail_to": mail_to,
                     "sent": false,
@@ -542,7 +552,7 @@ fn routes(cfg: &Config, path: &Path, family: &str, product: Option<&str>, routes
             if let Some(t) = &x.throttle {
                 sel.push(format!("throttle {t}"));
             }
-            println!("  {:<28} {:<20} {} → {}", r.label(), r.status.word(), sel.join(" · "), x.channels.join(", "));
+            println!("  {:<28} {:<20} {} → {}", r.label(), r.status.word(), sel.join(" · "), x.targets_text());
         }
         if let Some((name, d)) = &decisions {
             println!("{name} now:");
@@ -566,7 +576,7 @@ fn route_json(r: &EffectiveRoute) -> Value {
         "route": r.label(), "name": x.name, "family": r.family, "file": r.path.as_ref().map(|p| p.display().to_string()),
         "status": r.status.word(), "active": r.status.active(), "events": x.events, "min_severity": x.min_severity.word(),
         "runs": x.runs, "commands": x.commands, "cards": x.cards, "when": x.when.word(), "calendar": x.calendar,
-        "throttle": x.throttle, "throttle_key": x.throttle_key, "forced": x.forced, "channels": x.channels,
+        "throttle": x.throttle, "throttle_key": x.throttle_key, "forced": x.forced, "channels": x.channels, "channel_kinds": x.channel_kinds,
     })
 }
 

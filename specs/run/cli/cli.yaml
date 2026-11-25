@@ -185,6 +185,16 @@ commands:
         type: string
         value: NOTIFY_FIELD
         repeatable: true
+      label:
+        help: |-
+          A named fact that also IDENTIFIES the alert, KEY=VALUE:
+          a field, and an Alertmanager label of its own (`job`,
+          `source`, `target`, `phase` — what the trigger and its
+          resolution carry alike, never a measured value).
+          Repeatable
+        type: string
+        value: NOTIFY_LABEL
+        repeatable: true
       link:
         help: |-
           Where to look (a GUI link); empty = no link
@@ -343,6 +353,7 @@ commands:
             - text
             - severity
             - field
+            - label
             - link
             - action
             - dedup-key

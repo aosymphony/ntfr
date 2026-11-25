@@ -104,9 +104,18 @@ pub fn alertmanager_payload(a: &Alertmanager, ev: &Event, opened: Option<Severit
     labels.insert("severity".into(), json!(sev.word()));
     labels.insert("dedup_key".into(), json!(ev.dedup_key()));
     labels.insert("instance".into(), json!(ev.host));
+    // the raiser's identifying fields (never one of the labels above) stand
+    // for the subject: a run id there would tell a trigger from its
+    // resolution in another run
+    let own = ev.label_pairs();
     let subject = ev.subject();
-    if !subject.is_empty() {
+    if !subject.is_empty() && own.is_empty() {
         labels.insert("subject".into(), json!(subject));
+    }
+    for (k, v) in own {
+        if !labels.contains_key(&k) {
+            labels.insert(k, json!(v));
+        }
     }
     for (k, v) in &a.labels {
         labels.insert(k.clone(), json!(v));
@@ -219,6 +228,36 @@ mod tests {
         let r = m.last().json();
         assert_eq!(r[0]["labels"], f[0]["labels"], "the same alert");
         assert!(r[0].get("startsAt").is_none());
+        assert!(st.open.is_empty());
+    }
+
+    #[test]
+    fn label_fields_become_alert_labels_and_stay_the_same_on_the_resolution() {
+        let m = Mock::ok();
+        let a = Alertmanager { url: m.base(), token: None, username: None, password: None, labels: BTreeMap::new(), active_hours: None, timeout_secs: Some(5), retries: None };
+        let c = Channel::Alertmanager(a);
+        let mut st = State::default();
+        let fail = Event::new("migr", "job.failed", Severity::Critical, "x")
+            .label("job", "fs:file:///a->file:///b")
+            .label("phase", "initial")
+            .label("severity", "not-this")
+            .field("run", "r1")
+            .field("value", "3")
+            .dedup("migr.job:fs:file:///a->file:///b:initial");
+        send_with(&c, "am", &fail, &mut st).unwrap();
+        let f = m.last().json();
+        assert_eq!((f[0]["labels"]["job"].as_str(), f[0]["labels"]["phase"].as_str()), (Some("fs:file:///a->file:///b"), Some("initial")));
+        assert_eq!((f[0]["labels"]["family"].as_str(), f[0]["labels"]["severity"].as_str()), (Some("migr"), Some("critical")), "a reserved label is not replaced");
+        assert!(["value", "run", "subject"].iter().all(|k| f[0]["labels"].get(k).is_none()), "a measured value and a run id are annotations");
+        let ok = Event::new("migr", "job.succeeded", Severity::Info, "y")
+            .label("job", "fs:file:///a->file:///b")
+            .label("phase", "initial")
+            .field("run", "r2")
+            .action(Action::Resolve)
+            .dedup("migr.job:fs:file:///a->file:///b:initial");
+        send_with(&c, "am", &ok, &mut st).unwrap();
+        let r = m.last().json();
+        assert_eq!(r[0]["labels"], f[0]["labels"], "the same alert");
         assert!(st.open.is_empty());
     }
 }
