@@ -125,7 +125,9 @@ pub const CHANNEL_KINDS: &[&str] = &["smtp", "webhook", "chat", "slack", "teams"
 /// - `migr-alertmanager`: every `migr.*` event to every `alertmanager`
 ///   channel of the central file (the migration family's events in
 ///   Prometheus Alertmanager; none configured = nowhere, silently).
-/// - `hlth-alertmanager`: every `hlth.*` event (a health check turned warn
+/// - `hlth-alertmanager`: every `hlth.*` event — both scopes, AO health
+///   (`hlth.ao.check.*`) and provider health (`hlth.provider.check.*`); a
+///   family file splits them by those names (a health check turned warn
 ///   or fail, its recovery) the same way.
 /// - `moni-servicenow`: every `moni.problem.*` event (opened, escalated,
 ///   acknowledged, resolved) to every `servicenow` channel of the central
@@ -905,9 +907,12 @@ forced = true
         let two = Config::parse("[channel.am]\nkind = \"alertmanager\"\nurl = \"http://127.0.0.1:1\"\n[channel.mail]\nkind = \"webhook\"\nurl = \"http://127.0.0.1:1/m\"\n").unwrap();
         let layers = vec![Layer { family: "ao".into(), role: "ao", path: None, routes: defaults_layer(&two.route) }];
         let e = Effective::with_layers(&two, layers.clone(), PathBuf::from("/nonexistent/state.json"));
-        let fail = Event::new("hlth", "check.fail", Severity::Critical, "hlth: ao02 ceph:quorum is fail");
+        let fail = Event::new("hlth", "ao.check.fail", Severity::Critical, "hlth: ao02 ceph:quorum is fail");
         assert_eq!(sent(&e, &fail, monday_10()), vec!["am"]);
-        let back = Event::new("hlth", "check.pass", Severity::Info, "x").action(Action::Resolve);
+        let back = Event::new("hlth", "ao.check.pass", Severity::Info, "x").action(Action::Resolve);
+        assert_eq!(sent(&e, &back, monday_10()), vec!["am"]);
+        let prov = Event::new("hlth", "provider.check.fail", Severity::Critical, "hlth: servicenow/prod provider:login is fail");
+        assert_eq!(sent(&e, &prov, monday_10()), vec!["am"], "both scopes take the shipped route");
         assert_eq!(sent(&e, &back, monday_10()), vec!["am"]);
         // only hlth's events: migr's go their own route, wfen's none of them
         assert!(sent(&e, &Event::new("wfen", "run.failed", Severity::Critical, "x"), monday_10()).is_empty());
@@ -942,6 +947,22 @@ forced = true
         let mut off = layers;
         off.push(layer("moni", "family", "[[route]]\nname = \"moni-servicenow\"\noff = true\n"));
         assert!(sent(&Effective::with_layers(&sn, off, PathBuf::from("/x")), &ev, monday_10()).is_empty());
+    }
+
+    #[test]
+    fn hlths_two_scopes_go_their_own_ways() {
+        // the family file switches the shipped route off and sends AO health
+        // to the platform's on-call, provider health to the estate's operations
+        let c = Config::parse("[channel.oncall]\nkind = \"alertmanager\"\nurl = \"http://127.0.0.1:1\"\n[channel.ops]\nkind = \"webhook\"\nurl = \"http://127.0.0.1:1/ops\"\n").unwrap();
+        let mut layers = vec![Layer { family: "ao".into(), role: "ao", path: None, routes: defaults_layer(&c.route) }];
+        layers.push(layer("hlth", "family", "[[route]]\nname = \"hlth-alertmanager\"\noff = true\n[[route]]\nname = \"platform-oncall\"\nevents = [\"hlth.ao.*\"]\nchannels = [\"oncall\"]\n[[route]]\nname = \"estate-operations\"\nevents = [\"hlth.provider.*\"]\nchannels = [\"ops\"]\n"));
+        let e = Effective::with_layers(&c, layers, PathBuf::from("/x"));
+        assert_eq!(sent(&e, &Event::new("hlth", "ao.check.fail", Severity::Critical, "x"), monday_10()), vec!["oncall"]);
+        assert_eq!(sent(&e, &Event::new("hlth", "provider.check.fail", Severity::Critical, "x"), monday_10()), vec!["ops"]);
+        assert_eq!(sent(&e, &Event::new("hlth", "provider.check.pass", Severity::Info, "x").action(Action::Resolve), monday_10()), vec!["ops"], "the recovery goes where the alert went");
+        // negative: neither scope's route takes the other's events
+        assert!(!event_matches("hlth.ao.*", "hlth", "provider.check.fail"));
+        assert!(!event_matches("hlth.provider.*", "hlth", "ao.check.warn"));
     }
 
     #[test]

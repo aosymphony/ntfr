@@ -93,8 +93,8 @@ The notifier ships routes of its own; they join family ao's layer unless the cen
 | route | events | channels | about |
 |---|---|---|---|
 | `migr-alertmanager` | `migr.*` | `channel_kinds = ["alertmanager"]` | the migration family's events in Prometheus Alertmanager: every `alertmanager` channel of the central file; none configured, nothing is sent and nothing is said |
-| `hlth-alertmanager` | `hlth.*` | `channel_kinds = ["alertmanager"]` | the platform's health in Prometheus Alertmanager: a check turned warn or fail (`hlth.check.warn`, `hlth.check.fail`) and its recovery (`hlth.check.pass`, a resolution); every `alertmanager` channel of the central file; none configured, nothing is sent and nothing is said |
 | `moni-servicenow` | `moni.problem.*` | `channel_kinds = ["servicenow"]` | moni's problems (opened, escalated, acknowledged, resolved) in ServiceNow, as Event Management events or incidents: every `servicenow` channel of the central file; none configured, nothing is written to ServiceNow and nothing is said |
+| `hlth-alertmanager` | `hlth.*` | `channel_kinds = ["alertmanager"]` | health in Prometheus Alertmanager, both scopes: AO health (`hlth.ao.check.warn`, `hlth.ao.check.fail`, the recovery `hlth.ao.check.pass`, a resolution) and provider health (`hlth.provider.check.*`); every `alertmanager` channel of the central file; none configured, nothing is sent and nothing is said; hlth's family file sends each scope its own way by those names (`hlth.ao.*` to the platform's on-call, `hlth.provider.*` to the estate's operations) |
 
 The Alertmanager URL is the `url` of a `[channel.<name>]` with `kind = "alertmanager"` in the central file:
 
