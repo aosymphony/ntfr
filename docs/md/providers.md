@@ -7,6 +7,9 @@ topic: providers
 
 *The outside systems the shared notifier delivers to, and how it reaches them. ntfr keeps no provider catalogue of its own (no `specs/provision/providers.yaml`) and provisions nothing: every destination is a `[channel.<name>]` of the central file, and the far side is the operator's own service. Every key per kind: [`notifications.md`](notifications.md).*
 
+- Each destination product is declared in one manifest part: `specs/providers/<provider>.yaml`, over the point `ntfr.channel` of `specs/extension-points.yaml`; both are written by `scripts/gen-providers.py` and checked by `aoex prvd check`, and the family's Providers window shows them by class.
+- Every part is `partial`: no destination has a recorded run against a real system (see *How they are checked*).
+
 ## The destinations
 
 | Kind | Reaches | Transport |

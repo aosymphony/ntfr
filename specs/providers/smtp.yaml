@@ -1,0 +1,23 @@
+# ntfr's manifest part for this provider (ao/docs/md/provider-concept.md
+# §2.3): what ntfr does with the outside system for ITS purpose — delivering
+# a notification to it. WRITTEN BY scripts/gen-providers.py — edit the
+# script, not this file. Checked by `aoex prvd check`. `state: partial` =
+# wired, proven against a mock, a stand-in or an unrecorded live check only;
+# the note says which.
+provider: smtp
+title: "SMTP mail servers"
+vendor: "the IETF (RFC 5321) — Postfix, Exchange, any relay"
+what: "a text mail per event through a mail server"
+class: messaging
+version: 0.1.0
+state: partial
+licence: Proprietary
+contributes:
+  - point: ntfr.channel@1
+    name: smtp
+    load: builtin
+    crate: ntfr-lib
+    operations: [send, test]
+    edition: tiny
+    state: partial
+    note: "`kind = \"smtp\"` — SMTP with `tls = none | starttls | tls` and AUTH PLAIN; `send --mail-to` reaches one ad hoc; the scenario notify delivers to a local SMTP sink (fixtures/notify/sink.py), or to a mailpit when MAILPIT_SMTP is set; scripts/notify-live.sh checks it against mailpit in a container on the loopback; the script is no gate scenario and no run of it is on record, so it does not count as proven"
