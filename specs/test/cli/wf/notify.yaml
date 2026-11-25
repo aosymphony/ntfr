@@ -8,7 +8,8 @@
 # loopback ports). With MAILPIT_SMTP=host:port and MAILPIT_API=http://…
 # set, the mail goes to a mailpit instead and is read back through its API.
 # Routes pick the channels by event and severity; a plain secret in the
-# configuration is refused; an event no route names goes nowhere.
+# configuration is refused; an event no route names goes nowhere (an event
+# outside every shipped route too: moni.problem.* has ao:moni-servicenow).
 name: notify
 description: |-
   Scenario: aoex ntfr — mail, webhook and chat channels against local sinks (or mailpit), routes by event and severity, secrets by reference.
@@ -78,7 +79,7 @@ tasks:
     aoex ntfr send --event moni.problem.opened --severity critical --title 'disk full on h1' --json > "${SCRATCH}/crit.json";
     grep -q '"channel":"ops-chat"' "${SCRATCH}/crit.json";
     grep -l '"text":"\[CRITICAL\] disk full on h1"' "${SCRATCH}"/http/*.json > /dev/null;
-    aoex ntfr send --event moni.problem.opened --severity warning --title 'quiet' > "${SCRATCH}/unrouted.out";
+    aoex ntfr send --event wfen.schedule.missed --severity warning --title 'quiet' > "${SCRATCH}/unrouted.out";
     grep -q 'no route sends it anywhere' "${SCRATCH}/unrouted.out";
     aoex ntfr send --event wfen.sla.breached --severity error --title adhoc --webhook-url "http://127.0.0.1:${HP}/adhoc" --mail-to oncall@scenario.test > "${SCRATCH}/adhoc.out";
     grep -qE '^webhook-url-1 +webhook +ok' "${SCRATCH}/adhoc.out";
