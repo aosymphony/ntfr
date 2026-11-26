@@ -21,7 +21,7 @@ toml = "0.8"
 ureq = { version = "3", default-features = false, features = ["rustls-no-provider", "rustls-webpki-roots"] }
 # THE AO TLS provider (aws-lc-rs: hybrid post-quantum key exchange
 # X25519MLKEM768 first, ML-DSA verification) for every TLS leg here
-fndn-tls = { git = "https://github.com/aosymphony/fndn.git", tag = "v1.1.10" }
+fndn-tls = { git = "https://github.com/aosymphony/fndn.git", tag = "v1.1.11" }
 # SMTP and syslog over TLS (STARTTLS or implicit)
 rustls = { version = "0.23.44", default-features = false, features = ["aws_lc_rs", "prefer-post-quantum", "std", "tls12", "logging"] }
 webpki-roots = "0.26"
@@ -32,5 +32,5 @@ chrono = { version = "0.4", default-features = false, features = ["clock", "std"
 chrono-tz = "0.10"
 
 [dev-dependencies]
-fndn-tls = { git = "https://github.com/aosymphony/fndn.git", tag = "v1.1.10", features = ["testkit"] }
+fndn-tls = { git = "https://github.com/aosymphony/fndn.git", tag = "v1.1.11", features = ["testkit"] }
 tempfile = "3"
