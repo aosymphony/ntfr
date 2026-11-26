@@ -71,5 +71,5 @@ tasks:
     test "$rc" = 1 && grep -q 'PROBLEM: .*config/moni/notify.toml: \[channel.…\] belongs in the central file' "${SCRATCH}/bad.out"
     && grep -qE '^  ao:failures +' "${SCRATCH}/bad.out"
     && printf '[[route]]\nname = "x"\nevents = ["run.failed"]\nchannels = ["nope"]\nforced = true\n' > "${SCRATCH}/candidate.toml"
-    && rc=0 && aoex ntfr routes --family wfen --routes-file "${SCRATCH}/candidate.toml" > "${SCRATCH}/cand.out" || rc=$?;
+    || exit 1; rc=0; aoex ntfr routes --family wfen --routes-file "${SCRATCH}/candidate.toml" > "${SCRATCH}/cand.out" || rc=$?;
     test "$rc" = 1 && grep -q 'no channel `nope`' "${SCRATCH}/cand.out" && grep -q '`forced` is family ao.s only' "${SCRATCH}/cand.out"

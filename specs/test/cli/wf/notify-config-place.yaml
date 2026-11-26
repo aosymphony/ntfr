@@ -25,7 +25,7 @@ tasks:
     mkdir -p "$AO_HOME/config/ao";
     printf '[channel.hook]\nkind = "webhook"\nurl = "http://127.0.0.1:9/ao"\n\n[[route]]\nevents = ["run.failed"]\nchannels = ["hook"]\n' > "$AO_HOME/config/ao/notify.toml";
     aoex ntfr show config > "${SCRATCH}/show.out";
-    grep -q "config/ntfr/notify.toml (none)" "${SCRATCH}/show.out" && grep -q "state/ntfr/notify-state.json" "${SCRATCH}/show.out";
+    grep -q "config/ntfr/notify.toml (none)" "${SCRATCH}/show.out" && grep -q "state/ntfr/notify-state.json" "${SCRATCH}/show.out" || exit 1;
     if grep -q "config/ao/" "${SCRATCH}/show.out"; then echo "family ao's file is named" >&2; exit 1; fi;
     aoex ntfr channels > "${SCRATCH}/none.out";
     grep -q "config/ntfr/notify.toml: none" "${SCRATCH}/none.out";
@@ -39,6 +39,6 @@ tasks:
     aoex ntfr show config > "${SCRATCH}/show2.out";
     grep -q "in force  .*config/ntfr/notify.toml$" "${SCRATCH}/show2.out";
     aoex ntfr channels > "${SCRATCH}/new.out";
-    grep -q "config/ntfr/notify.toml" "${SCRATCH}/new.out" && grep -q 'hook' "${SCRATCH}/new.out";
+    grep -q "config/ntfr/notify.toml" "${SCRATCH}/new.out" && grep -q 'hook' "${SCRATCH}/new.out" || exit 1;
     rc=0; aoex ntfr config migrate > "${SCRATCH}/migrate.out" 2>&1 || rc=$?;
     test "$rc" != 0
