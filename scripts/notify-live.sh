@@ -31,7 +31,10 @@ wait_http() { for _ in $(seq 1 120); do curl -fsS -o /dev/null "$1" 2>/dev/null 
 
 podman run -d --name "$P-mailpit" -p 127.0.0.1:11025:1025 -p 127.0.0.1:18025:8025 docker.io/axllent/mailpit:latest >/dev/null
 podman run -d --name "$P-ntfy" -p 127.0.0.1:18080:80 docker.io/binwiederhier/ntfy:v2.11.0 serve >/dev/null
-podman run -d --name "$P-alertmanager" -p 127.0.0.1:19093:9093 quay.io/prometheus/alertmanager:v0.27.0 >/dev/null
+# one Alertmanager, no cluster: its gossip mesh wants a private address, which a rootless container
+# may not have ("No private IP address found") — it then exits at once
+podman run -d --name "$P-alertmanager" -p 127.0.0.1:19093:9093 quay.io/prometheus/alertmanager:v0.27.0 \
+  --config.file=/etc/alertmanager/alertmanager.yml --storage.path=/alertmanager --cluster.listen-address= >/dev/null
 podman run -d --name "$P-gotify" -p 127.0.0.1:18081:80 -e GOTIFY_DEFAULTUSER_PASS=live-only-pass docker.io/gotify/server:2.5.0 >/dev/null
 podman run -d --name "$P-conduit" -p 127.0.0.1:16167:6167 \
   -e CONDUIT_SERVER_NAME=localhost -e CONDUIT_DATABASE_BACKEND=rocksdb -e CONDUIT_DATABASE_PATH=/var/lib/matrix-conduit/ \
