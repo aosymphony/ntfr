@@ -253,7 +253,7 @@ facility = "local3"
 [channel.icsv]
 kind = "ifsv"
 via = "rest"
-url = "https://ifsv.example.com:7860"
+url = "https://ifsv.example.com:<port>"
 token = "file:$AO_HOME/config/ntfr/ifsv-notifier.session"
 service = "batch"
 assignee = "ops"
