@@ -129,10 +129,6 @@ pub(crate) fn hmac_sha256(key: &[u8], data: &[u8]) -> Vec<u8> {
     aws_lc_rs::hmac::sign(&k, data).as_ref().to_vec()
 }
 
-pub(crate) fn sha256(data: &[u8]) -> Vec<u8> {
-    aws_lc_rs::digest::digest(&aws_lc_rs::digest::SHA256, data).as_ref().to_vec()
-}
-
 pub(crate) fn hex(b: &[u8]) -> String {
     b.iter().map(|x| format!("{x:02x}")).collect()
 }
@@ -193,7 +189,6 @@ mod tests {
     fn primitives() {
         // RFC 4231 test case 2
         assert_eq!(hex(&hmac_sha256(b"Jefe", b"what do ya want for nothing?")), "5bdcc146bf60754e6a042426089575c75a003f089d2739839dec58b964ec3843");
-        assert_eq!(hex(&sha256(b"")), "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855");
         assert_eq!(b64(b"user:pass"), "dXNlcjpwYXNz");
         assert_eq!(pct("a b/c=+!"), "a%20b%2Fc%3D%2B%21");
         assert_eq!(join("http://h/", "/v2/x"), "http://h/v2/x");

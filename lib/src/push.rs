@@ -4,7 +4,7 @@
 use serde_json::{json, Value};
 
 use crate::channels::{opt, timeout, Gotify, Ntfy, Sns, Twilio};
-use crate::http::{hex, hmac_sha256, join, pct, sha256, Req};
+use crate::http::{join, pct, Req};
 use crate::{resolve, Action, Event, Severity};
 
 /// The short text an SMS carries (≤ 300 characters).
@@ -44,24 +44,14 @@ pub(crate) fn twilio(t: &Twilio, ev: &Event) -> Result<String, String> {
 
 // ── AWS SNS ────────────────────────────────────────────────────────────
 
-/// AWS Signature Version 4: the `Authorization` header for one request.
-/// `headers` are the signed ones (lower-case names, sorted here).
+/// AWS Signature Version 4: the `Authorization` header for one request,
+/// from `fndn_prim::sigv4` (the fleet's one signer). `headers` are the
+/// signed ones (the session token among them when there is one).
 #[allow(clippy::too_many_arguments)]
 pub fn sigv4(method: &str, path: &str, query: &str, headers: &[(&str, &str)], payload: &[u8], region: &str, service: &str, amz_date: &str, key_id: &str, secret: &str) -> String {
-    let mut hs: Vec<(String, String)> = headers.iter().map(|(k, v)| (k.to_ascii_lowercase(), v.trim().to_string())).collect();
-    hs.sort();
-    let canonical_headers: String = hs.iter().map(|(k, v)| format!("{k}:{v}\n")).collect();
-    let signed: String = hs.iter().map(|(k, _)| k.as_str()).collect::<Vec<_>>().join(";");
-    let canonical = format!("{method}\n{path}\n{query}\n{canonical_headers}\n{signed}\n{}", hex(&sha256(payload)));
-    let date = &amz_date[..8];
-    let scope = format!("{date}/{region}/{service}/aws4_request");
-    let to_sign = format!("AWS4-HMAC-SHA256\n{amz_date}\n{scope}\n{}", hex(&sha256(canonical.as_bytes())));
-    let k = hmac_sha256(format!("AWS4{secret}").as_bytes(), date.as_bytes());
-    let k = hmac_sha256(&k, region.as_bytes());
-    let k = hmac_sha256(&k, service.as_bytes());
-    let k = hmac_sha256(&k, b"aws4_request");
-    let sig = hex(&hmac_sha256(&k, to_sign.as_bytes()));
-    format!("AWS4-HMAC-SHA256 Credential={key_id}/{scope}, SignedHeaders={signed}, Signature={sig}")
+    use fndn_prim::sigv4 as v4;
+    let time = v4::AmzDate::parse(amz_date).unwrap_or_else(v4::AmzDate::now);
+    v4::authorization_for(method, path, query, headers, &v4::sha256_hex(payload), &v4::Credentials::new(key_id, secret), region, service, &time)
 }
 
 fn authority(url: &str) -> String {
@@ -199,7 +189,7 @@ mod tests {
     fn sigv4_matches_the_aws_test_suite() {
         // aws-sig-v4-test-suite get-vanilla
         let a = sigv4("GET", "/", "", &[("host", "example.amazonaws.com"), ("x-amz-date", "20150830T123600Z")], b"", "us-east-1", "service", "20150830T123600Z", "AKIDEXAMPLE", "wJalrXUtnFEMI/K7MDENG+bPxRfiCYEXAMPLEKEY");
-        assert_eq!(a, "AWS4-HMAC-SHA256 Credential=AKIDEXAMPLE/20150830/us-east-1/service/aws4_request, SignedHeaders=host;x-amz-date, Signature=5fa00fa31553b73ebf1942676e86291e8372ff2a2260956d9b8aae1d763fbf31");
+        assert_eq!(a, "AWS4-HMAC-SHA256 Credential=AKIDEXAMPLE/20150830/us-east-1/service/aws4_request,SignedHeaders=host;x-amz-date,Signature=5fa00fa31553b73ebf1942676e86291e8372ff2a2260956d9b8aae1d763fbf31");
     }
 
     #[test]

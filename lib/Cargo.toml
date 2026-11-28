@@ -16,7 +16,7 @@ path = "src/lib.rs"
 [dependencies]
 # secrets by reference: the fleet's one grammar and resolution path (fndn_prim::secret, semantics owned by safe);
 # THE FLEET PRIMITIVES (open leaf): place — AO_HOME, AO_DATA (ao.env, the test guard)
-fndn-prim = { git = "https://github.com/aosymphony/fndn.git", tag = "v1.1.30" }
+fndn-prim = { git = "https://github.com/aosymphony/fndn.git", tag = "v1.1.30", features = ["sigv4"] }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 toml = "0.8"
@@ -28,7 +28,7 @@ fndn-tls = { git = "https://github.com/aosymphony/fndn.git", tag = "v1.1.30" }
 # SMTP and syslog over TLS (STARTTLS or implicit)
 rustls = { version = "0.23.44", default-features = false, features = ["aws_lc_rs", "prefer-post-quantum", "std", "tls12", "logging"] }
 webpki-roots = "0.26"
-# HMAC-SHA256 (webhook signatures, AWS SigV4) and SHA-256: the aws-lc-rs the TLS provider already links
+# HMAC-SHA256 (webhook signatures) and SHA-256 (AWS SigV4: fndn_prim::sigv4): the aws-lc-rs the TLS provider already links
 aws-lc-rs = "1"
 # the routes' business-hours calendars: a time zone with its daylight-saving rules
 chrono = { version = "0.4", default-features = false, features = ["clock", "std"] }
