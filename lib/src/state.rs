@@ -66,7 +66,7 @@ pub fn path() -> PathBuf {
 
 /// `$AO_DATA/state/ntfr/notify-state.json`.
 pub fn default_path() -> PathBuf {
-    crate::ao_data().join("state").join(crate::FAMILY).join("notify-state.json")
+    crate::roots().data().join("state").join(crate::FAMILY).join("notify-state.json")
 }
 
 /// Keep at most this many entries per map (the oldest go first).
