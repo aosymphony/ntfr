@@ -337,14 +337,12 @@ pub struct Config {
     pub path: Option<PathBuf>,
 }
 
-/// `$AO_HOME` (default `/appl/ao`).
-pub fn ao_home() -> PathBuf {
-    PathBuf::from(std::env::var("AO_HOME").ok().filter(|h| !h.is_empty()).unwrap_or_else(|| "/appl/ao".into()))
-}
-
-/// `$AO_DATA` (default `/dat/ao`).
-pub fn ao_data() -> PathBuf {
-    PathBuf::from(std::env::var("AO_DATA").ok().filter(|h| !h.is_empty()).unwrap_or_else(|| "/dat/ao".into()))
+/// THE ESTATE'S ROOTS now — `fndn_prim::place`: AO_HOME (default
+/// `/appl/ao`), AO_DATA (the variable, else its line in
+/// `$AO_HOME/config/ao.env`, else `/dat/ao`; under a test never the live
+/// estate), the environment read at each call.
+pub fn roots() -> fndn_prim::Roots {
+    fndn_prim::Roots::resolve(&|k| std::env::var(k).ok(), &|p| std::fs::read_to_string(p).ok(), std::env::current_exe().ok().as_deref())
 }
 
 /// The family that owns the notifier (its config and state directories).
@@ -362,7 +360,7 @@ pub fn is_defaults(family: &str) -> bool {
 
 /// The central file's place: `$AO_HOME/config/ntfr/notify.toml`.
 pub fn default_config_path() -> PathBuf {
-    ao_home().join("config").join(FAMILY).join("notify.toml")
+    roots().home().join("config").join(FAMILY).join("notify.toml")
 }
 
 /// The central file: `AO_NOTIFY_CONFIG`, else
@@ -385,7 +383,7 @@ pub fn family_routes_path(central: &Path, family: &str) -> PathBuf {
     // <config>/<family>/
     match central.parent().and_then(Path::parent) {
         Some(cfg) if central.parent().and_then(|p| p.file_name()).and_then(|n| n.to_str()).is_some_and(is_defaults) => cfg.join(family).join("notify.toml"),
-        _ => ao_home().join("config").join(family).join("notify.toml"),
+        _ => roots().home().join("config").join(family).join("notify.toml"),
     }
 }
 
@@ -542,8 +540,8 @@ pub fn is_reference(v: &str) -> bool {
 pub(crate) fn expand(s: &str) -> String {
     let value = |name: &str| -> String {
         match name {
-            "AO_HOME" => ao_home().display().to_string(),
-            "AO_DATA" => ao_data().display().to_string(),
+            "AO_HOME" => roots().home().display().to_string(),
+            "AO_DATA" => roots().data().display().to_string(),
             _ => std::env::var(name).unwrap_or_default(),
         }
     };
@@ -748,5 +746,104 @@ channels = ["b", "a"]
     fn family_route_files_sit_next_to_the_central_one() {
         assert_eq!(family_routes_path(Path::new("/x/config/ntfr/notify.toml"), "wfen"), PathBuf::from("/x/config/wfen/notify.toml"));
         assert!(is_defaults("ao") && is_defaults("ntfr") && !is_defaults("wfen"));
+    }
+}
+
+/// THE ROOTS MATRIX AND THE DIFFERENTIAL TEST of the migration onto
+/// `fndn_prim::place` (env × ao.env × the test guard).
+#[cfg(test)]
+mod roots_tests {
+    use std::path::{Path, PathBuf};
+
+    /// The child of [`the_roots_matrix`]: prints what this crate resolves,
+    /// in a process of its own.
+    #[test]
+    fn roots_matrix_child() {
+        if std::env::var_os("NTFR_ROOTS_CHILD").is_none() {
+            return;
+        }
+        println!("@roots:HOME={}", crate::expand("$AO_HOME"));
+        println!("@roots:DATA={}", crate::expand("$AO_DATA"));
+    }
+
+    /// Each case a process of its own: AO_DATA given; the ao.env of an
+    /// AO_HOME given; nothing given (under a test never the live /dat/ao);
+    /// a blank variable is not given.
+    #[test]
+    fn the_roots_matrix() {
+        let t = std::env::temp_dir().join(format!("NTFR_ROOTS_CHILD-{}", std::process::id()));
+        std::fs::create_dir_all(t.join("h/config")).unwrap();
+        std::fs::write(t.join("h/config/ao.env"), "# the estate\nexport AO_DATA=\"/from/aoenv\"\n").unwrap();
+        let h = t.join("h");
+        let run = |vars: &[(&str, &Path)]| -> (PathBuf, PathBuf) {
+            let mut c = std::process::Command::new(std::env::current_exe().unwrap());
+            c.args(["--exact", "roots_tests::roots_matrix_child", "--nocapture", "--test-threads=1"]).env_remove("AO_DATA").env_remove("AO_HOME").env("NTFR_ROOTS_CHILD", "1");
+            for (k, v) in vars {
+                c.env(k, v);
+            }
+            let o = c.output().unwrap();
+            let text = String::from_utf8_lossy(&o.stdout).to_string();
+            let get = |k: &str| text.lines().find_map(|l| l.find(&format!("@roots:{k}")).map(|i| l[i + k.len() + 7..].to_string())).map(PathBuf::from).unwrap_or_else(|| panic!("{k} in {text}"));
+            (get("HOME="), get("DATA="))
+        };
+        let (_, d) = run(&[("AO_DATA", Path::new("/d"))]);
+        assert_eq!(d, PathBuf::from("/d"));
+        let (home, d) = run(&[("AO_HOME", &h)]);
+        assert_eq!((home, d), (h.clone(), PathBuf::from("/from/aoenv")), "the ao.env of the AO_HOME given");
+        let (home, d) = run(&[]);
+        assert_eq!(home, PathBuf::from("/appl/ao"));
+        assert!(!d.starts_with("/dat/ao") && d.to_string_lossy().contains("ao-data-unset-"), "never the live estate under a test: {}", d.display());
+        let (home, d) = run(&[("AO_HOME", Path::new(" ")), ("AO_DATA", Path::new(" "))]);
+        assert_eq!(home, PathBuf::from("/appl/ao"), "a blank AO_HOME is not given");
+        assert!(d.to_string_lossy().contains("ao-data-unset-"), "a blank AO_DATA is not given: {}", d.display());
+        let _ = std::fs::remove_dir_all(&t);
+    }
+
+    fn resolve(vars: &[(&str, &str)], ao_env: Option<&str>, exe: Option<&str>) -> fndn_prim::Roots {
+        let env = |k: &str| vars.iter().find(|(n, _)| *n == k).map(|(_, v)| v.to_string());
+        let read = |p: &Path| ao_env.filter(|_| p.ends_with("config/ao.env")).map(str::to_string);
+        fndn_prim::Roots::resolve(&env, &read, exe.map(Path::new))
+    }
+
+    /// THE OLD RESOLVER, kept for the differential test: (AO_HOME, AO_DATA;
+    /// `None`: none resolved).
+    fn legacy(vars: &[(&str, &str)], ao_env: Option<&str>) -> (PathBuf, Option<PathBuf>) {
+        let get = |k: &str| vars.iter().find(|(n, _)| *n == k).map(|(_, v)| v.to_string());
+        let _ = ao_env;
+        let home = PathBuf::from(get("AO_HOME").filter(|v| !v.is_empty()).unwrap_or_else(|| "/appl/ao".into()));
+        (home, Some(PathBuf::from(get("AO_DATA").filter(|v| !v.is_empty()).unwrap_or_else(|| "/dat/ao".into()))))
+    }
+
+    /// OLD VERSUS NEW over the roots matrix: every difference is an
+    /// expected divergence (fndn-prim fixtures expected-divergences.tsv,
+    /// class roots) — the AO_DATA line of ao.env is read (the variables only before); under a test never the live /dat/ao (the scratch directory); a blank variable is not given.
+    #[test]
+    fn differential_old_and_new_roots() {
+        let envs: &[&[(&str, &str)]] = &[&[], &[("AO_DATA", "/d")], &[("AO_DATA", "")], &[("AO_DATA", " ")], &[("AO_HOME", "/h")], &[("AO_HOME", "/h"), ("AO_DATA", "/d")], &[("AO_HOME", " ")], &[("AO_HOME", "/h"), ("CARGO_MANIFEST_DIR", "/w")], &[("CARGO_MANIFEST_DIR", "/w")]];
+        let files = [None, Some("AO_DATA=/e"), Some("export AO_DATA=\"/q\"\nAO_DATA=/last"), Some("AO_DATA='/s' # the estate"), Some("AO_DATA=")];
+        let exes = [Some("/appl/ao/bin/aoex-x"), Some("/w/op/x/target/debug/aoex-x"), None];
+        let mut differed = 0;
+        for vars in envs {
+            let blank = |k: &str| vars.iter().any(|(n, v)| *n == k && v.trim().is_empty());
+            for f in files {
+                let (old_home, old_data) = legacy(vars, f);
+                for exe in exes {
+                    let new = resolve(vars, f, exe);
+                    if old_home != new.home() {
+                        differed += 1;
+                        assert!(blank("AO_HOME"), "{vars:?} {f:?} {exe:?}: home {} → {}", old_home.display(), new.home().display());
+                    }
+                    if old_data.as_deref() != Some(new.data()) {
+                        differed += 1;
+                        let why = matches!(new.data_from(), fndn_prim::place::DataFrom::AoEnv(_) | fndn_prim::place::DataFrom::Scratch) || blank("AO_DATA") || (old_data.is_none() && new.data_from() == &fndn_prim::place::DataFrom::Default);
+                        assert!(why, "{vars:?} {f:?} {exe:?}: data {old_data:?} → {} ({:?})", new.data().display(), new.data_from());
+                    }
+                    if new.under_test() {
+                        assert_ne!(new.data(), Path::new("/dat/ao"), "{vars:?} {f:?} {exe:?}");
+                    }
+                }
+            }
+        }
+        assert!(differed > 0);
     }
 }

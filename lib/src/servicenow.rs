@@ -243,7 +243,7 @@ impl std::fmt::Debug for Conn {
 /// Where a prvd connection of type servicenow is read: the family's own
 /// directory first, then the shared one.
 pub fn connection_paths(name: &str) -> Vec<PathBuf> {
-    connection_paths_in(&crate::ao_home(), name)
+    connection_paths_in(crate::roots().home(), name)
 }
 
 fn connection_paths_in(home: &std::path::Path, name: &str) -> Vec<PathBuf> {
@@ -290,7 +290,7 @@ fn conn_secret(m: &BTreeMap<String, String>, name: &str) -> Result<Option<String
 }
 
 pub(crate) fn connect(s: &Servicenow) -> Result<Conn, String> {
-    connect_in(s, &crate::ao_home())
+    connect_in(s, crate::roots().home())
 }
 
 fn connect_in(s: &Servicenow, home: &std::path::Path) -> Result<Conn, String> {
