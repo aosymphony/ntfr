@@ -40,9 +40,12 @@
 //! `sync tickets`, see [`servicenow`]).
 //! See [`channels`].
 //!
-//! SECRETS BY REFERENCE: a password, token or key is `env:NAME` or
-//! `file:PATH` (`$AO_HOME` / `$AO_DATA` expand); a plain value there is
-//! refused when the configuration is read.
+//! SECRETS BY REFERENCE: a password, token or key is a reference of the
+//! fleet's one grammar (`fndn_prim::secret`): `env:NAME`, `file:PATH`
+//! (`$AO_HOME` / `$AO_DATA` expand; mode 0600, no symlink),
+//! `vault:<connection>/<path>#<field>`, `credential:<name>` or
+//! `safe://<backend>/<path>#<field>` (safe's resolver); a plain value there
+//! is refused when the configuration is read.
 //!
 //! An estate without the file has no channels: [`notify`] delivers nothing
 //! and says so — a notification is never a reason for a run to fail.
@@ -527,9 +530,12 @@ pub fn notify_summary(ev: &Event) -> Option<String> {
 
 // ── secrets ────────────────────────────────────────────────────────────
 
-/// `env:NAME` or `file:PATH`?
+/// A reference of the fleet's one grammar (`fndn_prim::secret`: env: ·
+/// file: · vault: · credential: · safe://), well formed or not — a
+/// malformed one is refused when it is resolved, never taken as a value?
 pub fn is_reference(v: &str) -> bool {
-    v.starts_with("env:") || v.starts_with("file:")
+    use fndn_prim::secret::{RefError, SecretRef};
+    matches!(SecretRef::parse(v), Ok(_) | Err(RefError::Malformed { .. }))
 }
 
 /// `$AO_HOME`, `$AO_DATA` and `${…}` of the environment.
@@ -565,17 +571,20 @@ pub(crate) fn expand(s: &str) -> String {
     out
 }
 
-/// A value that may be a reference: the reference resolved, a plain value
-/// as it is.
+/// A value that may be a reference: the reference resolved through the
+/// fleet's one resolution path (`fndn_prim::secret`, as the family `ntfr`;
+/// a `file:` path's `$AO_HOME`, `$AO_DATA` and `${…}` expanded first), a
+/// plain value (a URL, a host) as it is. A `safe://` reference is resolved
+/// by safe's resolver — never sent as the value.
 pub fn resolve(v: &str) -> Result<String, String> {
-    if let Some(name) = v.strip_prefix("env:") {
-        return std::env::var(name).map_err(|_| format!("{v}: the environment has no {name}"));
+    use fndn_prim::secret::{Plain, SecretRef};
+    let spelled = if v.starts_with("file:") { expand(v) } else { v.to_string() };
+    let r = SecretRef::parse_with(&spelled, Plain::Allowed).map_err(|e| e.to_string())?;
+    if let SecretRef::Plain(_) = r {
+        return Ok(v.to_string());
     }
-    if let Some(p) = v.strip_prefix("file:") {
-        let p = expand(p);
-        return std::fs::read_to_string(&p).map(|t| t.trim_end_matches(['\n', '\r']).to_string()).map_err(|e| format!("{v}: {p}: {e}"));
-    }
-    Ok(v.to_string())
+    let s = r.resolve("ntfr", "a notification channel").map_err(|e| e.to_string())?;
+    s.text().map(str::to_string).ok_or_else(|| format!("{}: the secret is no UTF-8 text", r.shown()))
 }
 
 // ── small helpers ──────────────────────────────────────────────────────
@@ -600,6 +609,61 @@ pub(crate) mod testkit;
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// The resolver this crate had before the fleet's.
+    mod legacy {
+        use super::super::expand;
+        pub fn is_reference(v: &str) -> bool {
+            v.starts_with("env:") || v.starts_with("file:")
+        }
+        pub fn resolve(v: &str) -> Result<String, String> {
+            if let Some(name) = v.strip_prefix("env:") {
+                return std::env::var(name).map_err(|_| format!("{v}: the environment has no {name}"));
+            }
+            if let Some(p) = v.strip_prefix("file:") {
+                let p = expand(p);
+                return std::fs::read_to_string(&p).map(|t| t.trim_end_matches(['\n', '\r']).to_string()).map_err(|e| format!("{v}: {p}: {e}"));
+            }
+            Ok(v.to_string())
+        }
+    }
+
+    /// The old resolver and the fleet's differ only by the expected
+    /// divergences (fndn-prim fixtures/expected-divergences.tsv): safe://
+    /// is resolved (against a stub of safe's resolver) instead of being
+    /// sent as the webhook's URL.
+    #[test]
+    fn the_resolution_differs_only_by_its_expected_divergences() {
+        use fndn_prim::fixtures::{assert_divergences, RefWorld};
+        let w = RefWorld::new();
+        let mut cases = w.cases();
+        cases.extend(["https://hooks.example/T0/B0/x", "http://127.0.0.1:9/hook", "smtp.example:587"].map(String::from));
+        let file_rule = "a file read without the secret-file rule";
+        let literal = "safe:// refused, or passed through as the literal value";
+        assert_divergences(
+            "secret-ref",
+            "ntfr lib.rs resolve",
+            &cases,
+            |r| legacy::resolve(r).ok(),
+            |r| resolve(r).ok(),
+            &[
+                (w.get("env-empty"), "env:NAME set but empty is a value"),
+                (w.get("file-two-line-ends"), "every trailing"),
+                (w.get("file-644"), file_rule),
+                (w.get("file-symlink"), file_rule),
+                (w.get("file-dotdot"), file_rule),
+                (w.get("vault"), literal),
+                (w.get("safe"), literal),
+                (w.get("safe-malformed"), literal),
+                (w.get("credential"), literal),
+            ],
+        );
+        assert_eq!(resolve("safe://bao/kv/hook#url").unwrap(), "value-of-safe://bao/kv/hook#url");
+        assert!(w.calls().contains("--family ntfr --reason a notification channel"), "{}", w.calls());
+        for r in w.cases() {
+            assert!(legacy::is_reference(&r) <= is_reference(&r) || r.starts_with("file:relative"), "{r}: a reference stays one");
+        }
+    }
 
     fn ev() -> Event {
         Event::new("wfen", "run.failed", Severity::Error, "run r1 failed").text("step b exited 3").field("run", "r1").field("card", "nightly")
@@ -651,6 +715,8 @@ channels = ["b", "a"]
         let d = tempfile::tempdir().unwrap();
         let f = d.path().join("s");
         std::fs::write(&f, "s3cret\n").unwrap();
+        use std::os::unix::fs::PermissionsExt;
+        std::fs::set_permissions(&f, std::fs::Permissions::from_mode(0o600)).unwrap();
         assert_eq!(resolve(&format!("file:{}", f.display())).unwrap(), "s3cret");
         std::env::set_var("AO_NOTIFY_TEST_REF", "v");
         assert_eq!(resolve("env:AO_NOTIFY_TEST_REF").unwrap(), "v");
