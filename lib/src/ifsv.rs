@@ -184,6 +184,22 @@ mod tests {
     use crate::channels::{send_with, Channel};
     use crate::testkit::Mock;
 
+    /// MAKE A FILE THIS TEST WROTE RUNNABLE, without "Text file busy": a file
+    /// written by this process is, for a moment, open for writing in every child
+    /// another test's thread forks just then (the descriptor is closed at that
+    /// child's exec, not at its fork) — and running a file someone holds open for
+    /// writing is ETXTBSY. So the file that is run is a fresh copy a child process
+    /// (`install`) writes and this process only renames into place: no process of
+    /// this test ever holds the executable open for writing.
+    fn make_executable(path: impl AsRef<std::path::Path>) {
+        let path = path.as_ref();
+        let mut fresh = path.as_os_str().to_owned();
+        fresh.push(".fresh");
+        let st = std::process::Command::new("install").args(["-m", "755"]).arg(path).arg(&fresh).status().expect("run install");
+        assert!(st.success(), "install {} failed", path.display());
+        std::fs::rename(&fresh, path).unwrap();
+    }
+
     fn ifsv_rest(url: String) -> Ifsv {
         Ifsv { via: Via::Rest, url: Some(url), token: Some("env:AO_NOTIFY_TEST_IFSV".into()), bin: None, store: None, service: Some("erp".into()), ci: None, assignee: Some("ops".into()), category: None, timeout_secs: Some(5), retries: None }
     }
@@ -219,7 +235,7 @@ mod tests {
         let log = d.path().join("argv");
         let bin = d.path().join("aoex-ifsv");
         std::fs::write(&bin, format!("#!/bin/sh\necho \"$@\" >> {}\ncase \"$2\" in open) echo '{{\"id\":\"INC-3\"}}';; resolve) echo ok;; esac\n", log.display())).unwrap();
-        std::process::Command::new("chmod").arg("+x").arg(&bin).status().unwrap();
+        make_executable(&bin);
         let s = Ifsv { via: Via::Cli, url: None, token: None, bin: Some(bin.display().to_string()), store: Some("/tmp/x.redb".into()), service: None, ci: None, assignee: None, category: Some("batch".into()), timeout_secs: None, retries: None };
         let c = Channel::Ifsv(s);
         let mut st = State::default();
@@ -239,7 +255,7 @@ mod tests {
         let log = d.path().join("argv");
         let bin = d.path().join("aoex-ifsv");
         std::fs::write(&bin, format!("#!/bin/sh\necho \"$@\" >> {}\ncase \"$2\" in open) echo '{{\"id\":\"INC-5\"}}';; *) echo ok;; esac\n", log.display())).unwrap();
-        std::process::Command::new("chmod").arg("+x").arg(&bin).status().unwrap();
+        make_executable(&bin);
         let s = Ifsv { via: Via::Cli, url: None, token: None, bin: Some(bin.display().to_string()), store: None, service: None, ci: None, assignee: None, category: None, timeout_secs: None, retries: None };
         let c = Channel::Ifsv(s);
         let mut st = State::default();
