@@ -539,7 +539,7 @@ impl Channel {
         fn secret(out: &mut Vec<String>, key: &str, v: Option<&String>) {
             if let Some(v) = v {
                 if !is_reference(v) {
-                    out.push(format!("{key} is a secret — give it by reference (env:NAME or file:PATH), never in plain configuration"));
+                    out.push(format!("{key} is a secret — give it by reference (env:NAME, file:PATH, vault:…, credential:<name> or safe://…), never in plain configuration"));
                 }
             }
         }

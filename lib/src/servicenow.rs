@@ -168,7 +168,7 @@ impl Servicenow {
         for (k, v) in [("password", &self.password), ("token", &self.token)] {
             if let Some(v) = v {
                 if !is_reference(v) {
-                    out.push(format!("{k} is a secret — give it by reference (env:NAME or file:PATH), never in plain configuration"));
+                    out.push(format!("{k} is a secret — give it by reference (env:NAME, file:PATH, vault:…, credential:<name> or safe://…), never in plain configuration"));
                 }
             }
         }
@@ -271,22 +271,22 @@ fn flat_yaml(text: &str) -> BTreeMap<String, String> {
     m
 }
 
-/// A secret of a connection: `<name>_env` or `<name>_file`; a plain
-/// `<name>` is refused (prvd's rule: secrets only by reference).
+/// A secret of a connection, prvd's field form of the fleet's grammar
+/// (`fndn_prim::secret::SecretRef::from_fields`): `<name>_ref` (safe://,
+/// vault:, credential:, env:, file:), `<name>_file` or `<name>_env`, in that
+/// precedence; a plain `<name>` is refused (secrets only by reference).
 fn conn_secret(m: &BTreeMap<String, String>, name: &str) -> Result<Option<String>, String> {
     if m.contains_key(name) {
-        return Err(format!("connection field `{name}` is a secret in plain text — use {name}_env or {name}_file"));
+        return Err(format!("connection field `{name}` is a secret in plain text — use {name}_ref, {name}_env or {name}_file"));
     }
-    if let Some(v) = m.get(&format!("{name}_env")) {
-        return crate::resolve(&format!("env:{v}")).map(Some);
+    let get = |k: &str| m.get(k).cloned();
+    match fndn_prim::SecretRef::from_fields(&get, name).map_err(|e| format!("connection field `{name}`: {e}"))? {
+        Some(r) => {
+            let s = r.resolve("ntfr", "a ServiceNow connection").map_err(|e| format!("connection field `{name}`: {e}"))?;
+            s.text().map(|v| Some(v.to_string())).ok_or_else(|| format!("connection field `{name}`: the secret is no UTF-8 text"))
+        }
+        None => Ok(None),
     }
-    if let Some(v) = m.get(&format!("{name}_file")) {
-        return crate::resolve(&format!("file:{v}")).map(Some);
-    }
-    if m.contains_key(&format!("{name}_ref")) {
-        return Err(format!("connection field `{name}_ref`: the notifier reads {name}_env or {name}_file"));
-    }
-    Ok(None)
 }
 
 pub(crate) fn connect(s: &Servicenow) -> Result<Conn, String> {
@@ -920,7 +920,7 @@ mod tests {
         let mut s = sn(&m.base(), SnMode::Event);
         s.password = Some("env:AO_NOTIFY_TEST_SN_UNSET".into());
         let e = send_with(&Channel::Servicenow(s), "sn", &opened("h1"), &mut st).unwrap_err();
-        assert!(e.contains("the environment has no AO_NOTIFY_TEST_SN_UNSET"), "{e}");
+        assert!(e.contains("AO_NOTIFY_TEST_SN_UNSET") && e.contains("not set"), "{e}");
     }
 
     #[test]
@@ -1005,6 +1005,8 @@ mod tests {
         let dir = d.path().join("config").join("connections").join("servicenow");
         std::fs::create_dir_all(&dir).unwrap();
         std::fs::write(d.path().join("pw"), "pw-file\n").unwrap();
+        use std::os::unix::fs::PermissionsExt;
+        std::fs::set_permissions(d.path().join("pw"), std::fs::Permissions::from_mode(0o600)).unwrap();
         std::fs::write(dir.join("prod.yaml"), format!("# a prvd connection\ninstance_url: {}\nauth_method: basic\nuser: ao.mon\npassword_file: {}\n", m.base(), d.path().join("pw").display())).unwrap();
         let s = Servicenow { connection: Some("prod".into()), retries: Some(0), ..Default::default() };
         assert!(s.problems().is_empty(), "{:?}", s.problems());
