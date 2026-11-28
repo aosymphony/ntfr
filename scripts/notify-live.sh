@@ -9,7 +9,7 @@
 #   scripts/notify-live.sh [path/to/aoex-ntfr]   (default: aoex-ntfr on the PATH)
 #
 # Ports: 127.0.0.1:11025/18025 mailpit · 18080 ntfy · 19093 alertmanager ·
-# 18081 gotify · 16167 conduit · free ports for syslog. Exit 0 = all passed.
+# 18081 gotify · 16167 conduit · the kernel's ports for syslog (each listener writes its own). Exit 0 = all passed.
 set -uo pipefail
 
 AOEX_NTFR="${1:-aoex-ntfr}"
@@ -31,7 +31,10 @@ wait_http() { for _ in $(seq 1 120); do curl -fsS -o /dev/null "$1" 2>/dev/null 
 
 podman run -d --name "$P-mailpit" -p 127.0.0.1:11025:1025 -p 127.0.0.1:18025:8025 docker.io/axllent/mailpit:latest >/dev/null
 podman run -d --name "$P-ntfy" -p 127.0.0.1:18080:80 docker.io/binwiederhier/ntfy:v2.11.0 serve >/dev/null
-podman run -d --name "$P-alertmanager" -p 127.0.0.1:19093:9093 quay.io/prometheus/alertmanager:v0.27.0 >/dev/null
+# one Alertmanager, no cluster: its gossip mesh wants a private address, which a rootless container
+# may not have ("No private IP address found") — it then exits at once
+podman run -d --name "$P-alertmanager" -p 127.0.0.1:19093:9093 quay.io/prometheus/alertmanager:v0.27.0 \
+  --config.file=/etc/alertmanager/alertmanager.yml --storage.path=/alertmanager --cluster.listen-address= >/dev/null
 podman run -d --name "$P-gotify" -p 127.0.0.1:18081:80 -e GOTIFY_DEFAULTUSER_PASS=live-only-pass docker.io/gotify/server:2.5.0 >/dev/null
 podman run -d --name "$P-conduit" -p 127.0.0.1:16167:6167 \
   -e CONDUIT_SERVER_NAME=localhost -e CONDUIT_DATABASE_BACKEND=rocksdb -e CONDUIT_DATABASE_PATH=/var/lib/matrix-conduit/ \
@@ -51,26 +54,28 @@ MX_TOKEN=$(curl -fsS -H 'Content-Type: application/json' -d '{"username":"aobot"
 MX_ROOM=$(curl -fsS -H "Authorization: Bearer $MX_TOKEN" -H 'Content-Type: application/json' -d '{"room_alias_name":"ops"}' http://127.0.0.1:16167/_matrix/client/v3/createRoom | python3 -c 'import json,sys; print(json.load(sys.stdin)["room_id"])')
 export GOTIFY_TOKEN MX_TOKEN
 
-# syslog: UDP, TCP and TLS listeners (TLS with a private CA)
-free_port() { python3 -c 'import socket; s=socket.socket(); s.bind(("127.0.0.1",0)); print(s.getsockname()[1])'; }
-UDP=$(free_port); TCP=$(free_port); TLS=$(free_port)
-python3 - "$UDP" "$T/udp.log" <<'PY' &
-import socket, sys
-s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM); s.bind(("127.0.0.1", int(sys.argv[1])))
+# syslog: UDP, TCP and TLS listeners (TLS with a private CA), each on the kernel's port, which it
+# writes into <log>.port once it listens — never a port chosen here and let go
+port_of() { for _ in $(seq 100); do [ -s "$1.port" ] && { cat "$1.port"; return 0; }; sleep 0.05; done; echo "no port in $1.port" >&2; return 1; }
+python3 - "$T/udp.log" <<'PY' &
+import os, socket, sys
+s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM); s.bind(("127.0.0.1", 0))
+open(sys.argv[1] + ".port.tmp", "w").write(str(s.getsockname()[1])); os.rename(sys.argv[1] + ".port.tmp", sys.argv[1] + ".port")
 while True:
-    d, _ = s.recvfrom(65535); open(sys.argv[2], "ab").write(d + b"\n")
+    d, _ = s.recvfrom(65535); open(sys.argv[1], "ab").write(d + b"\n")
 PY
 SINK_PIDS="$SINK_PIDS $!"
-python3 - "$TCP" "$T/tcp.log" <<'PY' &
-import socket, sys
-l = socket.socket(); l.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1); l.bind(("127.0.0.1", int(sys.argv[1]))); l.listen(5)
+python3 - "$T/tcp.log" <<'PY' &
+import os, socket, sys
+l = socket.socket(); l.bind(("127.0.0.1", 0)); l.listen(5)
+open(sys.argv[1] + ".port.tmp", "w").write(str(l.getsockname()[1])); os.rename(sys.argv[1] + ".port.tmp", sys.argv[1] + ".port")
 while True:
     c, _ = l.accept(); b = b""
     while True:
         x = c.recv(65535)
         if not x: break
         b += x
-    open(sys.argv[2], "ab").write(b + b"\n"); c.close()
+    open(sys.argv[1], "ab").write(b + b"\n"); c.close()
 PY
 SINK_PIDS="$SINK_PIDS $!"
 # a private CA and the collector's certificate it signs (a self-signed
@@ -79,10 +84,11 @@ openssl req -x509 -newkey rsa:2048 -nodes -days 1 -subj "/CN=AO live CA" -addext
 openssl req -newkey rsa:2048 -nodes -subj /CN=localhost -keyout "$T/key.pem" -out "$T/srv.csr" >/dev/null 2>&1
 printf 'subjectAltName=DNS:localhost,IP:127.0.0.1\nextendedKeyUsage=serverAuth\nbasicConstraints=CA:FALSE\n' > "$T/srv.ext"
 openssl x509 -req -in "$T/srv.csr" -CA "$T/ca.pem" -CAkey "$T/ca-key.pem" -CAcreateserial -days 1 -extfile "$T/srv.ext" -out "$T/cert.pem" >/dev/null 2>&1
-python3 - "$TLS" "$T/cert.pem" "$T/key.pem" "$T/tls.log" <<'PY' &
-import socket, ssl, sys
-ctx = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER); ctx.load_cert_chain(sys.argv[2], sys.argv[3])
-l = socket.create_server(("::", int(sys.argv[1])), family=socket.AF_INET6, dualstack_ipv6=True); l.listen(5)
+python3 - "$T/cert.pem" "$T/key.pem" "$T/tls.log" <<'PY' &
+import os, socket, ssl, sys
+ctx = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER); ctx.load_cert_chain(sys.argv[1], sys.argv[2])
+l = socket.create_server(("::", 0), family=socket.AF_INET6, dualstack_ipv6=True); l.listen(5)
+open(sys.argv[3] + ".port.tmp", "w").write(str(l.getsockname()[1])); os.rename(sys.argv[3] + ".port.tmp", sys.argv[3] + ".port")
 while True:
     c, _ = l.accept()
     try:
@@ -91,12 +97,12 @@ while True:
             x = t.recv(65535)
             if not x: break
             b += x
-        open(sys.argv[4], "ab").write(b + b"\n")
+        open(sys.argv[3], "ab").write(b + b"\n")
     except Exception as e:
-        open(sys.argv[4], "ab").write(("ERR %s\n" % e).encode())
+        open(sys.argv[3], "ab").write(("ERR %s\n" % e).encode())
 PY
 SINK_PIDS="$SINK_PIDS $!"
-sleep 1
+UDP=$(port_of "$T/udp.log"); TCP=$(port_of "$T/tcp.log"); TLS=$(port_of "$T/tls.log")
 
 IFSV_BIN="$(command -v aoex-ifsv || true)"
 IFSV_CHANNEL=""
