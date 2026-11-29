@@ -118,7 +118,7 @@ commands:
           candidate to check before it is written); empty = the
           family's own file
         type: path
-        value: NOTIFY_ROUTES_FILE
+        value: ROUTES_FILE
       event:
         help: |-
           Show which routes take this event (`run.failed` or
@@ -214,7 +214,7 @@ commands:
           The dedup key (default `<source>.<stem>:<subject>`, e.g.
           `wfen.run:r7`)
         type: string
-        value: NOTIFY_DEDUP_KEY
+        value: DEDUP_KEY
       channel:
         help: |-
           Send to this channel, past the routes. Repeatable
@@ -226,7 +226,7 @@ commands:
           Also POST the event to this URL (an ad-hoc webhook —
           an alert rule's own target). Repeatable
         type: string
-        value: NOTIFY_WEBHOOK_URL
+        value: WEBHOOK_URL
         repeatable: true
       mail-to:
         help: |-
@@ -234,13 +234,13 @@ commands:
           an smtp channel (`--mail-via`, else the first one).
           Repeatable
         type: string
-        value: NOTIFY_MAIL_TO
+        value: MAIL_TO
         repeatable: true
       mail-via:
         help: |-
           The smtp channel whose server `--mail-to` uses
         type: string
-        value: NOTIFY_MAIL_VIA
+        value: MAIL_VIA
       json:
         help: |-
           JSON instead of text

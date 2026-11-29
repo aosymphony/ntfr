@@ -7,9 +7,9 @@
 # NOTIFY_TITLE
 # Optional (--flag, or environment variable): --workflow, --workload,
 # --notify-text, --notify-severity, --notify-field, --notify-label,
-# --notify-link, --notify-action, --notify-dedup-key, --notify-
-# channel, --notify-webhook-url, --notify-mail-to, --notify-mail-via,
-# --json, --dry-run, --time-limit, --memory-limit
+# --notify-link, --notify-action, --dedup-key, --notify-channel,
+# --webhook-url, --mail-to, --mail-via, --json, --dry-run, --time-
+# limit, --memory-limit
 # Generated from the wfen workflow by ao/gen-wf-scripts.py — edit the yaml.
 
 set -euo pipefail
@@ -25,11 +25,11 @@ NOTIFY_FIELD="${NOTIFY_FIELD:-}"
 NOTIFY_LABEL="${NOTIFY_LABEL:-}"
 NOTIFY_LINK="${NOTIFY_LINK:-}"
 NOTIFY_ACTION="${NOTIFY_ACTION:-}"
-NOTIFY_DEDUP_KEY="${NOTIFY_DEDUP_KEY:-}"
+DEDUP_KEY="${DEDUP_KEY:-}"
 NOTIFY_CHANNEL="${NOTIFY_CHANNEL:-}"
-NOTIFY_WEBHOOK_URL="${NOTIFY_WEBHOOK_URL:-}"
-NOTIFY_MAIL_TO="${NOTIFY_MAIL_TO:-}"
-NOTIFY_MAIL_VIA="${NOTIFY_MAIL_VIA:-}"
+WEBHOOK_URL="${WEBHOOK_URL:-}"
+MAIL_TO="${MAIL_TO:-}"
+MAIL_VIA="${MAIL_VIA:-}"
 JSON="${JSON:-false}"
 DRY_RUN="${DRY_RUN:-false}"
 TIME_LIMIT="${TIME_LIMIT:-}"
@@ -45,11 +45,11 @@ while [ $# -gt 0 ]; do
     --notify-label) NOTIFY_LABEL="$2"; shift 2 ;;
     --notify-link) NOTIFY_LINK="$2"; shift 2 ;;
     --notify-action) NOTIFY_ACTION="$2"; shift 2 ;;
-    --notify-dedup-key) NOTIFY_DEDUP_KEY="$2"; shift 2 ;;
+    --dedup-key) DEDUP_KEY="$2"; shift 2 ;;
     --notify-channel) NOTIFY_CHANNEL="$2"; shift 2 ;;
-    --notify-webhook-url) NOTIFY_WEBHOOK_URL="$2"; shift 2 ;;
-    --notify-mail-to) NOTIFY_MAIL_TO="$2"; shift 2 ;;
-    --notify-mail-via) NOTIFY_MAIL_VIA="$2"; shift 2 ;;
+    --webhook-url) WEBHOOK_URL="$2"; shift 2 ;;
+    --mail-to) MAIL_TO="$2"; shift 2 ;;
+    --mail-via) MAIL_VIA="$2"; shift 2 ;;
     --json) JSON="$2"; shift 2 ;;
     --dry-run) DRY_RUN="$2"; shift 2 ;;
     --time-limit) TIME_LIMIT="$2"; shift 2 ;;
@@ -62,6 +62,6 @@ done
 log() { printf '[%s] %s\n' "$(date -u +%FT%TZ)" "$*" >&2; }
 
 log "Step 1/1: send"
-${TIME_LIMIT:+timeout ${TIME_LIMIT}} aoex ntfr send --event "${NOTIFY_EVENT}" --title "${NOTIFY_TITLE}" --text "${NOTIFY_TEXT}" --severity "${NOTIFY_SEVERITY}" --field "${NOTIFY_FIELD}" --label "${NOTIFY_LABEL}" --link "${NOTIFY_LINK}" --action "${NOTIFY_ACTION}" --dedup-key "${NOTIFY_DEDUP_KEY}" --channel "${NOTIFY_CHANNEL}" --webhook-url "${NOTIFY_WEBHOOK_URL}" --mail-to "${NOTIFY_MAIL_TO}" --mail-via "${NOTIFY_MAIL_VIA}" --json "${JSON}" --dry-run "${DRY_RUN}"
+${TIME_LIMIT:+timeout ${TIME_LIMIT}} aoex ntfr send --event "${NOTIFY_EVENT}" --title "${NOTIFY_TITLE}" --text "${NOTIFY_TEXT}" --severity "${NOTIFY_SEVERITY}" --field "${NOTIFY_FIELD}" --label "${NOTIFY_LABEL}" --link "${NOTIFY_LINK}" --action "${NOTIFY_ACTION}" --dedup-key "${DEDUP_KEY}" --channel "${NOTIFY_CHANNEL}" --webhook-url "${WEBHOOK_URL}" --mail-to "${MAIL_TO}" --mail-via "${MAIL_VIA}" --json "${JSON}" --dry-run "${DRY_RUN}"
 
 log "send complete."
