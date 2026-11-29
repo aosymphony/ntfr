@@ -190,7 +190,7 @@ enum NotifyCmd {
         #[arg(long = "channel", value_name = "NOTIFY_CHANNEL")]
         channels: Vec<String>,
         /// The family whose effective routes the test goes through.
-        #[arg(long, value_name = "NOTIFY_FAMILY")]
+        #[arg(long, value_name = "FAMILY")]
         family: Option<String>,
         /// The event to test (`run.failed`, or a full `wfen.run.failed`);
         /// needs --family. Empty = run.failed.
@@ -214,7 +214,7 @@ enum NotifyCmd {
     /// routes would take that event now. Exit 1 when a file is wrong.
     Routes {
         /// The family (default ao: the defaults alone).
-        #[arg(long, value_name = "NOTIFY_FAMILY", default_value = "ao")]
+        #[arg(long, value_name = "FAMILY", default_value = "ao")]
         family: String,
         /// The product layer between ao and the family (an event's
         /// `family` field: wfen running a prot card); empty = no product

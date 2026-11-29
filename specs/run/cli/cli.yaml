@@ -103,7 +103,7 @@ commands:
         help: |-
           The family (default ao: the defaults alone)
         type: string
-        value: NOTIFY_FAMILY
+        value: FAMILY
         default: ao
       product:
         help: |-
@@ -472,7 +472,7 @@ commands:
         help: |-
           The family whose effective routes the test goes through
         type: string
-        value: NOTIFY_FAMILY
+        value: FAMILY
       event:
         help: |-
           The event to test (`run.failed`, or a full

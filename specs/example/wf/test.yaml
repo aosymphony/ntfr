@@ -16,7 +16,7 @@ description: |-
 runner: shell
 variables:
   NOTIFY_CHANNEL: 'ops-hook'   # --channel: the channel of the second step
-  NOTIFY_FAMILY: 'wfen'        # --family: the routes of the third step
+  FAMILY: 'wfen'        # --family: the routes of the third step
   NOTIFY_EVENT: 'run.failed'   # --event: the event sent through them
   WORK: ''                     # the run's scratch (bound by the sandbox)
 sandbox:
@@ -37,7 +37,7 @@ tasks:
     aoex ntfr test | tee "${WORK}/all.txt"; test "$(grep -c ' ok ' "${WORK}/all.txt")" -eq 4;
     aoex ntfr test --channel "${NOTIFY_CHANNEL}" | tee "${WORK}/one.txt"; grep -qE '^ops-hook +webhook +ok' "${WORK}/one.txt";
     grep -l 'authorization: Bearer tok-example' "${WORK}"/http/*.json > /dev/null;
-    aoex ntfr test --family "${NOTIFY_FAMILY}" --event "${NOTIFY_EVENT}" --field run=nightly-1 --json > "${WORK}/routes.json";
+    aoex ntfr test --family "${FAMILY}" --event "${NOTIFY_EVENT}" --field run=nightly-1 --json > "${WORK}/routes.json";
     python3 -c 'import json,sys; v=json.load(open(sys.argv[1])); print(v["delivered"]); assert [(d["channel"], d["ok"]) for d in v["delivered"]]==[("pager", True)], v' "${WORK}/routes.json"
 - name: a-dead-channel-fails
   depends_on: [every-channel-one-channel-a-familys-routes]
