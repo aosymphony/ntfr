@@ -15,7 +15,7 @@ runner: shell
 variables:
   COMMAND: 'routes'        # --command: the command whose parameters the policy holds
   NAME: 'wfen-view'        # --name: the policy's name
-  NOTIFY_FAMILY: 'wfen'    # --family: the parameter the policy stores
+  FAMILY: 'wfen'    # --family: the parameter the policy stores
   WORK: ''                 # the run's scratch (bound by the sandbox)
 sandbox:
   env:
@@ -30,7 +30,7 @@ tier: single
 tasks:
 - name: set-a-policy
   command: >-
-    set -e; . "${FIXTURES}/estate.sh"; aoex ntfr set policy --command "${COMMAND}" --name "${NAME}" --family "${NOTIFY_FAMILY}" --description "wfen's routes" | tee "${WORK}/set.txt";
+    set -e; . "${FIXTURES}/estate.sh"; aoex ntfr set policy --command "${COMMAND}" --name "${NAME}" --family "${FAMILY}" --description "wfen's routes" | tee "${WORK}/set.txt";
     grep -q 'version 1' "${WORK}/set.txt"
 - name: get-it
   depends_on: [set-a-policy]
