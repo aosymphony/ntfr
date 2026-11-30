@@ -1,0 +1,16 @@
+# The ntfr family's conformance catalogue (ao-stnd docs/md/conformance.md):
+# which requirements of the standards catalogue its features serve, with
+# the code that does it and the tests that prove it, and the gaps.
+family: ntfr
+features:
+- id: notification-routes
+  what: Routes deliver events to mail, chat and ticket channels by severity and family.
+  commands: [routes, send, sync tickets]
+  evidence:
+  - specs/run/wf/atomic/routes.yaml
+  - specs/run/wf/atomic/send.yaml
+  standards:
+  - {ref: eu-dora:art-14, note: "partial — communication of ICT incidents to the staff and parties a route names"}
+  - {ref: bcbs-239:principle-11, note: "partial — reports delivered to their recipients"}
+  tests:
+  - "scenario:ntfr:notify-routes"
