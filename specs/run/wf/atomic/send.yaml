@@ -22,11 +22,11 @@ variables:
   NOTIFY_LABEL: ''  # A named fact that also IDENTIFIES the alert, KEY=VALUE: a field, and an Alertmanager label of its own (`job`, `source`, `target`, `phase` — what the trigger and its resolution carry alike, never a measured value). Repeatable
   NOTIFY_LINK: ''  # Where to look (a GUI link); empty = no link
   NOTIFY_ACTION: ''  # trigger | resolve. A resolve closes what the trigger of the same dedup key opened (PagerDuty, Opsgenie, Alertmanager, ifsv); default: resolve for a kind ending in .resolved, .released, .recovered or .cleared, else trigger
-  NOTIFY_DEDUP_KEY: ''  # The dedup key (default `<source>.<stem>:<subject>`, e.g. `wfen.run:r7`)
+  DEDUP_KEY: ''  # The dedup key (default `<source>.<stem>:<subject>`, e.g. `wfen.run:r7`)
   NOTIFY_CHANNEL: ''  # Send to this channel, past the routes. Repeatable
-  NOTIFY_WEBHOOK_URL: ''  # Also POST the event to this URL (an ad-hoc webhook — an alert rule's own target). Repeatable
-  NOTIFY_MAIL_TO: ''  # Also mail it to this address, through the mail server of an smtp channel (`--mail-via`, else the first one). Repeatable
-  NOTIFY_MAIL_VIA: ''  # The smtp channel whose server `--mail-to` uses
+  WEBHOOK_URL: ''  # Also POST the event to this URL (an ad-hoc webhook — an alert rule's own target). Repeatable
+  MAIL_TO: ''  # Also mail it to this address, through the mail server of an smtp channel (`--mail-via`, else the first one). Repeatable
+  MAIL_VIA: ''  # The smtp channel whose server `--mail-to` uses
   JSON: 'false'  # JSON instead of text — true | false
   DRY_RUN: 'false'  # true = a DRY RUN: the notification rendered (event, title, text, severity, fields, action, dedup key) and where it would go — the routes that would take it and why the others would not, the channels, the ad-hoc webhooks and mail addresses — NOTHING sent, no throttle or incident state stored — true | false
   TIME_LIMIT: ''  # the step's time limit (90s, 30m, 2h); empty = none — wlen ends the step at it
@@ -34,5 +34,5 @@ variables:
 tasks:
 - name: send
   command: >-
-    aoex ntfr send --event "${NOTIFY_EVENT}" --title "${NOTIFY_TITLE}" --text "${NOTIFY_TEXT}" --severity "${NOTIFY_SEVERITY}" --field "${NOTIFY_FIELD}" --label "${NOTIFY_LABEL}" --link "${NOTIFY_LINK}" --action "${NOTIFY_ACTION}" --dedup-key "${NOTIFY_DEDUP_KEY}" --channel "${NOTIFY_CHANNEL}" --webhook-url "${NOTIFY_WEBHOOK_URL}" --mail-to "${NOTIFY_MAIL_TO}" --mail-via "${NOTIFY_MAIL_VIA}" --json "${JSON}" --dry-run "${DRY_RUN}"
+    aoex ntfr send --event "${NOTIFY_EVENT}" --title "${NOTIFY_TITLE}" --text "${NOTIFY_TEXT}" --severity "${NOTIFY_SEVERITY}" --field "${NOTIFY_FIELD}" --label "${NOTIFY_LABEL}" --link "${NOTIFY_LINK}" --action "${NOTIFY_ACTION}" --dedup-key "${DEDUP_KEY}" --channel "${NOTIFY_CHANNEL}" --webhook-url "${WEBHOOK_URL}" --mail-to "${MAIL_TO}" --mail-via "${MAIL_VIA}" --json "${JSON}" --dry-run "${DRY_RUN}"
   constraints: {time: '${TIME_LIMIT}', memory: '${MEMORY_LIMIT}'}

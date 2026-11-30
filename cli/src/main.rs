@@ -151,21 +151,21 @@ enum NotifyCmd {
         action: Option<String>,
         /// The dedup key (default `<source>.<stem>:<subject>`, e.g.
         /// `wfen.run:r7`).
-        #[arg(long = "dedup-key", value_name = "NOTIFY_DEDUP_KEY")]
+        #[arg(long = "dedup-key", value_name = "DEDUP_KEY")]
         dedup_key: Option<String>,
         /// Send to this channel, past the routes. Repeatable.
         #[arg(long = "channel", value_name = "NOTIFY_CHANNEL")]
         channels: Vec<String>,
         /// Also POST the event to this URL (an ad-hoc webhook — an alert
         /// rule's own target). Repeatable.
-        #[arg(long = "webhook-url", value_name = "NOTIFY_WEBHOOK_URL")]
+        #[arg(long = "webhook-url", value_name = "WEBHOOK_URL")]
         webhook_urls: Vec<String>,
         /// Also mail it to this address, through the mail server of an smtp
         /// channel (`--mail-via`, else the first one). Repeatable.
-        #[arg(long = "mail-to", value_name = "NOTIFY_MAIL_TO")]
+        #[arg(long = "mail-to", value_name = "MAIL_TO")]
         mail_to: Vec<String>,
         /// The smtp channel whose server `--mail-to` uses.
-        #[arg(long = "mail-via", value_name = "NOTIFY_MAIL_VIA")]
+        #[arg(long = "mail-via", value_name = "MAIL_VIA")]
         mail_via: Option<String>,
         /// JSON instead of text.
         #[arg(long)]
@@ -223,7 +223,7 @@ enum NotifyCmd {
         product: Option<String>,
         /// Read the family's routes from this file instead (a candidate
         /// to check before it is written); empty = the family's own file.
-        #[arg(long = "routes-file", value_name = "NOTIFY_ROUTES_FILE")]
+        #[arg(long = "routes-file", value_name = "ROUTES_FILE")]
         routes_file: Option<PathBuf>,
         /// Show which routes take this event (`run.failed` or
         /// `wfen.run.failed`) now; empty = no event, the routes alone.

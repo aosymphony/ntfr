@@ -13,7 +13,7 @@ variables:
   WORKLOAD: 'wlen'  # wlen | slurm — the workload engine that places its work
   FAMILY: 'ao'  # The family (default ao: the defaults alone)
   NOTIFY_PRODUCT: ''  # The product layer between ao and the family (an event's `family` field: wfen running a prot card); empty = no product layer
-  NOTIFY_ROUTES_FILE: ''  # Read the family's routes from this file instead (a candidate to check before it is written); empty = the family's own file
+  ROUTES_FILE: ''  # Read the family's routes from this file instead (a candidate to check before it is written); empty = the family's own file
   NOTIFY_EVENT: ''  # Show which routes take this event (`run.failed` or `wfen.run.failed`) now; empty = no event, the routes alone
   NOTIFY_SEVERITY: 'error'  # The severity of the --event (default error)
   NOTIFY_FIELD: ''  # A named fact of the --event, KEY=VALUE. Repeatable
@@ -23,5 +23,5 @@ variables:
 tasks:
 - name: routes
   command: >-
-    aoex ntfr routes --family "${FAMILY}" --product "${NOTIFY_PRODUCT}" --routes-file "${NOTIFY_ROUTES_FILE}" --event "${NOTIFY_EVENT}" --severity "${NOTIFY_SEVERITY}" --field "${NOTIFY_FIELD}" --json "${JSON}"
+    aoex ntfr routes --family "${FAMILY}" --product "${NOTIFY_PRODUCT}" --routes-file "${ROUTES_FILE}" --event "${NOTIFY_EVENT}" --severity "${NOTIFY_SEVERITY}" --field "${NOTIFY_FIELD}" --json "${JSON}"
   constraints: {time: '${TIME_LIMIT}', memory: '${MEMORY_LIMIT}'}

@@ -33,19 +33,19 @@ Where to look (a GUI link); empty = no link
 \fB\-\-action\fR \fI<NOTIFY_ACTION>\fR
 trigger | resolve. A resolve closes what the trigger of the same dedup key opened (PagerDuty, Opsgenie, Alertmanager, ifsv); default: resolve for a kind ending in .resolved, .released, .recovered or .cleared, else trigger
 .TP
-\fB\-\-dedup\-key\fR \fI<NOTIFY_DEDUP_KEY>\fR
+\fB\-\-dedup\-key\fR \fI<DEDUP_KEY>\fR
 The dedup key (default `<source>.<stem>:<subject>`, e.g. `wfen.run:r7`)
 .TP
 \fB\-\-channel\fR \fI<NOTIFY_CHANNEL>\fR
 Send to this channel, past the routes. Repeatable
 .TP
-\fB\-\-webhook\-url\fR \fI<NOTIFY_WEBHOOK_URL>\fR
+\fB\-\-webhook\-url\fR \fI<WEBHOOK_URL>\fR
 Also POST the event to this URL (an ad\-hoc webhook — an alert rule\*(Aqs own target). Repeatable
 .TP
-\fB\-\-mail\-to\fR \fI<NOTIFY_MAIL_TO>\fR
+\fB\-\-mail\-to\fR \fI<MAIL_TO>\fR
 Also mail it to this address, through the mail server of an smtp channel (`\-\-mail\-via`, else the first one). Repeatable
 .TP
-\fB\-\-mail\-via\fR \fI<NOTIFY_MAIL_VIA>\fR
+\fB\-\-mail\-via\fR \fI<MAIL_VIA>\fR
 The smtp channel whose server `\-\-mail\-to` uses
 .TP
 \fB\-\-json\fR
