@@ -328,7 +328,7 @@ The files belong under `$AO_HOME/config/` (never the account's `~/.config`, a fl
 | `ntfr.test` | info | `aoex ntfr test` | `config` |
 
 wfen says what it delivered as messages of the run (WFEN2006I delivered, WFEN2007W not delivered); a notification never fails the work.
-Each family has an off switch: `AO_WFEN_NOTIFY`, `AO_PROT_NOTIFY`, `AO_MFTR_NOTIFY`, `AO_CTPL_NOTIFY`, `AO_MIGR_NOTIFY` = `off`.
+Each family has an off switch: `AO_WFEN_NOTIFY`, `AO_PROT_NOTIFY_MODE`, `AO_MFTR_NOTIFY`, `AO_CTPL_NOTIFY_ENABLED`, `AO_MIGR_NOTIFY` = `off`.
 migr's events: [migr configs.md §8](../../../../cl/migr/docs/md/configs.md).
 
 ## How a family calls it
