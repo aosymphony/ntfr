@@ -12,5 +12,11 @@ features:
   standards:
   - {ref: eu-dora:art-14, note: "partial — communication of ICT incidents to the staff and parties a route names"}
   - {ref: bcbs-239:principle-11, note: "partial — reports delivered to their recipients"}
+  - {ref: iso-27001:a.6.8, note: "partial — events routed to people and ticket systems"}
+  - {ref: iso-27001:a.5.24, note: "partial — notification paths of the incident process"}
+  - {ref: iso-9001:cl-7.4, note: "partial — what is communicated, to whom, by severity"}
+  - {ref: iso-27001:cl-7.4, note: "partial — what is communicated, to whom"}
+  - {ref: iso-20000-1:cl-7.4, note: "partial — communication routes"}
+  - {ref: iso-22301:cl-7.4, note: "partial — warning and communication routes"}
   tests:
   - "scenario:ntfr:notify-routes"
