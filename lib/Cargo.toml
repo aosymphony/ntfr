@@ -16,7 +16,7 @@ path = "src/lib.rs"
 [dependencies]
 # secrets by reference: the fleet's one grammar and resolution path (fndn_prim::secret, semantics owned by safe);
 # THE FLEET PRIMITIVES (open leaf): place — AO_HOME, AO_DATA (ao.env, the test guard)
-fndn-prim = { git = "https://github.com/aosymphony/fndn.git", tag = "v1.1.42", features = ["sigv4"] }
+fndn-prim = { git = "https://github.com/aosymphony/fndn.git", tag = "v1.1.43", features = ["sigv4"] }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 toml = "0.8"
@@ -24,7 +24,7 @@ toml = "0.8"
 ureq = { version = "3", default-features = false, features = ["rustls-no-provider", "rustls-webpki-roots"] }
 # THE AO TLS provider (aws-lc-rs: hybrid post-quantum key exchange
 # X25519MLKEM768 first, ML-DSA verification) for every TLS leg here
-fndn-tls = { git = "https://github.com/aosymphony/fndn.git", tag = "v1.1.42" }
+fndn-tls = { git = "https://github.com/aosymphony/fndn.git", tag = "v1.1.43" }
 # SMTP and syslog over TLS (STARTTLS or implicit)
 rustls = { version = "0.23.44", default-features = false, features = ["aws_lc_rs", "prefer-post-quantum", "std", "tls12", "logging"] }
 webpki-roots = "0.26"
@@ -35,6 +35,6 @@ chrono = { version = "0.4", default-features = false, features = ["clock", "std"
 chrono-tz = "0.10"
 
 [dev-dependencies]
-fndn-prim = { git = "https://github.com/aosymphony/fndn.git", tag = "v1.1.42", features = ["fixtures"] }
-fndn-tls = { git = "https://github.com/aosymphony/fndn.git", tag = "v1.1.42", features = ["testkit"] }
+fndn-prim = { git = "https://github.com/aosymphony/fndn.git", tag = "v1.1.43", features = ["fixtures"] }
+fndn-tls = { git = "https://github.com/aosymphony/fndn.git", tag = "v1.1.43", features = ["testkit"] }
 tempfile = "3"
