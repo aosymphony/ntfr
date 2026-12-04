@@ -9,6 +9,11 @@ readme.workspace = true
 description = "aoex ntfr — the shared notifier: send | routes | events | test | channels | show config"
 publish = false
 
+# the command is a library: the add-on's binary (cl/ntfr) runs it with the service desks
+[lib]
+name = "aoex_ntfr"
+path = "src/lib.rs"
+
 [[bin]]
 name = "aoex-ntfr"
 path = "src/main.rs"

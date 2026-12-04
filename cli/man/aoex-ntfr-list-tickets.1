@@ -1,0 +1,21 @@
+.ie \n(.g .ds Aq \(aq
+.el .ds Aq '
+.TH aoex-ntfr-list-tickets 1  "aoex-ntfr-list-tickets " 
+.SH NAME
+aoex\-ntfr\-list\-tickets \- The open tickets: which alert has which ticket in which service desk
+.SH SYNOPSIS
+\fBaoex\-ntfr\-list\-tickets\fR [\fB\-\-channel\fR] [\fB\-\-json\fR] [\fB\-h\fR|\fB\-\-help\fR] 
+.SH DESCRIPTION
+The open tickets: which alert has which ticket in which service desk.
+.PP
+Read from the notifier\*(Aqs state, as the last delivery or `sync tickets` left it; no service desk is asked.
+.SH OPTIONS
+.TP
+\fB\-\-channel\fR \fI<NOTIFY_CHANNEL>\fR
+Only the tickets of this channel; empty = every one
+.TP
+\fB\-\-json\fR
+JSON instead of text
+.TP
+\fB\-h\fR, \fB\-\-help\fR
+Print help (see a summary with \*(Aq\-h\*(Aq)

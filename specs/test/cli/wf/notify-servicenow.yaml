@@ -83,7 +83,7 @@ tasks:
     if aoex ntfr sync tickets --channel nope > "${SCRATCH}/neg1.out" 2>&1; then exit 1; fi;
     grep -q 'no channel `nope`' "${SCRATCH}/neg1.out";
     if aoex ntfr sync tickets --channel hook > "${SCRATCH}/neg2.out" 2>&1; then exit 1; fi;
-    grep -q 'a webhook channel, not servicenow' "${SCRATCH}/neg2.out";
+    grep -q 'a webhook channel, no service desk' "${SCRATCH}/neg2.out";
     printf '[channel.snow]\nkind = "servicenow"\ninstance = "acme.service-now.com"\nusername = "u"\npassword = "plain-pw"\n' > "${AO_NOTIFY_CONFIG}";
     if aoex ntfr channels > "${SCRATCH}/neg3.out" 2>&1; then exit 1; fi;
     grep -q 'password is a secret' "${SCRATCH}/neg3.out"

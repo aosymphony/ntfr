@@ -6,13 +6,13 @@ name: sync tickets
 kind: atomic
 group: execute
 description: |-
-  Read back the ServiceNow tickets of the open problems: number and state
+  Read the tickets of the open alerts back from the service desks
 runner: shell
 variables:
   WORKFLOW: 'wfen'  # wfen | queue — the workflow engine that runs this card
   WORKLOAD: 'wlen'  # wlen | slurm — the workload engine that places its work
-  NOTIFY_CHANNEL: ''  # The servicenow channel to sync; empty = every one
-  DRY_RUN: 'false'  # true = a DRY RUN: ServiceNow is read and what would be acknowledged is shown — nothing acknowledged, nothing kept — true | false
+  NOTIFY_CHANNEL: ''  # The service-desk channel to sync; empty = every one
+  DRY_RUN: 'false'  # true = a DRY RUN: the service desk is read and what would be acknowledged is shown — nothing acknowledged, nothing kept — true | false
   JSON: 'false'  # JSON instead of text — true | false
   TIME_LIMIT: ''  # the step's time limit (90s, 30m, 2h); empty = none — wlen ends the step at it
   MEMORY_LIMIT: ''  # the step's memory limit (512MiB, 8GiB); empty = none

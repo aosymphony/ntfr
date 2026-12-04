@@ -14,7 +14,7 @@ use crate::{is_reference, resolve, Event, State};
 
 pub(crate) const TIMEOUT: Duration = Duration::from_secs(10);
 
-pub(crate) fn timeout(secs: Option<u64>) -> Duration {
+pub fn timeout(secs: Option<u64>) -> Duration {
     secs.map(Duration::from_secs).unwrap_or(TIMEOUT)
 }
 
@@ -401,54 +401,6 @@ pub struct Syslog {
     pub timeout_secs: Option<u64>,
 }
 
-/// `cli | rest`
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Deserialize)]
-#[serde(rename_all = "lowercase")]
-pub enum Via {
-    /// `aoex-ifsv incident open | resolve` on this host
-    #[default]
-    Cli,
-    /// ifsv's REST API (`aoex ifsv serve`) with a service account's token
-    Rest,
-}
-
-/// `kind = "ifsv"` — an incident in AO's own ICT service management (ICSV, stored by ifsv); the resolving event
-/// resolves it.
-#[derive(Debug, Clone, Deserialize)]
-#[serde(deny_unknown_fields)]
-pub struct Ifsv {
-    #[serde(default)]
-    pub via: Via,
-    /// rest: ifsv's base URL (`https://ifsv.example.com:7860`)
-    #[serde(default)]
-    pub url: Option<String>,
-    /// rest: a REFERENCE — the service account's session token
-    #[serde(default)]
-    pub token: Option<String>,
-    /// cli: the binary (default `AO_IFSV_BIN`, else `aoex-ifsv`)
-    #[serde(default)]
-    pub bin: Option<String>,
-    /// cli: the store (default ifsv's own)
-    #[serde(default)]
-    pub store: Option<String>,
-    /// the service the incident is for (selects its SLA policy)
-    #[serde(default)]
-    pub service: Option<String>,
-    /// the CI it is anchored to; default the event's `asset` field, if any
-    #[serde(default)]
-    pub ci: Option<String>,
-    #[serde(default)]
-    pub assignee: Option<String>,
-    /// the incident's category (the desk's category list; routes it to an
-    /// assignment group); default the event's `category` field, if any
-    #[serde(default)]
-    pub category: Option<String>,
-    #[serde(default)]
-    pub timeout_secs: Option<u64>,
-    #[serde(default)]
-    pub retries: Option<u32>,
-}
-
 /// One destination.
 #[derive(Debug, Clone, Deserialize)]
 #[serde(tag = "kind", rename_all = "lowercase")]
@@ -468,12 +420,28 @@ pub enum Channel {
     Ntfy(Ntfy),
     Gotify(Gotify),
     Syslog(Syslog),
-    Ifsv(Ifsv),
-    Servicenow(crate::servicenow::Servicenow),
+    /// a service desk ([`crate::desk`]): a ticket per alert
+    #[serde(skip)]
+    Desk(crate::desk::Desk),
+}
+
+/// Every channel of a file; the kinds of [`crate::desk`] are read by their add-on.
+pub(crate) fn read_all<'de, D: serde::Deserializer<'de>>(d: D) -> Result<BTreeMap<String, Channel>, D::Error> {
+    use serde::de::Error;
+    let mut out = BTreeMap::new();
+    for (name, t) in BTreeMap::<String, toml::Table>::deserialize(d)? {
+        let bad = |e: String| D::Error::custom(format!("channel {name}: {}", e.trim()));
+        let c = match crate::desk::Desk::read(t.clone()).map_err(bad)? {
+            Some(d) => Channel::Desk(d),
+            None => Channel::deserialize(toml::Value::Table(t)).map_err(|e| bad(e.to_string()))?,
+        };
+        out.insert(name, c);
+    }
+    Ok(out)
 }
 
 /// Every `kind`, for the messages that list them.
-pub const KINDS: &str = "smtp | webhook | slack | teams | mattermost | matrix | pagerduty | opsgenie | alertmanager | twilio | sns | ntfy | gotify | syslog | ifsv | servicenow";
+pub const KINDS: &str = "smtp | webhook | slack | teams | mattermost | matrix | pagerduty | opsgenie | alertmanager | twilio | sns | ntfy | gotify | syslog | ifsv | servicenow | jira-sm | bmc";
 
 impl Channel {
     pub fn kind(&self) -> &'static str {
@@ -493,14 +461,18 @@ impl Channel {
             Channel::Ntfy(_) => "ntfy",
             Channel::Gotify(_) => "gotify",
             Channel::Syslog(_) => "syslog",
-            Channel::Ifsv(_) => "ifsv",
-            Channel::Servicenow(_) => "servicenow",
+            Channel::Desk(d) => d.kind,
         }
     }
 
     /// Does it close what a trigger opened (`Action::Resolve`)?
     pub fn resolves(&self) -> bool {
-        matches!(self, Channel::Pagerduty(_) | Channel::Opsgenie(_) | Channel::Alertmanager(_) | Channel::Ifsv(_) | Channel::Servicenow(_))
+        matches!(self, Channel::Pagerduty(_) | Channel::Opsgenie(_) | Channel::Alertmanager(_) | Channel::Desk(_))
+    }
+
+    /// Does it keep what it opened in the state?
+    pub fn stateful(&self) -> bool {
+        matches!(self, Channel::Alertmanager(_) | Channel::Desk(_))
     }
 
     /// Where it delivers, without a secret (a referenced URL shows its
@@ -525,11 +497,7 @@ impl Channel {
             Channel::Ntfy(n) => format!("{} topic {}", shown_url(n.url.as_deref().unwrap_or(crate::push::NTFY_URL)), n.topic),
             Channel::Gotify(g) => shown_url(&g.url),
             Channel::Syslog(s) => format!("{} {} ({})", transport_word(s.transport), s.address, if s.format == SyslogFormat::Cef { "cef" } else { "rfc5424" }),
-            Channel::Ifsv(s) => match s.via {
-                Via::Cli => format!("incident via {}", s.bin.as_deref().unwrap_or("aoex-ifsv")),
-                Via::Rest => format!("incident via {}", shown_url(s.url.as_deref().unwrap_or("?"))),
-            },
-            Channel::Servicenow(s) => s.target(),
+            Channel::Desk(d) => d.to.as_ref().map(|t| t.target()).unwrap_or_else(|| "not installed: ntfr.enterprise".into()),
         }
     }
 
@@ -602,23 +570,11 @@ impl Channel {
                     out.push("`address` (host:port) is missing".into());
                 }
             }
-            Channel::Servicenow(_) => {}
-            Channel::Ifsv(s) => {
-                secret(&mut out, "token", s.token.as_ref());
-                if s.via == Via::Rest && s.url.is_none() {
-                    out.push("via = \"rest\" needs `url` (ifsv's base URL)".into());
-                }
-                if s.via == Via::Rest && s.token.is_none() {
-                    out.push("via = \"rest\" needs `token` (a service account's session, by reference)".into());
-                }
-            }
+            Channel::Desk(d) => out.extend(d.to.iter().flat_map(|t| t.problems())),
         }
         if let Channel::Alertmanager(a) = self {
             secret(&mut out, "token", a.token.as_ref());
             secret(&mut out, "password", a.password.as_ref());
-        }
-        if let Channel::Servicenow(s) = self {
-            out.extend(s.problems());
         }
         if let Channel::Gotify(g) = self {
             secret(&mut out, "token", Some(&g.token));
@@ -628,6 +584,9 @@ impl Channel {
 
     /// Advice that refuses nothing.
     pub fn notes(&self) -> Vec<String> {
+        if let Channel::Desk(d) = self {
+            return d.there().err().into_iter().collect();
+        }
         let url = match self {
             Channel::Teams(t) => Some(&t.url),
             Channel::Chat(c) if c.flavor == Flavor::Teams => Some(&c.url),
@@ -658,7 +617,7 @@ fn transport_word(t: Transport) -> &'static str {
     }
 }
 
-pub(crate) fn shown_url(u: &str) -> String {
+pub fn shown_url(u: &str) -> String {
     if is_reference(u) {
         return u.to_string();
     }
@@ -693,13 +652,12 @@ pub fn send_with(c: &Channel, name: &str, ev: &Event, st: &mut State) -> Result<
         Channel::Ntfy(n) => crate::push::ntfy(n, ev),
         Channel::Gotify(g) => crate::push::gotify(g, ev),
         Channel::Syslog(s) => crate::syslog::send(s, ev),
-        Channel::Ifsv(s) => crate::ifsv::send(s, name, ev, st),
-        Channel::Servicenow(s) => crate::servicenow::send(s, name, ev, st),
+        Channel::Desk(d) => d.there()?.send(name, ev, st),
     }
 }
 
 /// A referenced value resolved (`Ok(None)` when it is not set).
-pub(crate) fn opt(v: &Option<String>) -> Result<Option<String>, String> {
+pub fn opt(v: &Option<String>) -> Result<Option<String>, String> {
     v.as_deref().map(resolve).transpose()
 }
 
@@ -715,8 +673,6 @@ mod tests {
         assert!(e.contains("missing field `routing_key`"), "{e}");
         let e = Config::parse("[channel.m]\nkind = \"matrix\"\nhomeserver = \"http://h\"\nroom = \"ops\"\naccess_token = \"env:M\"\n").unwrap_err();
         assert!(e.contains("room `ops`"), "{e}");
-        let e = Config::parse("[channel.s]\nkind = \"ifsv\"\nvia = \"rest\"\n").unwrap_err();
-        assert!(e.contains("needs `url`") && e.contains("needs `token`"), "{e}");
         let e = Config::parse("[channel.g]\nkind = \"gotify\"\nurl = \"http://g\"\ntoken = \"Aplain\"\n").unwrap_err();
         assert!(e.contains("token is a secret"), "{e}");
         let e = Config::parse("[channel.s]\nkind = \"syslog\"\naddress = \"h:514\"\nfacility = \"nope\"\n").unwrap_err();

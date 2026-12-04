@@ -34,10 +34,8 @@
 //! Service Management alerts, create/close) · `alertmanager` (POST
 //! /api/v2/alerts, resolve by `endsAt`) · `twilio` and `sns` (SMS) · `ntfy` ·
 //! `gotify` · `syslog` (RFC 5424 over UDP, TCP or TLS; CEF payload option) ·
-//! `ifsv` (an incident in AO's own ICT service management, ICSV — stored by ifsv — resolved by the resolving event) ·
-//! `servicenow` (a ServiceNow Event Management event or incident, cleared or
-//! resolved by the resolving event; its number and state read back by
-//! `sync tickets`, see [`servicenow`]).
+//! `ifsv` · `servicenow` · `jira-sm` · `bmc` (a ticket per alert in a service
+//! desk: the add-on ntfr.enterprise, see [`desk`]).
 //! See [`channels`].
 //!
 //! SECRETS BY REFERENCE: a password, token or key is a reference of the
@@ -60,14 +58,13 @@ use serde_json::{json, Value};
 
 pub mod channels;
 mod chat;
-mod http;
+pub mod desk;
+pub mod http;
 mod oncall;
 mod push;
 pub mod routes;
 mod smtp;
 pub mod state;
-mod ifsv;
-pub mod servicenow;
 mod syslog;
 
 pub use channels::{send, send_with, Channel, Chat, Flavor, Pagerduty, Smtp, Tls, Webhook, PAGERDUTY_URL};
@@ -77,6 +74,7 @@ pub use oncall::pagerduty_payload;
 pub use routes::{Calendar, Dispatch, Effective, EffectiveRoute, FamilyRoutes, Route, When};
 pub use smtp::send as send_mail;
 pub use state::State;
+pub use toml;
 
 // ── the event ──────────────────────────────────────────────────────────
 
@@ -326,7 +324,7 @@ impl Event {
 #[derive(Debug, Clone, Default, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Config {
-    #[serde(default)]
+    #[serde(default, deserialize_with = "channels::read_all")]
     pub channel: BTreeMap<String, Channel>,
     #[serde(default)]
     pub calendar: BTreeMap<String, Calendar>,
@@ -537,7 +535,7 @@ pub fn is_reference(v: &str) -> bool {
 }
 
 /// `$AO_HOME`, `$AO_DATA` and `${…}` of the environment.
-pub(crate) fn expand(s: &str) -> String {
+pub fn expand(s: &str) -> String {
     let value = |name: &str| -> String {
         match name {
             "AO_HOME" => roots().home().display().to_string(),
@@ -601,8 +599,8 @@ pub fn now_rfc3339() -> String {
     chrono::Utc::now().format("%Y-%m-%dT%H:%M:%SZ").to_string()
 }
 
-#[cfg(test)]
-pub(crate) mod testkit;
+#[cfg(any(test, feature = "testkit"))]
+pub mod testkit;
 
 #[cfg(test)]
 mod tests {

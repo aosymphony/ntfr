@@ -31,7 +31,7 @@ A named fact that also IDENTIFIES the alert, KEY=VALUE: a field, and an Alertman
 Where to look (a GUI link); empty = no link
 .TP
 \fB\-\-action\fR \fI<NOTIFY_ACTION>\fR
-trigger | resolve. A resolve closes what the trigger of the same dedup key opened (PagerDuty, Opsgenie, Alertmanager, ifsv); default: resolve for a kind ending in .resolved, .released, .recovered or .cleared, else trigger
+trigger | resolve. A resolve closes what the trigger of the same dedup key opened (PagerDuty, Opsgenie, Alertmanager, a service desk); default: resolve for a kind ending in .resolved, .released, .recovered or .cleared, else trigger
 .TP
 \fB\-\-dedup\-key\fR \fI<DEDUP_KEY>\fR
 The dedup key (default `<source>.<stem>:<subject>`, e.g. `wfen.run:r7`)

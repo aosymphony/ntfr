@@ -2,20 +2,20 @@
 .el .ds Aq '
 .TH aoex-ntfr-sync-tickets 1  "aoex-ntfr-sync-tickets " 
 .SH NAME
-aoex\-ntfr\-sync\-tickets \- Read back the ServiceNow tickets of the open problems: number and state
+aoex\-ntfr\-sync\-tickets \- Read the tickets of the open alerts back from the service desks
 .SH SYNOPSIS
 \fBaoex\-ntfr\-sync\-tickets\fR [\fB\-\-channel\fR] [\fB\-\-dry\-run\fR] [\fB\-\-json\fR] [\fB\-h\fR|\fB\-\-help\fR] 
 .SH DESCRIPTION
-Read back the ServiceNow tickets of the open problems: number and state.
+Read the tickets of the open alerts back from the service desks.
 .PP
-For every ticket a `servicenow` channel holds open (the notifier\*(Aqs state): the incident (`mode = "incident"`) or the alert Event Management made of the event (`mode = "event"`, found by its message key) is read; its number and state are kept, and once someone works on it in ServiceNow (an incident In Progress, On Hold or assigned, an alert acknowledged) or it is done there, the AO problem(s) it stands for are acknowledged — once — by `servicenow` with the number and the state as the comment (`aoex moni acknowledge problem`; AO_MONI_BIN names another binary). Run it on a schedule (every minute). Reads only from ServiceNow. Exit 1 when a ticket could not be read or a problem not acknowledged.
+For every ticket a service\-desk channel (ifsv, servicenow, jira\-sm, bmc) holds open: its number and state are read and kept. Once someone works on it there, or it is done there, the AO problems it stands for are acknowledged — once — with the number and the state as the comment (`aoex moni acknowledge problem`; AO_MONI_BIN names another binary). Run it on a schedule (every minute). Only reads from the service desk. Exit 1 when a ticket could not be read or a problem not acknowledged. Needs the add\-on ntfr.enterprise (edition Standard).
 .SH OPTIONS
 .TP
 \fB\-\-channel\fR \fI<NOTIFY_CHANNEL>\fR
-The servicenow channel to sync; empty = every one
+The service\-desk channel to sync; empty = every one
 .TP
 \fB\-\-dry\-run\fR [\fI<DRY_RUN>\fR] [default: false]
-true = a DRY RUN: ServiceNow is read and what would be acknowledged is shown — nothing acknowledged, nothing kept
+true = a DRY RUN: the service desk is read and what would be acknowledged is shown — nothing acknowledged, nothing kept
 .br
 
 .br

@@ -1,7 +1,6 @@
 #!/usr/bin/env bash
 # sync tickets.sh — standalone shell form of ../../../specs/run/wf/atomic/sync.tickets.yaml.
-# Read back the ServiceNow tickets of the open problems: number and
-# state
+# Read the tickets of the open alerts back from the service desks
 # 1 step(s).
 # Optional (--flag, or environment variable): --workflow, --workload,
 # --notify-channel, --dry-run, --json, --time-limit, --memory-limit

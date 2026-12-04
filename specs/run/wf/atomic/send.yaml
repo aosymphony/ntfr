@@ -21,7 +21,7 @@ variables:
   NOTIFY_FIELD: ''  # A named fact, KEY=VALUE (`run`, `command`, `card` are what route globs read; `family` names the product the event is for). Repeatable
   NOTIFY_LABEL: ''  # A named fact that also IDENTIFIES the alert, KEY=VALUE: a field, and an Alertmanager label of its own (`job`, `source`, `target`, `phase` — what the trigger and its resolution carry alike, never a measured value). Repeatable
   NOTIFY_LINK: ''  # Where to look (a GUI link); empty = no link
-  NOTIFY_ACTION: ''  # trigger | resolve. A resolve closes what the trigger of the same dedup key opened (PagerDuty, Opsgenie, Alertmanager, ifsv); default: resolve for a kind ending in .resolved, .released, .recovered or .cleared, else trigger
+  NOTIFY_ACTION: ''  # trigger | resolve. A resolve closes what the trigger of the same dedup key opened (PagerDuty, Opsgenie, Alertmanager, a service desk); default: resolve for a kind ending in .resolved, .released, .recovered or .cleared, else trigger
   DEDUP_KEY: ''  # The dedup key (default `<source>.<stem>:<subject>`, e.g. `wfen.run:r7`)
   NOTIFY_CHANNEL: ''  # Send to this channel, past the routes. Repeatable
   WEBHOOK_URL: ''  # Also POST the event to this URL (an ad-hoc webhook — an alert rule's own target). Repeatable

@@ -2,11 +2,11 @@
 .el .ds Aq '
 .TH aoex-ntfr 1  "aoex-ntfr 1.0.0" 
 .SH NAME
-aoex\-ntfr \- The shared notifier every family hands its notifications to — mail, webhook, chat (Slack, Teams, Mattermost, Matrix), on\-call (PagerDuty, Opsgenie/JSM, Alertmanager), SMS (Twilio, AWS SNS), push (ntfy, Gotify), syslog/CEF and ifsv incidents. Channels and the default routes live in `$AO_HOME/config/ntfr/notify.toml` (AO_NOTIFY_CONFIG names another file), a family\*(Aqs own routes in `$AO_HOME/config/<family>/notify.toml`
+aoex\-ntfr \- The shared notifier every family hands its notifications to — mail, webhook, chat (Slack, Teams, Mattermost, Matrix), on\-call (PagerDuty, Opsgenie/JSM, Alertmanager), SMS (Twilio, AWS SNS), push (ntfy, Gotify), syslog/CEF, and tickets in a service desk. Channels and the default routes live in `$AO_HOME/config/ntfr/notify.toml` (AO_NOTIFY_CONFIG names another file), a family\*(Aqs own routes in `$AO_HOME/config/<family>/notify.toml`
 .SH SYNOPSIS
 \fBaoex ntfr\fR [\fB\-\-notify\-config\fR] [\fB\-h\fR|\fB\-\-help\fR] [\fB\-V\fR|\fB\-\-version\fR] <\fIsubcommands\fR>
 .SH DESCRIPTION
-The shared notifier every family hands its notifications to — mail, webhook, chat (Slack, Teams, Mattermost, Matrix), on\-call (PagerDuty, Opsgenie/JSM, Alertmanager), SMS (Twilio, AWS SNS), push (ntfy, Gotify), syslog/CEF and ifsv incidents. Channels and the default routes live in `$AO_HOME/config/ntfr/notify.toml` (AO_NOTIFY_CONFIG names another file), a family\*(Aqs own routes in `$AO_HOME/config/<family>/notify.toml`
+The shared notifier every family hands its notifications to — mail, webhook, chat (Slack, Teams, Mattermost, Matrix), on\-call (PagerDuty, Opsgenie/JSM, Alertmanager), SMS (Twilio, AWS SNS), push (ntfy, Gotify), syslog/CEF, and tickets in a service desk. Channels and the default routes live in `$AO_HOME/config/ntfr/notify.toml` (AO_NOTIFY_CONFIG names another file), a family\*(Aqs own routes in `$AO_HOME/config/<family>/notify.toml`
 .SH OPTIONS
 .TP
 \fB\-\-notify\-config\fR \fI<NOTIFY_CONFIG>\fR
@@ -40,8 +40,11 @@ List the configured channels, calendars and default routes
 aoex\-ntfr\-show(1)
 Show: config (the notifier\*(Aqs configuration file: its place)
 .TP
+aoex\-ntfr\-list(1)
+List: tickets (the open tickets in the service desks)
+.TP
 aoex\-ntfr\-sync(1)
-Sync: tickets (read back what a ticketing system made of the open problems)
+Sync: tickets (read back what a service desk made of the open alerts)
 .TP
 aoex\-ntfr\-set(1)
 Set a parameter policy (`set policy`)

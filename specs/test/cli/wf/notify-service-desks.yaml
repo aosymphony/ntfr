@@ -1,0 +1,62 @@
+# AO workflow — scenario: notify-service-desks
+#
+# A TICKET PER ALERT IN A SERVICE DESK (the add-on ntfr.enterprise), against
+# stand-ins of Jira Service Management and BMC Helix (fixtures/desks/fake.py:
+# the documented answers — no instance of either is reachable from the lab).
+# Five notifications of one alert at the same moment open one ticket in each;
+# `list tickets` names them; `sync tickets` reads them back and acknowledges
+# the problem; the end of the alert resolves them; the next alert opens new ones.
+name: notify-service-desks
+description: |-
+  Scenario: one ticket per alert in Jira Service Management and BMC Helix (stand-ins) — five notifications at once, the list, the state read back, resolved at the end of the alert, refused settings
+runner: shell
+variables:
+  FIXTURES: ''  # the committed fixtures dir. Required.
+  SCRATCH: ''   # the stand-in's port and log, the configuration, the state. Required.
+sandbox:
+  env:
+    SCRATCH: $CASE_TMP
+    AO_NOTIFY_CONFIG: $CASE_TMP/config/ntfr/notify.toml
+    AO_NOTIFY_ROUTES_DIR: $CASE_TMP/config
+    AO_NOTIFY_STATE: $CASE_TMP/state/notify-state.json
+    AO_NOTIFY_TEST_DESK: desk-secret-41
+    MONI_CALLS: $CASE_TMP/moni.calls
+tier: journey-fake
+tasks:
+- name: one-ticket-per-alert
+  command: >-
+    set -e;
+    mkdir -p "${SCRATCH}/config/ntfr" "${SCRATCH}/state";
+    python3 "${FIXTURES}/desks/fake.py" "${SCRATCH}/port" "${SCRATCH}/log" & s1=$!;
+    trap 'kill $s1 2>/dev/null' EXIT;
+    for i in $(seq 1 100); do test -s "${SCRATCH}/port" && break; sleep 0.1; done;
+    U="http://127.0.0.1:$(cat "${SCRATCH}/port")";
+    printf '[channel.jira]\nkind = "jira-sm"\nurl = "%s"\nproject = "ITSM"\ntoken = "env:AO_NOTIFY_TEST_DESK"\n[channel.helix]\nkind = "bmc"\nurl = "%s"\nusername = "ao"\npassword = "env:AO_NOTIFY_TEST_DESK"\nfirst_name = "Ada"\nlast_name = "Byron"\n' "$U" "$U" > "${AO_NOTIFY_CONFIG}";
+    alert() { aoex ntfr send --event "moni.problem.$1" --severity error --title 'disk full on h1' --field trigger=disk --field asset=h1 --json "${@:2}"; };
+    alert opened --dry-run > "${SCRATCH}/dry.json";
+    python3 -c 'import json,sys; p=json.load(open(sys.argv[1]))["payloads"]; assert p["jira"]["url"].endswith("/rest/api/2/issue") and p["helix"]["body"]["values"]["Urgency"]=="2-High", p' "${SCRATCH}/dry.json";
+    test ! -e "${SCRATCH}/log";
+    p=""; for i in 1 2 3 4 5; do alert opened > "${SCRATCH}/at-once-$i.json" & p="$p $!"; done;
+    for x in $p; do wait "$x"; done;
+    test "$(grep -c '^POST /rest/api/2/issue ' "${SCRATCH}/log")" -eq 1;
+    test "$(grep -c '^POST /api/arsys/v1/entry/HPD:IncidentInterface_Create ' "${SCRATCH}/log")" -eq 1;
+    aoex ntfr list tickets --json > "${SCRATCH}/list.json";
+    python3 -c 'import json,sys; t=json.load(open(sys.argv[1]))["tickets"]; assert [(x["kind"], x["ticket"], x["members"]) for x in t]==[("bmc","INC1",["disk/h1"]),("jira-sm","ITSM-1",["disk/h1"])], t' "${SCRATCH}/list.json";
+    export AO_MONI_BIN="${FIXTURES}/servicenow/aoex-moni";
+    aoex ntfr sync tickets --dry-run --json > "${SCRATCH}/sync-dry.json";
+    test ! -e "${MONI_CALLS}";
+    aoex ntfr sync tickets --json > "${SCRATCH}/sync.json";
+    grep -q 'comment Jira Service Management ITSM-1: Open (assigned to Ada Byron) --by jira-sm' "${MONI_CALLS}";
+    grep -q 'comment BMC Helix INC1: In Progress (assigned to Bea Lee) --by bmc' "${MONI_CALLS}";
+    alert resolved > "${SCRATCH}/resolved.json";
+    grep -q 'resolved ITSM-1' "${SCRATCH}/resolved.json"; grep -q 'resolved INC1' "${SCRATCH}/resolved.json";
+    aoex ntfr list tickets > "${SCRATCH}/none.out"; grep -qx 'no open tickets' "${SCRATCH}/none.out";
+    alert opened > "${SCRATCH}/next.json"; grep -q 'opened ITSM-2' "${SCRATCH}/next.json";
+    if grep -rq desk-secret-41 "${SCRATCH}"/*.json "${SCRATCH}/state"; then exit 1; fi
+- name: refused-settings
+  command: >-
+    set -e;
+    export AO_NOTIFY_CONFIG="${SCRATCH}/bad.toml";
+    printf '[channel.jira]\nkind = "jira-sm"\nurl = "https://acme.atlassian.net"\nproject = "ITSM"\ntoken = "plain"\n' > "${AO_NOTIFY_CONFIG}";
+    if aoex ntfr channels > "${SCRATCH}/bad.out" 2>&1; then exit 1; fi;
+    grep -q 'token is a secret' "${SCRATCH}/bad.out"; grep -q 'Jira Cloud needs `username`' "${SCRATCH}/bad.out"

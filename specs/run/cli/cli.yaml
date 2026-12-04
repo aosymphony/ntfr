@@ -10,9 +10,10 @@ about: |-
   The shared notifier every family hands its notifications to —
   mail, webhook, chat (Slack, Teams, Mattermost, Matrix), on-call
   (PagerDuty, Opsgenie/JSM, Alertmanager), SMS (Twilio, AWS SNS),
-  push (ntfy, Gotify), syslog/CEF and ifsv incidents. Channels and
-  the default routes live in `$AO_HOME/config/ntfr/notify.toml`
-  (AO_NOTIFY_CONFIG names another file), a family's own routes in
+  push (ntfy, Gotify), syslog/CEF, and tickets in a service desk.
+  Channels and the default routes live in
+  `$AO_HOME/config/ntfr/notify.toml` (AO_NOTIFY_CONFIG names
+  another file), a family's own routes in
   `$AO_HOME/config/<family>/notify.toml`
 parameters:
   notify-config:
@@ -84,6 +85,33 @@ commands:
             help: |-
               Machine-readable: one JSON object (`{family, policies:
               […]}`)
+            value: JSON
+            possible_values:
+            - 'true'
+            - 'false'
+  list:
+    about: 'List: tickets (the open tickets in the service desks)'
+    compiled: true
+    commands:
+      tickets:
+        about: |-
+          The open tickets: which alert has which ticket in which service
+          desk
+        about_long: |-
+          The open tickets: which alert has which ticket in which service
+          desk.
+
+          Read from the notifier's state, as the last delivery or `sync
+          tickets` left it; no service desk is asked.
+        parameters:
+          channel:
+            help: |-
+              Only the tickets of this channel; empty = every one
+            type: string
+            value: NOTIFY_CHANNEL
+          json:
+            help: |-
+              JSON instead of text
             value: JSON
             possible_values:
             - 'true'
@@ -204,9 +232,9 @@ commands:
         help: |-
           trigger | resolve. A resolve closes what the trigger of
           the same dedup key opened (PagerDuty, Opsgenie,
-          Alertmanager, ifsv); default: resolve for a kind ending
-          in .resolved, .released, .recovered or .cleared, else
-          trigger
+          Alertmanager, a service desk); default: resolve for a
+          kind ending in .resolved, .released, .recovered or
+          .cleared, else trigger
         type: string
         value: NOTIFY_ACTION
       dedup-key:
@@ -291,6 +319,7 @@ commands:
             - events
             - channels
             - show config
+            - list tickets
             - sync tickets
           name:
             help: |-
@@ -333,6 +362,13 @@ commands:
               kinds the families raise for each
             parameters:
             - json
+          list tickets:
+            about: |-
+              The open tickets: which alert has which ticket in which service
+              desk
+            parameters:
+            - channel
+            - json
           routes:
             about: Show the notification routes in force for a family
             parameters:
@@ -369,8 +405,7 @@ commands:
             - json
           sync tickets:
             about: |-
-              Read back the ServiceNow tickets of the open problems: number
-              and state
+              Read the tickets of the open alerts back from the service desks
             parameters:
             - channel
             - json
@@ -401,41 +436,35 @@ commands:
             - 'false'
   sync:
     about: |-
-      Sync: tickets (read back what a ticketing system made of the
-      open problems)
+      Sync: tickets (read back what a service desk made of the open
+      alerts)
     compiled: true
     commands:
       tickets:
-        about: |-
-          Read back the ServiceNow tickets of the open problems: number
-          and state
+        about: Read the tickets of the open alerts back from the service desks
         about_long: |-
-          Read back the ServiceNow tickets of the open problems: number
-          and state.
+          Read the tickets of the open alerts back from the service desks.
 
-          For every ticket a `servicenow` channel holds open (the
-          notifier's state): the incident (`mode = "incident"`) or the
-          alert Event Management made of the event (`mode = "event"`,
-          found by its message key) is read; its number and state are
-          kept, and once someone works on it in ServiceNow (an incident In
-          Progress, On Hold or assigned, an alert acknowledged) or it is
-          done there, the AO problem(s) it stands for are acknowledged —
-          once — by `servicenow` with the number and the state as the
-          comment (`aoex moni acknowledge problem`; AO_MONI_BIN names
-          another binary). Run it on a schedule (every minute). Reads only
-          from ServiceNow. Exit 1 when a ticket could not be read or a
-          problem not acknowledged.
+          For every ticket a service-desk channel (ifsv, servicenow,
+          jira-sm, bmc) holds open: its number and state are read and
+          kept. Once someone works on it there, or it is done there, the
+          AO problems it stands for are acknowledged — once — with the
+          number and the state as the comment (`aoex moni acknowledge
+          problem`; AO_MONI_BIN names another binary). Run it on a
+          schedule (every minute). Only reads from the service desk. Exit
+          1 when a ticket could not be read or a problem not acknowledged.
+          Needs the add-on ntfr.enterprise (edition Standard).
         parameters:
           channel:
             help: |-
-              The servicenow channel to sync; empty = every one
+              The service-desk channel to sync; empty = every one
             type: string
             value: NOTIFY_CHANNEL
           dry-run:
             help: |-
-              true = a DRY RUN: ServiceNow is read and what would be
-              acknowledged is shown — nothing acknowledged, nothing
-              kept
+              true = a DRY RUN: the service desk is read and what
+              would be acknowledged is shown — nothing acknowledged,
+              nothing kept
             type: enum
             value: DRY_RUN
             default: 'false'

@@ -12,7 +12,7 @@ use serde_json::Value;
 pub const RETRIES: u32 = 2;
 
 /// One HTTP request.
-pub(crate) struct Req<'a> {
+pub struct Req<'a> {
     pub method: &'a str,
     pub url: &'a str,
     pub headers: Vec<(String, String)>,
@@ -23,7 +23,7 @@ pub(crate) struct Req<'a> {
 }
 
 /// What came back on a 2xx.
-pub(crate) struct Answer {
+pub struct Answer {
     pub status: u16,
     pub body: String,
 }
@@ -98,7 +98,7 @@ impl<'a> Req<'a> {
 /// The HTTP agent: TLS on the AO provider (`fndn_tls`: aws-lc-rs, hybrid
 /// post-quantum key exchange X25519MLKEM768 first) with the webpki roots;
 /// an HTTP error status comes back as a response, the caller decides.
-pub(crate) fn agent(timeout: Duration) -> ureq::Agent {
+pub fn agent(timeout: Duration) -> ureq::Agent {
     let tls = ureq::tls::TlsConfig::builder()
         .provider(ureq::tls::TlsProvider::Rustls)
         .unversioned_rustls_crypto_provider(fndn_tls::provider())
@@ -124,16 +124,16 @@ pub fn post_json(url: &str, headers: &[(String, String)], body: &Value, t: Durat
 
 // ── primitives ─────────────────────────────────────────────────────────
 
-pub(crate) fn hmac_sha256(key: &[u8], data: &[u8]) -> Vec<u8> {
+pub fn hmac_sha256(key: &[u8], data: &[u8]) -> Vec<u8> {
     let k = aws_lc_rs::hmac::Key::new(aws_lc_rs::hmac::HMAC_SHA256, key);
     aws_lc_rs::hmac::sign(&k, data).as_ref().to_vec()
 }
 
-pub(crate) fn hex(b: &[u8]) -> String {
+pub fn hex(b: &[u8]) -> String {
     b.iter().map(|x| format!("{x:02x}")).collect()
 }
 
-pub(crate) fn b64(data: &[u8]) -> String {
+pub fn b64(data: &[u8]) -> String {
     const T: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
     let mut out = String::new();
     for c in data.chunks(3) {
@@ -148,7 +148,7 @@ pub(crate) fn b64(data: &[u8]) -> String {
 
 /// RFC 3986 percent-encoding: everything but the unreserved characters
 /// (what AWS SigV4 and a URL path segment both want).
-pub(crate) fn pct(s: &str) -> String {
+pub fn pct(s: &str) -> String {
     let mut o = String::new();
     for b in s.bytes() {
         if b.is_ascii_alphanumeric() || matches!(b, b'-' | b'_' | b'.' | b'~') {
@@ -161,7 +161,7 @@ pub(crate) fn pct(s: &str) -> String {
 }
 
 /// `base` + `/` + `path`, one slash between.
-pub(crate) fn join(base: &str, path: &str) -> String {
+pub fn join(base: &str, path: &str) -> String {
     format!("{}/{}", base.trim_end_matches('/'), path.trim_start_matches('/'))
 }
 

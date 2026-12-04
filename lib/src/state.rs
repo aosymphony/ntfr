@@ -1,6 +1,6 @@
 //! What the notifier remembers between two calls (each `aoex ntfr
 //! send` is its own process): when a route last sent a key (THROTTLING) and
-//! the alerts a stateful destination holds open (the ifsv incident a
+//! the alerts a stateful destination holds open (the ticket a
 //! resolution resolves, the severity an Alertmanager alert opened with).
 //!
 //! `AO_NOTIFY_STATE` names the file, else `$AO_DATA/state/ntfr/notify-state.json`
@@ -53,6 +53,9 @@ pub struct State {
     pub open: BTreeMap<String, Open>,
     #[serde(skip)]
     pub dirty: bool,
+    /// where the state file lies, when it was read from one
+    #[serde(skip)]
+    pub dir: Option<PathBuf>,
 }
 
 /// The state file: `AO_NOTIFY_STATE`, else
@@ -74,7 +77,8 @@ const KEEP: usize = 5000;
 
 impl State {
     pub fn read(p: &Path) -> Self {
-        std::fs::read(p).ok().and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or_default()
+        let st: State = std::fs::read(p).ok().and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or_default();
+        State { dir: p.parent().map(Path::to_path_buf), ..st }
     }
 
     pub fn open_of(&self, channel: &str, key: &str) -> Option<&Open> {

@@ -23,8 +23,8 @@
 //! central file has a route of the same name; a family's file replaces one
 //! by name or switches it off (`off = true`). `migr-alertmanager` sends
 //! every `migr.*` event, `hlth-alertmanager` every `hlth.*` event, to every
-//! `alertmanager` channel there is, `moni-servicenow` every `moni.problem.*`
-//! event to every `servicenow` channel — none configured, they send nowhere
+//! `alertmanager` channel there is, `moni-servicenow`, `moni-jira-sm` and `moni-bmc` every `moni.problem.*`
+//! event to every channel of that kind — none configured, they send nowhere
 //! and say nothing.
 //!
 //! An event pattern is a glob over the event's full name (`wfen.run.failed`)
@@ -116,7 +116,7 @@ pub struct Route {
 }
 
 /// The channel kinds a route's `channel_kinds` may name.
-pub const CHANNEL_KINDS: &[&str] = &["smtp", "webhook", "chat", "slack", "teams", "mattermost", "matrix", "pagerduty", "opsgenie", "alertmanager", "twilio", "sns", "ntfy", "gotify", "syslog", "ifsv", "servicenow"];
+pub const CHANNEL_KINDS: &[&str] = &["smtp", "webhook", "chat", "slack", "teams", "mattermost", "matrix", "pagerduty", "opsgenie", "alertmanager", "twilio", "sns", "ntfy", "gotify", "syslog", "ifsv", "servicenow", "jira-sm", "bmc"];
 
 /// THE ROUTES THE NOTIFIER SHIPS: they join family ao's layer unless the
 /// central file has a route of the same name, and a family's file replaces
@@ -129,9 +129,9 @@ pub const CHANNEL_KINDS: &[&str] = &["smtp", "webhook", "chat", "slack", "teams"
 ///   (`hlth.ao.check.*`) and provider health (`hlth.provider.check.*`); a
 ///   family file splits them by those names (a health check turned warn
 ///   or fail, its recovery) the same way.
-/// - `moni-servicenow`: every `moni.problem.*` event (opened, escalated,
-///   acknowledged, resolved) to every `servicenow` channel of the central
-///   file (moni's problems as ServiceNow events or incidents; none
+/// - `moni-servicenow`, `moni-jira-sm`, `moni-bmc`: every `moni.problem.*`
+///   event (opened, escalated, acknowledged, resolved) to every channel of
+///   that kind of the central file (moni's problems as tickets; none
 ///   configured = nowhere, silently — no write without a channel).
 pub fn builtin_routes() -> Vec<Route> {
     let mut routes: Vec<Route> = ["migr", "hlth"]
@@ -143,12 +143,12 @@ pub fn builtin_routes() -> Vec<Route> {
             ..Default::default()
         })
         .collect();
-    routes.push(Route {
-        name: Some("moni-servicenow".into()),
+    routes.extend(["servicenow", "jira-sm", "bmc"].map(|kind| Route {
+        name: Some(format!("moni-{kind}")),
         events: vec!["moni.problem.*".into()],
-        channel_kinds: vec!["servicenow".into()],
+        channel_kinds: vec![kind.into()],
         ..Default::default()
-    });
+    }));
     routes
 }
 
@@ -744,7 +744,7 @@ impl<'c> Effective<'c> {
     pub fn dispatch_at(&self, ev: &Event, now: DateTime<Utc>, apply_throttle: bool) -> Dispatch {
         let mut out = Dispatch { problems: self.problems.clone(), ..Default::default() };
         let routes = self.routes();
-        let needs_state = routes.iter().any(|r| r.route.throttle.is_some()) || self.cfg.channel.values().any(|c| matches!(c, crate::Channel::Ifsv(_) | crate::Channel::Alertmanager(_) | crate::Channel::Servicenow(_)));
+        let needs_state = routes.iter().any(|r| r.route.throttle.is_some()) || self.cfg.channel.values().any(|c| c.stateful());
         // phase 1, under the lock: the decisions (and the throttles they take)
         let (decisions, snapshot) = if needs_state {
             let ((d, s), p) = state::with(&self.state_path, now.timestamp(), |st| {
