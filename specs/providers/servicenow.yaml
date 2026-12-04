@@ -17,8 +17,8 @@ contributes:
   - point: ntfr.channel@1
     name: servicenow
     load: builtin
-    crate: ntfr-lib
+    crate: ntfr-dest-itsm
     operations: [send, resolve, sync, test]
-    edition: tiny
+    edition: enterprise
     state: partial
     note: "`kind = \"servicenow\"` — `mode = \"event\"` (POST /api/global/em/jsonv2) or `mode = \"incident\"` (the Table API); `aoex ntfr sync tickets` reads the ticket back and acknowledges the AO problem; the credentials inline by reference or a prvd connection of type `servicenow`; proven against a fake instance answering the Table API and the Event Management inbound API with the documented answers (scenario notify-servicenow) — no ServiceNow instance is reachable from the lab"

@@ -1,0 +1,26 @@
+# ntfr's manifest part for this provider (ao/docs/md/provider-concept.md
+# §2.3): what ntfr does with the outside system for ITS purpose — delivering
+# a notification to it. WRITTEN BY scripts/gen-providers.py — edit the
+# script, not this file. Checked by `aoex prvd check`. `state: partial` =
+# wired, proven against a mock, a stand-in or an unrecorded live check only;
+# the note says which.
+provider: jira-service-management
+title: "Jira Service Management"
+vendor: "Atlassian"
+what: "a ticket per alert — updated, resolved with it, its number and state read back"
+class: itsm
+version: 0.1.0
+supports:
+  - "Jira Cloud"
+  - "Jira Data Center"
+state: partial
+licence: Proprietary
+contributes:
+  - point: ntfr.channel@1
+    name: jira-sm
+    load: builtin
+    crate: ntfr-dest-itsm
+    operations: [send, resolve, sync, test]
+    edition: enterprise
+    state: partial
+    note: "`kind = \"jira-sm\"` — the REST API v2: an issue of a service project, its notes as internal comments, resolved by the workflow's transition; proven against a stand-in with the documented answers (scenario notify-service-desks) — no Jira instance has been reached"

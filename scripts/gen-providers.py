@@ -69,10 +69,12 @@ def live_script(server):
             f"is on record, so it does not count as proven")
 
 
-def ch(kind, how, proof, ops=("send", "test")):
-    return (CHANNEL, kind, L, list(ops), T, "partial", f"`kind = \"{kind}\"` — {how}; {proof}")
+def ch(kind, how, proof, ops=("send", "test"), crate=L, edition=T):
+    return (CHANNEL, kind, crate, list(ops), edition, "partial", f"`kind = \"{kind}\"` — {how}; {proof}")
 
 
+# a service desk: the add-on ntfr.enterprise
+DESK = {"ops": ("send", "resolve", "sync", "test"), "crate": "ntfr-dest-itsm", "edition": "enterprise"}
 M = "messaging"
 # (provider, title, vendor, class, subclass, also, what ntfr does with it, supports, connections, [contributions])
 P = [
@@ -125,7 +127,15 @@ P = [
      "the two-way ITOM link — an AO problem becomes an Event Management event or an incident, and the ticket's number and state flow back", [], ["servicenow"],
      [ch("servicenow", "`mode = \"event\"` (POST /api/global/em/jsonv2) or `mode = \"incident\"` (the Table API); `aoex ntfr sync tickets` reads the ticket back and acknowledges the AO problem; the credentials inline by reference or a prvd connection of type `servicenow`",
          "proven against a fake instance answering the Table API and the Event Management inbound API with the documented answers (scenario notify-servicenow) — no ServiceNow instance is reachable from the lab",
-         ("send", "resolve", "sync", "test"))]),
+         **DESK)]),
+    ("jira-service-management", "Jira Service Management", "Atlassian", "itsm", "", [],
+     "a ticket per alert — updated, resolved with it, its number and state read back", ["Jira Cloud", "Jira Data Center"], [],
+     [ch("jira-sm", "the REST API v2: an issue of a service project, its notes as internal comments, resolved by the workflow's transition",
+         "proven against a stand-in with the documented answers (scenario notify-service-desks) — no Jira instance has been reached", **DESK)]),
+    ("bmc-helix-itsm", "BMC Helix ITSM", "BMC", "itsm", "", [],
+     "a ticket per alert — updated, resolved with it, its number and state read back", [], [],
+     [ch("bmc", "the platform REST API: an incident of HPD:IncidentInterface_Create, its notes as work log entries",
+         "proven against a stand-in with the documented answers (scenario notify-service-desks) — no BMC Helix instance has been reached", **DESK)]),
 ]
 
 HEAD = """# ntfr's manifest part for this provider (ao/docs/md/provider-concept.md

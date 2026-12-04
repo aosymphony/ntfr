@@ -93,7 +93,9 @@ The notifier ships routes of its own; they join family ao's layer unless the cen
 | route | events | channels | about |
 |---|---|---|---|
 | `migr-alertmanager` | `migr.*` | `channel_kinds = ["alertmanager"]` | the migration family's events in Prometheus Alertmanager: every `alertmanager` channel of the central file; none configured, nothing is sent and nothing is said |
-| `moni-servicenow` | `moni.problem.*` | `channel_kinds = ["servicenow"]` | moni's problems (opened, escalated, acknowledged, resolved) in ServiceNow, as Event Management events or incidents: every `servicenow` channel of the central file; none configured, nothing is written to ServiceNow and nothing is said |
+| `moni-servicenow` | `moni.problem.*` | `channel_kinds = ["servicenow"]` | moni's problems (opened, escalated, acknowledged, resolved) as tickets in ServiceNow: every `servicenow` channel of the central file; none configured, nothing is written there and nothing is said |
+| `moni-jira-sm` | `moni.problem.*` | `channel_kinds = ["jira-sm"]` | the same for Jira Service Management |
+| `moni-bmc` | `moni.problem.*` | `channel_kinds = ["bmc"]` | the same for BMC Helix |
 | `hlth-alertmanager` | `hlth.*` | `channel_kinds = ["alertmanager"]` | health in Prometheus Alertmanager, both scopes: AO health (`hlth.ao.check.warn`, `hlth.ao.check.fail`, the recovery `hlth.ao.check.pass`, a resolution) and provider health (`hlth.provider.check.*`); every `alertmanager` channel of the central file; none configured, nothing is sent and nothing is said; hlth's family file sends each scope its own way by those names (`hlth.ao.*` to the platform's on-call, `hlth.provider.*` to the estate's operations) |
 
 The Alertmanager URL is the `url` of a `[channel.<name>]` with `kind = "alertmanager"` in the central file:
@@ -133,7 +135,7 @@ A trigger and its resolution share it: `moni.problem.opened` and `moni.problem.r
 An event is a *trigger* or a *resolve* (`--action trigger | resolve`).
 A kind ending in `.resolved`, `.released`, `.recovered` or `.cleared` is a resolve by default.
 A resolve goes where its trigger went: a route's pattern of the same stem takes it (`run.failed` takes `run.recovered`), its severity floor does not hold it back, and it passes the time window and the throttle.
-PagerDuty, Opsgenie/JSM, Alertmanager, ifsv and ServiceNow close what the trigger of the same dedup key opened; the other destinations carry it as a message headed `[RESOLVED]`.
+PagerDuty, Opsgenie/JSM, Alertmanager and the service desks close what the trigger of the same dedup key opened; the other destinations carry it as a message headed `[RESOLVED]`.
 
 ## Destinations
 
@@ -157,8 +159,23 @@ A missing key is named when the file is read (`missing field routing_key`, `` `f
 | `ntfy` | JSON publish to the server (default `https://ntfy.sh`); Bearer `token`, `username` + `password`, or anonymous | topic, title, body, priority 5 critical · 4 error · 3 warning · 2 info, tags, click = the link | priority 2, a check-mark tag |
 | `gotify` | `POST <url>/message`, `X-Gotify-Key` = the application token | title, body, priority 10 · 8 · 5 · 2, the link as click URL | priority 2 |
 | `syslog` | RFC 5424 over `transport = udp` (default, port 514), `tcp` (octet counting) or `tls` (RFC 5425, port 6514; `ca_file` for a private CA) | `<PRI>1 time host ao pid <event> [ao@32473 event= severity= action= dedup= <fields>] <head — text>`; `format = "cef"` puts a CEF record in the message part | severity notice, `action="resolve"` |
-| `ifsv` | AO's own ICT service management: `via = cli` (`aoex-ifsv incident open \| note \| resolve`, `AO_IFSV_BIN`) or `via = rest` (ifsv's REST API, a service account's session token) | an incident `[AO <event>] <title>` by the channel `alert` (requester: the event's source), impact × urgency high × high critical · high × medium error · medium × medium warning · low × low info, the channel's service, CI (else the event's `ci` field), category (else the event's `category` field) and assignee; one incident per dedup key — a repeat or a new member of a correlated group (moni's `moni.group:<id>`) is a note on it; an `ifsv.*` event is never sent (a loop) | resolves the incident with a note when the last member resolves; before that, a note |
+
+### The service desks (the add-on `ntfr.enterprise`)
+
+The service desk destinations come with the Standard edition.
+In the open source edition such a channel is shown with that note and sends nothing; every other channel works.
+
+| kind | transport | a ticket | resolve |
+|---|---|---|---|
+| `ifsv` | AO's own ICT service management: `via = cli` (`aoex-ifsv open \| add note \| resolve incident`, `AO_IFSV_BIN`) or `via = rest` (ifsv's REST API, a service account's session token) | an incident `[AO <event>] <title>` by the channel `alert` (requester: the event's source), impact × urgency high × high critical · high × medium error · medium × medium warning · low × low info, the channel's service, CI (else the event's `ci` field), category (else the event's `category` field) and assignee; one incident per dedup key — a repeat or a new member of a correlated group (moni's `moni.group:<id>`) is a note on it; an `ifsv.*` event is never sent (a loop) | resolves the incident with a note when the last member resolves; before that, a note |
 | `servicenow` | the instance's REST API: `mode = event` (default; Event Management, `POST /api/global/em/jsonv2`) or `mode = incident` (the Table API, `/api/now/table/incident`); `instance` + `username` + `password` (basic) or `token` (OAuth bearer), or `connection` = a prvd connection of type `servicenow` | event: source `AO`, event_class `AO <family>`, node and resource from the `asset` field, metric_name = the trigger, type = the event, message_key = the dedup key, severity 1 critical · 2 error · 4 warning · 5 info (`severity` overrides), the fields, the link and the assignment group in additional_info; incident: `[AO <event>] <title>`, impact/urgency 1/1 critical · 1/2 error · 2/2 warning · 3/3 info (`impact_urgency` overrides), correlation_id = the dedup key, contact type monitoring, the assignment group (`assignment_groups` by family, else `assignment_group`, else the instance's assignment rules), `caller`, `category`, the event's `ci` field as cmdb_ci; one incident per dedup key — a repeat or a new group member is a work note, a lost state finds the open incident by its correlation_id; an acknowledgement in AO is a work note (an alert: `acknowledged`); a `servicenow.*` event or an acknowledgement by `servicenow` is never sent (a loop) | event: severity 0 (Clear) of the same message_key; incident: state 6 with `close_code` (default `Solved (Permanently)`) and close notes — when the last member resolves |
+| `jira-sm` | Jira's REST API v2 (Cloud: `username` + API `token`; Data Center: a personal access `token`) | an issue of the service `project`: `[AO <event>] <title>`, `issue_type` (default `[System] Incident`), the priority of the severity (`priority` overrides), `fields` for what the project demands; notes are internal comments | the transition into a status of the category done (`transition` names one), with `resolution` where it asks for one |
+| `bmc` | the BMC Helix platform's REST API; a token of `username` + `password`, given back after the call | an incident for the person `first_name` `last_name`, impact and urgency of the severity, `values` for what the desk demands (company, support group); notes are work log entries | status Resolved with `status_reason` and a resolution |
+
+ONE TICKET PER ALERT: the notifier keeps a record per alert and lets one notification of it through at a time; a new ticket is opened only when neither the record nor the desk itself has an open one.
+The request that opens a ticket is never repeated by itself: after an answer that did not arrive the next notification looks in the desk first.
+A repeat, or another member of a correlated group, is a note on the ticket; it is closed when the last member resolves.
+`aoex ntfr list tickets` lists the open ones.
 
 The older `kind = "chat"` with `flavor = slack | mattermost | teams` is the same as the three kinds.
 `channels` notes a Teams URL of an Office 365 connector (`*.webhook.office.com`): Microsoft retires these connectors; a Teams workflow's URL replaces it.
@@ -283,10 +300,42 @@ assignment_groups = { moni = "Monitoring" }
 
 The prvd connection lives at `$AO_HOME/config/ntfr/connections/servicenow/<name>.yaml` (else `$AO_HOME/config/connections/servicenow/<name>.yaml`): `instance_url`, `auth_method` (`basic` or `oauth` — client credentials against `/oauth_token.do` with `client_id`), `user`, and the secrets `password` / `client_secret` only as `<secret>_env` or `<secret>_file`.
 
-THE WAY BACK is `aoex ntfr sync tickets` (on a schedule, every minute): for every ticket a `servicenow` channel holds open it reads the incident, or the alert Event Management made of the event (by its message key), keeps its number and state in the notifier's state, and once someone works on it in ServiceNow (an incident In Progress, On Hold or assigned; an alert acknowledged) or it is done there, it acknowledges the AO problem(s) it stands for — once — as `servicenow`, with the number and state as the comment (`ServiceNow INC0010042: In Progress (assigned to Beth Anglin)`), through `aoex moni acknowledge problem` (`AO_MONI_BIN`).
-The AO problem resolves when its check recovers; a ticket closed in ServiceNow before that is said in the comment.
-`sync tickets --dry-run` reads ServiceNow and shows what it would acknowledge; nothing is acknowledged or kept.
-`send --dry-run` shows the request a `servicenow` channel would get (`payloads`: method, URL, body — never a credential).
+### Jira Service Management and BMC Helix
+
+```toml
+[channel.jira]
+kind = "jira-sm"
+url = "https://acme.atlassian.net"
+project = "ITSM"
+username = "ao@acme.example"          # Jira Cloud; Data Center takes the token alone
+token = "env:AO_JIRA_TOKEN"
+# issue_type = "[System] Incident"
+# priority = { critical = "Highest" }
+# fields = { customfield_10010 = "itsm/incident" }   # the request type, for example
+# transition = "Resolve"
+
+[channel.helix]
+kind = "bmc"
+url = "https://acme-restapi.onbmc.com"
+username = "ao"
+password = "env:AO_BMC_PASSWORD"
+first_name = "Ada"                    # the person the incident is for
+last_name = "Byron"
+# values = { Company = "Acme", "Assigned Support Group" = "Monitoring" }
+```
+
+Check these two against your own instance before you rely on them (`aoex ntfr test --channel jira`): they are tested against stand-ins only.
+
+- `jira-sm`: the property that makes a comment internal (`sd.public.comment`) is not confirmed against an instance.
+- `bmc`: creating, changing and the work log follow BMC's documentation; the login path, the search's syntax and the values of the service type and the reported source are not confirmed against an instance.
+
+### The way back
+
+`aoex ntfr sync tickets` (on a schedule, every minute) reads every open ticket and keeps its number and state.
+Once somebody works on it in the desk (in progress, assigned, an alert acknowledged), or it is done there, the AO problems it stands for are acknowledged — once, in the desk's name, with the number and state as the comment (`ServiceNow INC0010042: In Progress (assigned to Beth Anglin)`), through `aoex moni acknowledge problem` (`AO_MONI_BIN`).
+The AO problem resolves when its check recovers; a ticket closed in the desk before that is said in the comment.
+`sync tickets --dry-run` reads the desks and shows what it would acknowledge; nothing is acknowledged or kept.
+`send --dry-run` shows the request a service desk would get (`payloads`: method, URL, body — never a credential).
 
 ## Secrets by reference
 
@@ -347,6 +396,7 @@ The crate `ntfr-lib` is the same implementation as a library; a family links it 
 ## The GUI
 
 Every family's Configuration window has a *Notifications* section: the family's effective routes (file and status per route), its own route file to edit (checked with `routes --routes-file` before it is written) and a *send test* button (`test --family`).
+The notifier's own window also has *Service desk tickets*: the open tickets and the sync of their state, each command as a form.
 The fgui daemon serves it at `GET /api/v1/notify/routes?family=F`, `PUT /api/v1/notify/routes?family=F` and `POST /api/v1/notify/test`.
 
 ## Testing it
@@ -355,4 +405,5 @@ The unit tests drive every destination against local mock HTTP servers (payload 
 The scenario `notify` runs mail, webhook and chat against local sinks (`fixtures/notify/sink.py`: an SMTP server and an HTTP receiver on free loopback ports); with `MAILPIT_SMTP=host:port` and `MAILPIT_API=http://…` set, the mail goes to a mailpit and is read back through its API.
 The scenario `notify-routes` resolves routes per family (replace, off, forced, product layer, time windows, a candidate file), sends tests through them and throttles a flapping run.
 The live checks (`scripts/notify-live.sh [aoex-ntfr]`) run against containers on the loopback and remove them at the end: mailpit (`docker.io/axllent/mailpit`) for smtp, ntfy (`docker.io/binwiederhier/ntfy`), Alertmanager (`quay.io/prometheus/alertmanager`, firing and resolved), Gotify (`docker.io/gotify/server`), a Matrix homeserver (`docker.io/matrixconduit/matrix-conduit`, a room alias resolved), syslog listeners for UDP, TCP (CEF) and TLS with a private CA, and ifsv through `aoex-ifsv` on a scratch store (an incident opened and resolved).
+The scenarios `notify-servicenow` and `notify-service-desks` run against stand-ins of ServiceNow, Jira Service Management and BMC Helix with the documented answers: five notifications at once open one ticket, its state comes back, the end of the alert closes it. No instance of these three has been reached.
 Slack, Teams, Mattermost, webhook, PagerDuty, Opsgenie/JSM, Twilio and SNS are checked against the mock servers only: their real endpoints are not free and local.
