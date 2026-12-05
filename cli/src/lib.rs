@@ -511,11 +511,9 @@ fn decisions_json(ds: &[Decision]) -> Vec<Value> {
     ds.iter().map(|d| json!({ "route": d.route, "file": d.file.as_ref().map(|p| p.display().to_string()), "verdict": d.verdict, "channels": d.channels })).collect()
 }
 
-/// `list tickets`: the open tickets the state holds; nothing asked of a service desk.
-fn list_tickets(path: &Path, channel: Option<&str>, json: bool) -> Result<ExitCode, String> {
-    let cfg = Config::read(path)?.unwrap_or_default();
-    let st = ntfr_lib::State::read(&ntfr_lib::state::path());
-    let rows: Vec<Value> = st
+/// The open tickets of the service-desk channels (one channel, or all), oldest first.
+fn ticket_rows(cfg: &Config, st: &ntfr_lib::State, channel: Option<&str>) -> Vec<Value> {
+    let mut rows: Vec<(i64, Value)> = st
         .open
         .iter()
         .filter_map(|(k, o)| {
@@ -525,9 +523,19 @@ fn list_tickets(path: &Path, channel: Option<&str>, json: bool) -> Result<ExitCo
                 return None;
             }
             let since = chrono::DateTime::from_timestamp(o.at, 0).map(|t| t.to_rfc3339_opts(chrono::SecondsFormat::Secs, true));
-            Some(json!({ "channel": c, "kind": d.kind, "ticket": o.number.as_ref().or(o.id.as_ref()), "state": o.remote_state, "alert": key, "members": o.members, "since": since }))
+            let row = json!({ "channel": c, "kind": d.kind, "ticket": o.number.as_ref().or(o.id.as_ref()), "state": o.remote_state, "alert": key, "members": o.members, "since": since, "acked": o.synced.is_some() });
+            Some((o.at, row))
         })
         .collect();
+    rows.sort_by(|a, b| a.0.cmp(&b.0).then_with(|| a.1["channel"].as_str().cmp(&b.1["channel"].as_str())));
+    rows.into_iter().map(|r| r.1).collect()
+}
+
+/// `list tickets`: the open tickets the state holds; nothing asked of a service desk.
+fn list_tickets(path: &Path, channel: Option<&str>, json: bool) -> Result<ExitCode, String> {
+    let cfg = Config::read(path)?.unwrap_or_default();
+    let st = ntfr_lib::State::read(&ntfr_lib::state::path());
+    let rows = ticket_rows(&cfg, &st, channel);
     if json {
         println!("{}", json!({ "tickets": rows }));
     } else if rows.is_empty() {
@@ -872,5 +880,21 @@ mod tests {
         let (v, text) = config_report(&cfg, Path::new("/appl/ao/config/ntfr/notify.toml"), &d.path().join("state.json"));
         assert_eq!((v["config_exists"].as_bool(), v["default"].as_str()), (Some(true), Some("/appl/ao/config/ntfr/notify.toml")));
         assert!(!text.contains("(none)") && text.ends_with(&format!("state     {}", d.path().join("state.json").display())), "{text}");
+    }
+    // tests: list tickets
+    #[test]
+    fn list_tickets_names_the_open_tickets_of_the_service_desks_only() {
+        let cfg = Config::parse_unchecked("[channel.jira]\nkind = \"jira-sm\"\nurl = \"http://127.0.0.1:1\"\nproject = \"ITSM\"\ntoken = \"env:X\"\n[channel.hook]\nkind = \"webhook\"\nurl = \"http://127.0.0.1:1\"\n").unwrap();
+        let mut st = ntfr_lib::State::default();
+        let open = |at, n: &str, synced: Option<&str>| ntfr_lib::state::Open { at, number: Some(n.into()), members: vec!["disk/h1".into()], synced: synced.map(str::to_string), ..Default::default() };
+        st.set_open("jira", "b", open(20, "ITSM-2", Some("acknowledged")));
+        st.set_open("jira", "a", open(10, "ITSM-1", None));
+        st.set_open("hook", "c", open(5, "x", None));
+        st.set_open("gone", "d", open(5, "y", None));
+        let rows = ticket_rows(&cfg, &st, None);
+        let got: Vec<_> = rows.iter().map(|r| (r["ticket"].as_str().unwrap(), r["kind"].as_str().unwrap(), r["acked"].as_bool().unwrap())).collect();
+        assert_eq!(got, [("ITSM-1", "jira-sm", false), ("ITSM-2", "jira-sm", true)]);
+        assert!(ticket_rows(&cfg, &st, Some("hook")).is_empty());
+        assert_eq!(ticket_rows(&cfg, &st, Some("jira")).len(), 2);
     }
 }
