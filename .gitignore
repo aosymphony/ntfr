@@ -3,7 +3,7 @@ target/
 target
 
 # local [patch] overrides (per cut, never committed)
-.cargo/
+/.cargo/config.toml
 
 # python bytecode of the generators
 __pycache__/

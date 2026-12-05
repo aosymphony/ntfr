@@ -1,0 +1,4 @@
+# The mock server of the destinations' tests stands behind the feature testkit; a
+# default-features mutation run leaves that code compiled OUT — every mutant there passes
+# the suite untouched and reads as MISSED when no test could ever reach it. Measure under every feature.
+additional_cargo_args = ["--all-features"]
