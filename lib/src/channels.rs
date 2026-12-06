@@ -888,7 +888,7 @@ url = "http://m/hooks/x"
     #[test]
     fn the_newer_kinds_read_and_say_what_is_missing() {
         let ok = Config::parse(
-            r#"
+            r##"
 [channel.gc]
 kind = "google-chat"
 url = "env:AO_GC_URL"
@@ -917,7 +917,7 @@ kind = "splunk-hec"
 url = "https://splunk.example.com:8088"
 token = "env:AO_HEC_TOKEN"
 index = "ao"
-"#,
+"##,
         )
         .unwrap();
         let kinds: Vec<&str> = ["gc", "rc", "dc", "tg", "vo", "hec"].iter().map(|n| ok.channel[*n].kind()).collect();
