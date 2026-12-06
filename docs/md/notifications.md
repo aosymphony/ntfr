@@ -14,7 +14,7 @@ A family that has to tell a person something hands the notifier an *event*; it o
 | the channels, calendars and default routes | `$AO_HOME/config/ntfr/notify.toml` (`AO_NOTIFY_CONFIG` names another file) |
 | a family's routes | `$AO_HOME/config/<family>/notify.toml` |
 | what it remembers (throttles, open alerts) | `$AO_DATA/state/ntfr/notify-state.json` (`AO_NOTIFY_STATE` names another file) |
-| the scenarios | `specs/test/cli/wf/notify.yaml`, `notify-routes.yaml`, `notify-config-place.yaml` |
+| the scenarios | `specs/test/cli/wf/notify.yaml`, `notify-more-channels.yaml`, `notify-routes.yaml`, `notify-config-place.yaml` |
 
 ## The configuration per family
 
@@ -135,7 +135,7 @@ A trigger and its resolution share it: `moni.problem.opened` and `moni.problem.r
 An event is a *trigger* or a *resolve* (`--action trigger | resolve`).
 A kind ending in `.resolved`, `.released`, `.recovered` or `.cleared` is a resolve by default.
 A resolve goes where its trigger went: a route's pattern of the same stem takes it (`run.failed` takes `run.recovered`), its severity floor does not hold it back, and it passes the time window and the throttle.
-PagerDuty, Opsgenie/JSM, Alertmanager and the service desks close what the trigger of the same dedup key opened; the other destinations carry it as a message headed `[RESOLVED]`.
+PagerDuty, Opsgenie/JSM, Splunk On-Call, Alertmanager and the service desks close what the trigger of the same dedup key opened; the other destinations carry it as a message headed `[RESOLVED]`.
 
 ## Destinations
 
@@ -150,14 +150,20 @@ A missing key is named when the file is read (`missing field routing_key`, `` `f
 | `slack` | an incoming webhook | Block Kit: header, text, up to 10 fields, a context line, an *Open* button; `text` is the fallback | a message |
 | `teams` | a Teams workflow's "When a Teams webhook request is received" URL (Workflows / Power Automate) | a message with an Adaptive Card 1.4 (title in the severity's colour, text, a fact set, an *Open* action) | a message |
 | `mattermost` | an incoming webhook | the head as text, one attachment with the colour, the body and the fields | a message |
+| `google-chat` | a Google Chat space's incoming webhook (`…/v1/spaces/<space>/messages?key=…&token=…`); `thread = true` sends `threadKey` = the dedup key with `messageReplyOption=REPLY_MESSAGE_FALLBACK_TO_NEW_THREAD` | `text` = the head (the fallback) and one `cardsV2` card: header (head; event, host, time), the head in the severity's colour, the text, the fields as decorated texts, an *Open* button | a message (with `thread = true` in the trigger's thread) |
+| `rocketchat` | a Rocket.Chat incoming webhook integration (`…/hooks/<id>/<token>`); optional `channel`, `alias`, `emoji`, `avatar` | the head as text, one attachment with the colour, the body, the fields, the link as title link | a message, green |
+| `discord` | a Discord channel webhook (`https://discord.com/api/webhooks/<id>/<token>`); optional `username`, `avatar_url`, `thread_id` | the head as content, one embed: title, text, up to 25 inline fields, the colour as a number, footer (event, host), timestamp, the link; mentions off | a message, green |
+| `telegram` | the Bot API: `POST <url>/bot<bot_token>/sendMessage` (`url` default `https://api.telegram.org`); `bot_token` by reference (never shown: an error names `<bot_token>`), `chat_id` a number or `@channelname`, optional `message_thread_id` | HTML: the head bold, the text, up to 20 fields, the event line, an *Open* link; info events come silently | a silent message |
 | `matrix` | client-server API: `PUT /_matrix/client/v3/rooms/<room>/send/m.room.message/<txn>`, Bearer access token; an alias `#name:server` is resolved first | `m.text` with an HTML `formatted_body` | a message |
 | `pagerduty` | Events API v2 (`url` default `https://events.pagerduty.com/v2/enqueue`) | `trigger` with summary, severity, source, component = family, the fields as custom details, `dedup_key` | `resolve` of the dedup key |
 | `opsgenie` | Alerts API, `Authorization: GenieKey`; `flavor = opsgenie` (default `https://api.opsgenie.com`, EU `https://api.eu.opsgenie.com`) or `jsm` (Jira Service Management, `https://api.atlassian.com/jsm/ops/integration`) | an alert: message, alias = dedup key, description, details, entity = subject, priority P1 critical · P2 error · P3 warning · P5 info, team responders, tags | close by alias |
+| `splunk-oncall` (also `victorops`) | the REST endpoint integration: `POST <url>/<api_key>/<routing_key>` (`url` default `https://alert.victorops.com/integrations/generic/20131114/alert`); `api_key` by reference (never shown), `routing_key` plain | `message_type` CRITICAL critical and error · WARNING warning · INFO info, `entity_id` = the dedup key, `entity_display_name` = the title, `state_message` = the body, `state_start_time`, `host_name`, `monitoring_tool` AO, `alert_url` = the link, the fields as `ao_field_<name>` | `message_type` RECOVERY of the same `entity_id` |
 | `alertmanager` | `POST <url>/api/v2/alerts`; Bearer `token` or `username` + `password` | one alert: labels `alertname` = `<family>.<stem>`, `family`, `severity`, `dedup_key`, `instance`, the event's label fields (`--label`; without them `subject`) and the channel's `labels`; annotations summary, description, event, fields; `endsAt` now + `active_hours` (default 24) | the same labels with `endsAt` = now (the opening severity kept in the state) |
 | `twilio` | Programmable Messaging, `POST /2010-04-01/Accounts/<sid>/Messages.json`, basic auth | an SMS per number (≤ 300 characters: head, subject, family, host) | an SMS `[RESOLVED] …` |
 | `sns` | AWS SNS `Publish`, signed with SigV4 (`https://sns.<region>.amazonaws.com/`) | an SMS per number (`AWS.SNS.SMS.SMSType` Transactional by default, optional sender id), or a message to `topic_arn` | a message |
 | `ntfy` | JSON publish to the server (default `https://ntfy.sh`); Bearer `token`, `username` + `password`, or anonymous | topic, title, body, priority 5 critical · 4 error · 3 warning · 2 info, tags, click = the link | priority 2, a check-mark tag |
 | `gotify` | `POST <url>/message`, `X-Gotify-Key` = the application token | title, body, priority 10 · 8 · 5 · 2, the link as click URL | priority 2 |
+| `splunk-hec` | Splunk's HTTP Event Collector: `POST <url>/services/collector/event` (a `url` already ending in `/services/collector…` is used as it is), `Authorization: Splunk <token>` | `time` (epoch seconds), `host`, `source` (default `ao`), `sourcetype` (default `ao:notification`), `index` (default: the token's), the event JSON as `event` | the event with `action: resolve` |
 | `syslog` | RFC 5424 over `transport = udp` (default, port 514), `tcp` (octet counting) or `tls` (RFC 5425, port 6514; `ca_file` for a private CA) | `<PRI>1 time host ao pid <event> [ao@32473 event= severity= action= dedup= <fields>] <head — text>`; `format = "cef"` puts a CEF record in the message part | severity notice, `action="resolve"` |
 
 ### The service desks (the add-on `ntfr.enterprise`)
@@ -259,6 +265,38 @@ token = "env:AO_NOTIFY_NTFY_TOKEN"
 kind = "gotify"
 url = "https://gotify.example.com"
 token = "env:AO_NOTIFY_GOTIFY_TOKEN"
+
+[channel.ops-gchat]
+kind = "google-chat"
+url = "env:AO_NOTIFY_GCHAT_URL"
+thread = true
+
+[channel.ops-rocket]
+kind = "rocketchat"
+url = "env:AO_NOTIFY_ROCKETCHAT_URL"
+channel = "#ops"
+alias = "AO"
+
+[channel.ops-discord]
+kind = "discord"
+url = "env:AO_NOTIFY_DISCORD_URL"
+username = "AO"
+
+[channel.ops-telegram]
+kind = "telegram"
+bot_token = "file:$AO_HOME/config/ntfr/telegram.token"
+chat_id = -1001234567890
+
+[channel.oncall-vo]
+kind = "splunk-oncall"
+api_key = "env:AO_NOTIFY_VO_KEY"
+routing_key = "platform"
+
+[channel.siem-hec]
+kind = "splunk-hec"
+url = "https://splunk.example.com:8088"
+token = "env:AO_NOTIFY_HEC_TOKEN"
+index = "ao"
 
 [channel.siem-syslog]
 kind = "syslog"
@@ -403,7 +441,8 @@ The fgui daemon serves it at `GET /api/v1/notify/routes?family=F`, `PUT /api/v1/
 
 The unit tests drive every destination against local mock HTTP servers (payload shape, signature, auth headers, retries), a syslog listener (UDP, TCP) and a scripted SMTP server.
 The scenario `notify` runs mail, webhook and chat against local sinks (`fixtures/notify/sink.py`: an SMTP server and an HTTP receiver on free loopback ports); with `MAILPIT_SMTP=host:port` and `MAILPIT_API=http://…` set, the mail goes to a mailpit and is read back through its API.
+The scenario `notify-more-channels` delivers Google Chat, Rocket.Chat, Discord, Telegram, Splunk On-Call and Splunk HEC to a local HTTP sink standing in for each product's endpoint: payload shape, the thread key, the token in the Telegram path and the HEC `Authorization`, a resolution sent as RECOVERY of the same entity id, and no secret in any output.
 The scenario `notify-routes` resolves routes per family (replace, off, forced, product layer, time windows, a candidate file), sends tests through them and throttles a flapping run.
 The live checks (`scripts/notify-live.sh [aoex-ntfr]`) run against containers on the loopback and remove them at the end: mailpit (`docker.io/axllent/mailpit`) for smtp, ntfy (`docker.io/binwiederhier/ntfy`), Alertmanager (`quay.io/prometheus/alertmanager`, firing and resolved), Gotify (`docker.io/gotify/server`), a Matrix homeserver (`docker.io/matrixconduit/matrix-conduit`, a room alias resolved), syslog listeners for UDP, TCP (CEF) and TLS with a private CA, and ifsv through `aoex-ifsv` on a scratch store (an incident opened and resolved).
 The scenarios `notify-servicenow` and `notify-service-desks` run against stand-ins of ServiceNow, Jira Service Management and BMC Helix with the documented answers: five notifications at once open one ticket, its state comes back, the end of the alert closes it. No instance of these three has been reached.
-Slack, Teams, Mattermost, webhook, PagerDuty, Opsgenie/JSM, Twilio and SNS are checked against the mock servers only: their real endpoints are not free and local.
+Slack, Teams, Mattermost, Google Chat, Rocket.Chat, Discord, Telegram, webhook, PagerDuty, Opsgenie/JSM, Splunk On-Call, Splunk HEC, Twilio and SNS are checked against mock servers and sinks only: no run against the real endpoint is on record.

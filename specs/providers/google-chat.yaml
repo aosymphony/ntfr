@@ -1,0 +1,23 @@
+# ntfr's manifest part for this provider (ao/docs/md/provider-concept.md
+# §2.3): what ntfr does with the outside system for ITS purpose — delivering
+# a notification to it. WRITTEN BY scripts/gen-providers.py — edit the
+# script, not this file. Checked by `aoex prvd check`. `state: partial` =
+# wired, proven against a mock, a stand-in or an unrecorded live check only;
+# the note says which.
+provider: google-chat
+title: "Google Chat"
+vendor: "Google"
+what: "a message per event into a Google Chat space"
+class: messaging
+version: 0.1.0
+state: partial
+licence: Proprietary
+contributes:
+  - point: ntfr.channel@1
+    name: google-chat
+    load: builtin
+    crate: ntfr-lib
+    operations: [send, test]
+    edition: tiny
+    state: partial
+    note: "`kind = \"google-chat\"` — a space's incoming webhook, a `cardsV2` card; `thread = true` keeps an alert and its resolution in one thread; the scenario notify-more-channels posts it to a local HTTP sink; proven against a local mock server in the unit tests only — its real endpoint is not free and local"

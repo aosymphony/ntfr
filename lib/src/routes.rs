@@ -116,7 +116,7 @@ pub struct Route {
 }
 
 /// The channel kinds a route's `channel_kinds` may name.
-pub const CHANNEL_KINDS: &[&str] = &["smtp", "webhook", "chat", "slack", "teams", "mattermost", "matrix", "pagerduty", "opsgenie", "alertmanager", "twilio", "sns", "ntfy", "gotify", "syslog", "ifsv", "servicenow", "jira-sm", "bmc"];
+pub const CHANNEL_KINDS: &[&str] = &["smtp", "webhook", "chat", "slack", "teams", "mattermost", "matrix", "pagerduty", "opsgenie", "alertmanager", "twilio", "sns", "ntfy", "gotify", "google-chat", "rocketchat", "discord", "telegram", "splunk-oncall", "splunk-hec", "syslog", "ifsv", "servicenow", "jira-sm", "bmc"];
 
 /// THE ROUTES THE NOTIFIER SHIPS: they join family ao's layer unless the
 /// central file has a route of the same name, and a family's file replaces

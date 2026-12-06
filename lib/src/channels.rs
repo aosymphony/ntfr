@@ -354,6 +354,149 @@ pub struct Gotify {
     pub retries: Option<u32>,
 }
 
+/// `kind = "google-chat"` — a Google Chat space's incoming webhook, a
+/// `cardsV2` card with the text as fallback.
+#[derive(Debug, Clone, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct GoogleChat {
+    /// the webhook URL (`…/v1/spaces/<space>/messages?key=…&token=…`) — it
+    /// carries its own secret: a reference is better
+    pub url: String,
+    /// `true`: one thread per dedup key (`threadKey`), a resolution answers
+    /// in its trigger's thread
+    #[serde(default)]
+    pub thread: bool,
+    #[serde(default)]
+    pub timeout_secs: Option<u64>,
+    #[serde(default)]
+    pub retries: Option<u32>,
+}
+
+/// `kind = "rocketchat"` — an incoming webhook integration, a message with
+/// an attachment in the severity's colour.
+#[derive(Debug, Clone, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Rocketchat {
+    /// the integration's URL (`…/hooks/<id>/<token>`) — a reference is better
+    pub url: String,
+    /// `#channel` or `@user` (default: the integration's own)
+    #[serde(default)]
+    pub channel: Option<String>,
+    /// the name shown as the sender
+    #[serde(default)]
+    pub alias: Option<String>,
+    #[serde(default)]
+    pub emoji: Option<String>,
+    #[serde(default)]
+    pub avatar: Option<String>,
+    #[serde(default)]
+    pub timeout_secs: Option<u64>,
+    #[serde(default)]
+    pub retries: Option<u32>,
+}
+
+/// `kind = "discord"` — a channel webhook, an embed in the severity's colour.
+#[derive(Debug, Clone, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Discord {
+    /// `https://discord.com/api/webhooks/<id>/<token>` — a reference is better
+    pub url: String,
+    #[serde(default)]
+    pub username: Option<String>,
+    #[serde(default)]
+    pub avatar_url: Option<String>,
+    /// post into this thread of a forum or text channel
+    #[serde(default)]
+    pub thread_id: Option<String>,
+    #[serde(default)]
+    pub timeout_secs: Option<u64>,
+    #[serde(default)]
+    pub retries: Option<u32>,
+}
+
+/// A Telegram chat: a number (`-1001234567890`) or a public `@channelname`.
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
+#[serde(untagged)]
+pub enum ChatId {
+    Number(i64),
+    Name(String),
+}
+
+impl ChatId {
+    pub fn word(&self) -> String {
+        match self {
+            ChatId::Number(n) => n.to_string(),
+            ChatId::Name(s) => s.clone(),
+        }
+    }
+}
+
+/// `kind = "telegram"` — the Bot API's `sendMessage`, HTML parse mode.
+#[derive(Debug, Clone, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Telegram {
+    /// a REFERENCE: the bot's token (`123456:ABC…`, from @BotFather)
+    pub bot_token: String,
+    pub chat_id: ChatId,
+    /// a topic of a forum supergroup
+    #[serde(default)]
+    pub message_thread_id: Option<i64>,
+    /// default `https://api.telegram.org` (a local Bot API server: its URL)
+    #[serde(default)]
+    pub url: Option<String>,
+    #[serde(default)]
+    pub timeout_secs: Option<u64>,
+    #[serde(default)]
+    pub retries: Option<u32>,
+}
+
+pub const TELEGRAM_URL: &str = "https://api.telegram.org";
+
+/// `kind = "splunk-oncall"` (also `victorops`) — the REST endpoint
+/// integration: an incident per dedup key (`entity_id`), RECOVERY on resolve.
+#[derive(Debug, Clone, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct SplunkOncall {
+    /// a REFERENCE: the REST integration's API key (part of the URL path)
+    pub api_key: String,
+    /// the routing key that picks the escalation policy (plain)
+    pub routing_key: String,
+    /// default `https://alert.victorops.com/integrations/generic/20131114/alert`
+    #[serde(default)]
+    pub url: Option<String>,
+    #[serde(default)]
+    pub timeout_secs: Option<u64>,
+    #[serde(default)]
+    pub retries: Option<u32>,
+}
+
+pub const SPLUNK_ONCALL_URL: &str = "https://alert.victorops.com/integrations/generic/20131114/alert";
+
+/// `kind = "splunk-hec"` — Splunk's HTTP Event Collector: the event JSON as
+/// `event`.
+#[derive(Debug, Clone, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct SplunkHec {
+    /// the collector's base URL (`https://splunk.example.com:8088`); a URL
+    /// that already ends in `/services/collector…` is used as it is
+    pub url: String,
+    /// a REFERENCE: the HEC token (`Authorization: Splunk …`)
+    pub token: String,
+    /// default: the token's default index
+    #[serde(default)]
+    pub index: Option<String>,
+    /// default `ao:notification`
+    #[serde(default)]
+    pub sourcetype: Option<String>,
+    /// default `ao`
+    #[serde(default)]
+    pub source: Option<String>,
+    #[serde(default)]
+    pub timeout_secs: Option<u64>,
+    #[serde(default)]
+    pub retries: Option<u32>,
+}
+
 /// `udp | tcp | tls`
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Deserialize)]
 #[serde(rename_all = "lowercase")]
@@ -419,6 +562,15 @@ pub enum Channel {
     Sns(Sns),
     Ntfy(Ntfy),
     Gotify(Gotify),
+    #[serde(rename = "google-chat")]
+    GoogleChat(GoogleChat),
+    Rocketchat(Rocketchat),
+    Discord(Discord),
+    Telegram(Telegram),
+    #[serde(rename = "splunk-oncall", alias = "victorops")]
+    SplunkOncall(SplunkOncall),
+    #[serde(rename = "splunk-hec")]
+    SplunkHec(SplunkHec),
     Syslog(Syslog),
     /// a service desk ([`crate::desk`]): a ticket per alert
     #[serde(skip)]
@@ -441,7 +593,7 @@ pub(crate) fn read_all<'de, D: serde::Deserializer<'de>>(d: D) -> Result<BTreeMa
 }
 
 /// Every `kind`, for the messages that list them.
-pub const KINDS: &str = "smtp | webhook | slack | teams | mattermost | matrix | pagerduty | opsgenie | alertmanager | twilio | sns | ntfy | gotify | syslog | ifsv | servicenow | jira-sm | bmc";
+pub const KINDS: &str = "smtp | webhook | slack | teams | mattermost | matrix | pagerduty | opsgenie | alertmanager | twilio | sns | ntfy | gotify | google-chat | rocketchat | discord | telegram | splunk-oncall | splunk-hec | syslog | ifsv | servicenow | jira-sm | bmc";
 
 impl Channel {
     pub fn kind(&self) -> &'static str {
@@ -460,6 +612,12 @@ impl Channel {
             Channel::Sns(_) => "sns",
             Channel::Ntfy(_) => "ntfy",
             Channel::Gotify(_) => "gotify",
+            Channel::GoogleChat(_) => "google-chat",
+            Channel::Rocketchat(_) => "rocketchat",
+            Channel::Discord(_) => "discord",
+            Channel::Telegram(_) => "telegram",
+            Channel::SplunkOncall(_) => "splunk-oncall",
+            Channel::SplunkHec(_) => "splunk-hec",
             Channel::Syslog(_) => "syslog",
             Channel::Desk(d) => d.kind,
         }
@@ -467,7 +625,7 @@ impl Channel {
 
     /// Does it close what a trigger opened (`Action::Resolve`)?
     pub fn resolves(&self) -> bool {
-        matches!(self, Channel::Pagerduty(_) | Channel::Opsgenie(_) | Channel::Alertmanager(_) | Channel::Desk(_))
+        matches!(self, Channel::Pagerduty(_) | Channel::Opsgenie(_) | Channel::Alertmanager(_) | Channel::SplunkOncall(_) | Channel::Desk(_))
     }
 
     /// Does it keep what it opened in the state?
@@ -496,6 +654,12 @@ impl Channel {
             },
             Channel::Ntfy(n) => format!("{} topic {}", shown_url(n.url.as_deref().unwrap_or(crate::push::NTFY_URL)), n.topic),
             Channel::Gotify(g) => shown_url(&g.url),
+            Channel::GoogleChat(g) => format!("{}{}", shown_url(&g.url), if g.thread { " (a thread per alert)" } else { "" }),
+            Channel::Rocketchat(r) => format!("{}{}", r.channel.as_deref().map(|c| format!("{c} ")).unwrap_or_default(), shown_url(&r.url)),
+            Channel::Discord(d) => shown_url(&d.url),
+            Channel::Telegram(t) => format!("chat {} {}", t.chat_id.word(), shown_url(t.url.as_deref().unwrap_or(TELEGRAM_URL))),
+            Channel::SplunkOncall(v) => format!("routing key {} {}", v.routing_key, shown_url(v.url.as_deref().unwrap_or(SPLUNK_ONCALL_URL))),
+            Channel::SplunkHec(h) => format!("hec {}{}", shown_url(&h.url), h.index.as_deref().map(|i| format!(" index {i}")).unwrap_or_default()),
             Channel::Syslog(s) => format!("{} {} ({})", transport_word(s.transport), s.address, if s.format == SyslogFormat::Cef { "cef" } else { "rfc5424" }),
             Channel::Desk(d) => d.to.as_ref().map(|t| t.target()).unwrap_or_else(|| "not installed: ntfr.enterprise".into()),
         }
@@ -529,6 +693,22 @@ impl Channel {
                 }
             }
             Channel::Chat(_) | Channel::Slack(_) | Channel::Teams(_) | Channel::Mattermost(_) | Channel::Gotify(_) | Channel::Alertmanager(_) => {}
+            Channel::GoogleChat(_) | Channel::Rocketchat(_) | Channel::Discord(_) => {}
+            Channel::Telegram(t) => {
+                secret(&mut out, "bot_token", Some(&t.bot_token));
+                if let ChatId::Name(n) = &t.chat_id {
+                    if !(n.starts_with('@') || n.trim_start_matches('-').parse::<i64>().is_ok()) {
+                        out.push(format!("chat_id `{n}`: a chat number (`-1001234567890`) or a public `@channelname`"));
+                    }
+                }
+            }
+            Channel::SplunkOncall(v) => {
+                secret(&mut out, "api_key", Some(&v.api_key));
+                if v.routing_key.trim().is_empty() || v.routing_key.contains('/') {
+                    out.push(format!("routing_key `{}`: the routing key of an escalation policy (no `/`)", v.routing_key));
+                }
+            }
+            Channel::SplunkHec(h) => secret(&mut out, "token", Some(&h.token)),
             Channel::Matrix(m) => {
                 secret(&mut out, "access_token", Some(&m.access_token));
                 if !(m.room.starts_with('!') || m.room.starts_with('#')) || !m.room.contains(':') {
@@ -651,6 +831,12 @@ pub fn send_with(c: &Channel, name: &str, ev: &Event, st: &mut State) -> Result<
         Channel::Sns(s) => crate::push::sns(s, ev),
         Channel::Ntfy(n) => crate::push::ntfy(n, ev),
         Channel::Gotify(g) => crate::push::gotify(g, ev),
+        Channel::GoogleChat(g) => crate::chat::google_chat(g, ev),
+        Channel::Rocketchat(r) => crate::chat::rocketchat(r, ev),
+        Channel::Discord(d) => crate::chat::discord(d, ev),
+        Channel::Telegram(t) => crate::chat::telegram(t, ev),
+        Channel::SplunkOncall(v) => crate::oncall::splunk_oncall(v, ev),
+        Channel::SplunkHec(h) => crate::chat::splunk_hec(h, ev),
         Channel::Syslog(s) => crate::syslog::send(s, ev),
         Channel::Desk(d) => d.there()?.send(name, ev, st),
     }
@@ -697,5 +883,56 @@ url = "http://m/hooks/x"
         .unwrap();
         assert_eq!(ok.channel["a"].target(), "sms +4915100000000 via sns eu-central-1");
         assert!(ok.notes()[0].contains("retires these connectors"));
+    }
+
+    #[test]
+    fn the_newer_kinds_read_and_say_what_is_missing() {
+        let ok = Config::parse(
+            r##"
+[channel.gc]
+kind = "google-chat"
+url = "env:AO_GC_URL"
+thread = true
+[channel.rc]
+kind = "rocketchat"
+url = "https://chat.example.com/hooks/a/b"
+channel = "#ops"
+[channel.dc]
+kind = "discord"
+url = "env:AO_DC_URL"
+[channel.tg]
+kind = "telegram"
+bot_token = "env:AO_TG_TOKEN"
+chat_id = -1001234567890
+[channel.tg2]
+kind = "telegram"
+bot_token = "env:AO_TG_TOKEN"
+chat_id = "@aoalerts"
+[channel.vo]
+kind = "victorops"
+api_key = "env:AO_VO_KEY"
+routing_key = "ops"
+[channel.hec]
+kind = "splunk-hec"
+url = "https://splunk.example.com:8088"
+token = "env:AO_HEC_TOKEN"
+index = "ao"
+"##,
+        )
+        .unwrap();
+        let kinds: Vec<&str> = ["gc", "rc", "dc", "tg", "vo", "hec"].iter().map(|n| ok.channel[*n].kind()).collect();
+        assert_eq!(kinds, ["google-chat", "rocketchat", "discord", "telegram", "splunk-oncall", "splunk-hec"]);
+        assert_eq!(ok.channel["tg"].target(), "chat -1001234567890 https://api.telegram.org/…");
+        assert_eq!(ok.channel["tg2"].target(), "chat @aoalerts https://api.telegram.org/…");
+        assert_eq!(ok.channel["vo"].target(), "routing key ops https://alert.victorops.com/…");
+        assert_eq!(ok.channel["hec"].target(), "hec https://splunk.example.com:8088/… index ao");
+        assert_eq!(ok.channel["rc"].target(), "#ops https://chat.example.com/…");
+        assert!(ok.channel["vo"].resolves() && !ok.channel["hec"].resolves());
+        let e = Config::parse("[channel.t]\nkind = \"telegram\"\nbot_token = \"123:abc\"\nchat_id = \"ops\"\n").unwrap_err();
+        assert!(e.contains("bot_token is a secret") && e.contains("chat_id `ops`"), "{e}");
+        let e = Config::parse("[channel.h]\nkind = \"splunk-hec\"\nurl = \"http://h\"\ntoken = \"plain\"\n").unwrap_err();
+        assert!(e.contains("token is a secret"), "{e}");
+        let e = Config::parse("[channel.v]\nkind = \"splunk-oncall\"\napi_key = \"env:K\"\nrouting_key = \"a/b\"\n").unwrap_err();
+        assert!(e.contains("routing_key `a/b`"), "{e}");
     }
 }

@@ -20,13 +20,19 @@ topic: providers
 | `teams` | Microsoft Teams | a Teams workflow's webhook URL |
 | `mattermost` | Mattermost | incoming webhook |
 | `matrix` | a Matrix homeserver | client-server API, access token |
+| `google-chat` | Google Chat | a space's incoming webhook, `cardsV2` |
+| `rocketchat` | Rocket.Chat | incoming webhook integration |
+| `discord` | Discord | channel webhook, embed |
+| `telegram` | Telegram | Bot API `sendMessage`, bot token |
 | `pagerduty` | PagerDuty | Events API v2 |
 | `opsgenie` | Opsgenie, or Jira Service Management (`flavor = jsm`) | Alerts API |
+| `splunk-oncall` | Splunk On-Call (VictorOps) | REST endpoint integration |
 | `alertmanager` | Prometheus Alertmanager | `POST /api/v2/alerts` |
 | `twilio` | Twilio SMS | Programmable Messaging |
 | `sns` | AWS SNS (SMS or a topic) | `Publish`, SigV4 |
 | `ntfy` | an ntfy server (default `https://ntfy.sh`) | JSON publish |
 | `gotify` | a Gotify server | `POST /message` |
+| `splunk-hec` | Splunk | HTTP Event Collector `POST /services/collector/event` |
 | `syslog` | a syslog collector or SIEM | RFC 5424 over UDP, TCP or TLS; CEF with `format = "cef"` |
 | `ifsv` | AO's own ICT service management | `via = cli` (`aoex-ifsv incident …`, `AO_IFSV_BIN`) or `via = rest` |
 
@@ -45,6 +51,7 @@ topic: providers
 |---|---|
 | smtp, ntfy, Alertmanager, Gotify, Matrix, syslog (UDP, TCP, TLS), ifsv | real servers in containers, `scripts/notify-live.sh` ([`scripts.md`](scripts.md)) |
 | Slack, Teams, Mattermost, webhook, PagerDuty, Opsgenie/JSM, Twilio, SNS | local mock servers in the unit tests: their real endpoints are not free and local |
+| Google Chat, Rocket.Chat, Discord, Telegram, Splunk On-Call, Splunk HEC | local mock servers in the unit tests and a local HTTP sink in the scenario `notify-more-channels`: no run against the real endpoint is on record |
 
 ## Where it runs
 
