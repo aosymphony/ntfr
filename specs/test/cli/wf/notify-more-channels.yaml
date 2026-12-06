@@ -1,0 +1,77 @@
+# AO workflow — scenario: notify-more-channels
+#
+# THE CHAT, ON-CALL AND SIEM DESTINATIONS BEYOND THE FIRST ONES (mobs gap
+# J5, obsv N6 N8 N9 N10 N13 N18): Google Chat, Rocket.Chat, Discord,
+# Telegram, Splunk On-Call (VictorOps) and Splunk HEC — each delivers to a
+# LOCAL HTTP sink on 127.0.0.1 (fixtures/notify/sink.py) standing in for the
+# product's endpoint. A trigger and its resolution go through one route;
+# Splunk On-Call gets RECOVERY of the same entity id; the secrets are
+# references and never show (the Telegram bot token is part of the URL
+# path, the Splunk On-Call API key too).
+name: notify-more-channels
+description: |-
+  Scenario: aoex ntfr — google-chat, rocketchat, discord, telegram, splunk-oncall and splunk-hec deliver to a local HTTP sink; a resolution recovers the Splunk On-Call incident; secrets by reference never shown.
+runner: shell
+variables:
+  FIXTURES: ''  # the committed fixtures dir (sink.py). Required.
+  SCRATCH: ''   # the sink's port and catches, the configuration. Required.
+sandbox:
+  env:
+    SCRATCH: $CASE_TMP
+    AO_NOTIFY_CONFIG: $CASE_TMP/notify.toml
+    AO_NOTIFY_TEST_TG: '123456:ABC-def'
+    AO_NOTIFY_TEST_VO: vo-key-1
+    AO_NOTIFY_TEST_HEC: hec-123
+tier: journey-fake
+audience: quick
+tasks:
+- name: a-plain-bot-token-is-refused
+  command: >-
+    printf '[channel.tg]\nkind = "telegram"\nbot_token = "123456:ABC-def"\nchat_id = -1001234567890\n' > "${SCRATCH}/plain.toml"
+    && ! AO_NOTIFY_CONFIG="${SCRATCH}/plain.toml" aoex ntfr channels > "${SCRATCH}/plain.out" 2>&1
+    && grep -q 'PROBLEM: channel tg: bot_token is a secret' "${SCRATCH}/plain.out"
+- name: six-destinations-delivered
+  depends_on: [a-plain-bot-token-is-refused]
+  # the sink lives for this step only
+  command: >-
+    set -e;
+    python3 "${FIXTURES}/notify/sink.py" http "${SCRATCH}/http.port" "${SCRATCH}/http" & s1=$!;
+    trap 'kill $s1 2>/dev/null' EXIT;
+    for i in $(seq 1 100); do test -s "${SCRATCH}/http.port" && break; sleep 0.1; done;
+    HP=$(cat "${SCRATCH}/http.port"); B="http://127.0.0.1:${HP}";
+    printf '[channel.gchat]\nkind = "google-chat"\nurl = "%s/v1/spaces/S/messages?key=k&token=t"\nthread = true\n\n[channel.rocket]\nkind = "rocketchat"\nurl = "%s/hooks/id/tok"\nchannel = "#ops"\nalias = "AO"\n\n[channel.disc]\nkind = "discord"\nurl = "%s/api/webhooks/1/tok"\nusername = "AO"\n\n[channel.tg]\nkind = "telegram"\nbot_token = "env:AO_NOTIFY_TEST_TG"\nchat_id = -1001234567890\nurl = "%s/tg"\n\n[channel.vo]\nkind = "victorops"\napi_key = "env:AO_NOTIFY_TEST_VO"\nrouting_key = "ops"\nurl = "%s/vo"\n\n[channel.hec]\nkind = "splunk-hec"\nurl = "%s"\ntoken = "env:AO_NOTIFY_TEST_HEC"\nindex = "ao"\n\n[[route]]\nevents = ["wfen.run.*"]\nchannels = ["gchat", "rocket", "disc", "tg", "vo", "hec"]\n' "$B" "$B" "$B" "$B" "$B" "$B" > "${AO_NOTIFY_CONFIG}";
+    aoex ntfr channels > "${SCRATCH}/channels.out";
+    grep -qE '^  gchat +google-chat +http://127.0.0.1:[0-9]+/… \(a thread per alert\)' "${SCRATCH}/channels.out";
+    grep -qE '^  tg +telegram +chat -1001234567890 http://127.0.0.1:[0-9]+/' "${SCRATCH}/channels.out";
+    grep -qE '^  vo +splunk-oncall +routing key ops http://127.0.0.1:[0-9]+/' "${SCRATCH}/channels.out";
+    grep -qE '^  hec +splunk-hec +hec http://127.0.0.1:[0-9]+/… index ao' "${SCRATCH}/channels.out";
+    if grep -qE 'ABC-def|vo-key-1|hec-123' "${SCRATCH}/channels.out"; then echo 'a secret is shown' >&2; false; fi;
+    aoex ntfr test > "${SCRATCH}/test.out";
+    test "$(grep -c ' ok ' "${SCRATCH}/test.out")" = 6;
+    aoex ntfr send --event wfen.run.failed --severity error --title 'run r7 of nightly failed' --text 'step load exited 3' --field run=r7 --field card=nightly > "${SCRATCH}/send.out";
+    for k in 'gchat +google-chat' 'rocket +rocketchat' 'disc +discord' 'tg +telegram' 'vo +splunk-oncall' 'hec +splunk-hec'; do grep -qE "^$k +ok" "${SCRATCH}/send.out"; done;
+    if grep -qE 'ABC-def|vo-key-1|hec-123' "${SCRATCH}/send.out"; then echo 'a secret is shown' >&2; false; fi;
+    pick() { for f in "${SCRATCH}"/http/*.json; do if grep -qF "path: $1" "$f" && grep -qF "$2" "$f"; then echo "$f"; fi; done | head -1; };
+    G=$(pick '/v1/spaces/S/messages?key=k&token=t&threadKey=wfen.run%3Ar7&messageReplyOption=REPLY_MESSAGE_FALLBACK_TO_NEW_THREAD' '"text":"[ERROR] run r7 of nightly failed"'); test -n "$G";
+    grep -q '"cardsV2"' "$G";
+    R=$(pick /hooks/id/tok 'run r7 of nightly failed'); test -n "$R";
+    grep -q '"color":"#e01e5a"' "$R"; grep -q '"channel":"#ops"' "$R";
+    D=$(pick /api/webhooks/1/tok 'run r7 of nightly failed'); test -n "$D";
+    grep -q '"color":14687834' "$D"; grep -q '"embeds"' "$D";
+    T=$(pick /tg/bot123456:ABC-def/sendMessage 'run r7 of nightly failed'); test -n "$T";
+    grep -q '"parse_mode":"HTML"' "$T"; grep -q '"chat_id":-1001234567890' "$T"; grep -qF '<b>run</b>: r7' "$T";
+    V=$(pick /vo/vo-key-1/ops '"entity_id":"wfen.run:r7"'); test -n "$V";
+    grep -q '"message_type":"CRITICAL"' "$V";
+    H=$(pick /services/collector/event '"dedup_key":"wfen.run:r7"'); test -n "$H";
+    grep -q '^authorization: Splunk hec-123' "$H"; grep -q '"index":"ao"' "$H"; grep -q '"sourcetype":"ao:notification"' "$H";
+    aoex ntfr send --event wfen.run.recovered --severity info --title 'run r7 of nightly recovered' --field run=r7 > "${SCRATCH}/resolve.out";
+    grep -qE '^vo +splunk-oncall +ok +http 200 recovered wfen.run:r7' "${SCRATCH}/resolve.out";
+    V2=$(pick /vo/vo-key-1/ops '"message_type":"RECOVERY"'); test -n "$V2"; grep -qF '"entity_id":"wfen.run:r7"' "$V2";
+    G2=$(pick '/v1/spaces/S/messages?key=k&token=t&threadKey=wfen.run%3Ar7&' '"text":"[RESOLVED] run r7 of nightly recovered"'); test -n "$G2"
+- name: a-dead-telegram-hides-its-token
+  depends_on: [six-destinations-delivered]
+  # nothing listens on port 1: the delivery fails, the verb exits 1, the token is not in the message
+  command: >-
+    printf '[channel.tg]\nkind = "telegram"\nbot_token = "env:AO_NOTIFY_TEST_TG"\nchat_id = "@aoalerts"\nurl = "http://127.0.0.1:1"\ntimeout_secs = 2\nretries = 0\n' > "${SCRATCH}/dead.toml"
+    && rc=0 && AO_NOTIFY_CONFIG="${SCRATCH}/dead.toml" aoex ntfr send --event ao.test --title t --channel tg > "${SCRATCH}/dead.out" 2>&1 || rc=$?;
+    test "$rc" = 1 && grep -qE '^tg +telegram +FAILED' "${SCRATCH}/dead.out" && ! grep -q 'ABC-def' "${SCRATCH}/dead.out"

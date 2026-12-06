@@ -727,7 +727,8 @@ fn route_json(r: &EffectiveRoute) -> Value {
 const EXAMPLE: &str = r#"# $AO_HOME/config/ntfr/notify.toml — secrets by reference (env:NAME | file:PATH)
 [channel.ops-mail]
 kind = "smtp"                  # smtp | webhook | slack | teams | mattermost | matrix | pagerduty | opsgenie
-host = "mail.example.com"      #   | alertmanager | twilio | sns | ntfy | gotify | syslog | ifsv | servicenow | jira-sm | bmc
+host = "mail.example.com"      #   | alertmanager | twilio | sns | ntfy | gotify | google-chat | rocketchat | discord
+                               #   | telegram | splunk-oncall | splunk-hec | syslog | ifsv | servicenow | jira-sm | bmc
 port = 587
 tls = "starttls"               # none | starttls | tls
 from = "ao@example.com"

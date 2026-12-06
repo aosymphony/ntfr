@@ -1,11 +1,13 @@
 //! The on-call destinations, each with RESOLVE semantics: PagerDuty
 //! (Events API v2 trigger / resolve by dedup key), Opsgenie and Jira
-//! Service Management (alert create / close by alias), Prometheus
-//! Alertmanager (POST /api/v2/alerts; a resolution sends `endsAt`).
+//! Service Management (alert create / close by alias), Splunk On-Call
+//! (VictorOps; the REST endpoint integration, RECOVERY by entity id),
+//! Prometheus Alertmanager (POST /api/v2/alerts; a resolution sends
+//! `endsAt`).
 
 use serde_json::{json, Value};
 
-use crate::channels::{opt, timeout, Alertmanager, OpsFlavor, Opsgenie, Pagerduty, PAGERDUTY_URL};
+use crate::channels::{opt, timeout, Alertmanager, OpsFlavor, Opsgenie, Pagerduty, SplunkOncall, PAGERDUTY_URL, SPLUNK_ONCALL_URL};
 use crate::http::{join, pct, Req};
 use crate::state::Open;
 use crate::{resolve, Action, Event, Severity, State};
@@ -90,6 +92,59 @@ pub(crate) fn opsgenie(o: &Opsgenie, ev: &Event) -> Result<String, String> {
     let a = Req::json("POST", &url, &body).limits(t, o.retries).header("Authorization", &auth).send()?;
     let req: Value = serde_json::from_str(&a.body).unwrap_or_default();
     Ok(format!("http {} {did} {} {}", a.status, ev.dedup_key(), req["requestId"].as_str().unwrap_or_default()).trim().to_string())
+}
+
+// ── Splunk On-Call (VictorOps) ─────────────────────────────────────────
+
+/// CRITICAL critical and error · WARNING warning · INFO info · RECOVERY a
+/// resolution
+pub fn splunk_oncall_type(ev: &Event) -> &'static str {
+    match (ev.action, ev.severity) {
+        (Action::Resolve, _) => "RECOVERY",
+        (_, Severity::Critical | Severity::Error) => "CRITICAL",
+        (_, Severity::Warning) => "WARNING",
+        (_, Severity::Info) => "INFO",
+    }
+}
+
+/// The REST endpoint body: `entity_id` = the dedup key (one incident; its
+/// RECOVERY resolves it), the title, the body as state message, the
+/// fields as extra keys.
+pub fn splunk_oncall_payload(ev: &Event) -> Value {
+    let mut v = json!({
+        "message_type": splunk_oncall_type(ev),
+        "entity_id": ev.dedup_key(),
+        "entity_display_name": ev.title.chars().take(512).collect::<String>(),
+        "state_message": ev.body(),
+        "host_name": ev.host,
+        "monitoring_tool": "AO",
+        "ao_event": ev.name(),
+        "ao_family": ev.source,
+        "ao_severity": ev.severity.word(),
+    });
+    if let Ok(t) = chrono::DateTime::parse_from_rfc3339(&ev.at) {
+        v["state_start_time"] = json!(t.timestamp());
+    }
+    if let Some(l) = &ev.link {
+        v["alert_url"] = json!(l);
+    }
+    for (k, x) in &ev.fields {
+        let key = format!("ao_field_{k}");
+        if v.get(&key).is_none() {
+            v[key] = json!(x);
+        }
+    }
+    v
+}
+
+pub(crate) fn splunk_oncall(o: &SplunkOncall, ev: &Event) -> Result<String, String> {
+    let key = resolve(&o.api_key)?;
+    let base = resolve(o.url.as_deref().unwrap_or(SPLUNK_ONCALL_URL))?;
+    let url = join(&base, &format!("{}/{}", pct(&key), pct(&o.routing_key)));
+    // the API key is part of the URL: never in a message
+    let hide = |e: String| if key.is_empty() { e } else { e.replace(&key, "<api_key>").replace(&pct(&key), "<api_key>") };
+    let a = Req::json("POST", &url, &splunk_oncall_payload(ev)).limits(timeout(o.timeout_secs), o.retries).send().map_err(hide)?;
+    Ok(format!("http {} {} {}", a.status, if ev.action == Action::Resolve { "recovered" } else { "triggered" }, ev.dedup_key()))
 }
 
 // ── Alertmanager ───────────────────────────────────────────────────────
@@ -259,5 +314,29 @@ mod tests {
         let r = m.last().json();
         assert_eq!(r[0]["labels"], f[0]["labels"], "the same alert");
         assert!(st.open.is_empty());
+    }
+
+    #[test]
+    fn splunk_oncall_triggers_and_recovers_by_the_entity_id() {
+        let m = Mock::start(vec![(200, r#"{"result":"success","entity_id":"wfen.run:r1"}"#.into())]);
+        std::env::set_var("AO_NOTIFY_TEST_VO", "vo-key-1");
+        let o = SplunkOncall { api_key: "env:AO_NOTIFY_TEST_VO".into(), routing_key: "ops".into(), url: Some(m.url("/integrations/generic/20131114/alert")), timeout_secs: Some(5), retries: Some(0) };
+        let c = Channel::SplunkOncall(o.clone());
+        assert!(c.resolves());
+        assert_eq!(send(&c, &ev()).unwrap(), "http 200 triggered wfen.run:r1");
+        let g = m.last();
+        assert_eq!(g.path, "/integrations/generic/20131114/alert/vo-key-1/ops");
+        let v = g.json();
+        assert_eq!((v["message_type"].as_str(), v["entity_id"].as_str(), v["entity_display_name"].as_str()), (Some("CRITICAL"), Some("wfen.run:r1"), Some("run r1 failed")));
+        assert_eq!((v["ao_field_run"].as_str(), v["monitoring_tool"].as_str()), (Some("r1"), Some("AO")));
+        assert!(v["state_message"].as_str().unwrap().starts_with("step b exited 3"));
+        assert_eq!(send(&c, &ev().action(Action::Resolve)).unwrap(), "http 200 recovered wfen.run:r1");
+        assert_eq!(m.last().json()["message_type"], "RECOVERY");
+        assert_eq!(splunk_oncall_type(&Event::new("ao", "x", Severity::Warning, "w")), "WARNING");
+        let bad = Mock::start(vec![(400, "bad".into())]);
+        let e = send(&Channel::SplunkOncall(SplunkOncall { url: Some(bad.base()), ..o }), &ev()).unwrap_err();
+        assert!(!e.contains("vo-key-1"), "{e}");
+        let e = crate::Config::parse("[channel.v]\nkind = \"victorops\"\napi_key = \"plain\"\nrouting_key = \"ops\"\n").unwrap_err();
+        assert!(e.contains("api_key is a secret"), "{e}");
     }
 }

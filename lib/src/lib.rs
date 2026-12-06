@@ -30,10 +30,13 @@
 //!
 //! `smtp` · `webhook` (JSON, HMAC-SHA256 signed) · `slack` (Block Kit) ·
 //! `teams` (Workflows webhook, Adaptive Card) · `mattermost` · `matrix` ·
-//! `pagerduty` (Events v2, trigger/resolve) · `opsgenie` (Opsgenie or Jira
-//! Service Management alerts, create/close) · `alertmanager` (POST
-//! /api/v2/alerts, resolve by `endsAt`) · `twilio` and `sns` (SMS) · `ntfy` ·
-//! `gotify` · `syslog` (RFC 5424 over UDP, TCP or TLS; CEF payload option) ·
+//! `google-chat` (cardsV2) · `rocketchat` · `discord` (embed) · `telegram`
+//! (Bot API, HTML) · `pagerduty` (Events v2, trigger/resolve) · `opsgenie`
+//! (Opsgenie or Jira Service Management alerts, create/close) ·
+//! `splunk-oncall` (VictorOps REST endpoint, RECOVERY by entity id) ·
+//! `alertmanager` (POST /api/v2/alerts, resolve by `endsAt`) · `twilio` and
+//! `sns` (SMS) · `ntfy` · `gotify` · `splunk-hec` (HTTP Event Collector) ·
+//! `syslog` (RFC 5424 over UDP, TCP or TLS; CEF payload option) ·
 //! `ifsv` · `servicenow` · `jira-sm` · `bmc` (a ticket per alert in a service
 //! desk: the add-on ntfr.enterprise, see [`desk`]).
 //! See [`channels`].
