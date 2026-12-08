@@ -12,7 +12,7 @@ topic: scripts
 - `scripts/aoex.sh` delegates every verb to the fleet driver: [the entry point](../../../ao/docs/md/scripts.md#the-entry-point).
 
 ```sh
-scripts/aoex.sh ntfr test cli          # the shell scenario suite
+aoex sdlc run test --family ntfr          # the shell scenario suite
 ```
 
 ## The shell forms of the cards
