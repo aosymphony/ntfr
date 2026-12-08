@@ -29,8 +29,8 @@ tier: single
 tasks:
 - name: the-standard-events
   command: >-
-    set -e; . "${FIXTURES}/estate.sh"; aoex ntfr events | tee "${WORK}/events.txt";
-    grep -q '^run.failed' "${WORK}/events.txt" && grep -q '^sla.breach' "${WORK}/events.txt"
+    set -e; . "${FIXTURES}/estate.sh"; aoex ntfr events > "${WORK}/events.txt" && aoex util show file --file "${WORK}/events.txt";
+    aoex util check text --file "${WORK}/events.txt" --matches '^run.failed' && aoex util check text --file "${WORK}/events.txt" --matches '^sla.breach'
 - name: as-json
   depends_on: [the-standard-events]
   command: >-

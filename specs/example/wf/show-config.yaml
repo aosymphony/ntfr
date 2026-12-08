@@ -29,16 +29,16 @@ tier: single
 tasks:
 - name: no-file-yet
   command: >-
-    set -e; . "${FIXTURES}/estate.sh"; unset AO_NOTIFY_CONFIG; aoex ntfr show config | tee "${WORK}/none.txt";
+    set -e; . "${FIXTURES}/estate.sh"; unset AO_NOTIFY_CONFIG; aoex ntfr show config > "${WORK}/none.txt" && aoex util show file --file "${WORK}/none.txt";
     grep -q "${AO_HOME}/config/ntfr/notify.toml (none)" "${WORK}/none.txt"
 - name: the-file-in-force
   depends_on: [no-file-yet]
   command: >-
-    set -e; . "${FIXTURES}/estate.sh"; unset AO_NOTIFY_CONFIG; cp "${FIXTURES}/wfen-notify.toml" "${AO_HOME}/config/ntfr/notify.toml";
-    aoex ntfr show config --json > "${WORK}/cfg.json"; cat "${WORK}/cfg.json"; echo;
+    set -e; . "${FIXTURES}/estate.sh"; unset AO_NOTIFY_CONFIG; aoex util copy file --source "${FIXTURES}/wfen-notify.toml" --target "${AO_HOME}/config/ntfr/notify.toml";
+    aoex ntfr show config --json > "${WORK}/cfg.json"; aoex util show file --file "${WORK}/cfg.json"; echo;
     python3 -c 'import json,sys; d=json.load(open(sys.argv[1])); assert d["config_exists"] is True, d' "${WORK}/cfg.json"
 - name: another-file
   depends_on: [the-file-in-force]
   command: >-
-    set -e; . "${FIXTURES}/estate.sh"; unset AO_NOTIFY_CONFIG; aoex ntfr show config --notify-config "${NOTIFY_CONFIG}" | tee "${WORK}/other.txt";
-    grep -q 'other-notify.toml' "${WORK}/other.txt"
+    set -e; . "${FIXTURES}/estate.sh"; unset AO_NOTIFY_CONFIG; aoex ntfr show config --notify-config "${NOTIFY_CONFIG}" > "${WORK}/other.txt" && aoex util show file --file "${WORK}/other.txt";
+    aoex util check text --file "${WORK}/other.txt" --matches 'other-notify.toml'

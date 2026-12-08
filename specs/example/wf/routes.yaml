@@ -34,26 +34,26 @@ tasks:
 - name: wfen-over-the-defaults
   command: >-
     set -e; . "${FIXTURES}/estate.sh"; sed -e 's/@SP@/2525/g' -e 's/@HP@/8080/g' "${FIXTURES}/notify.toml.in" > "${AO_NOTIFY_CONFIG}";
-    cp "${FIXTURES}/wfen-notify.toml" "${AO_HOME}/config/wfen/notify.toml";
-    aoex ntfr routes --family "${FAMILY}" | tee "${WORK}/wfen.txt";
-    grep -qE '^  ao:failures +replaced by wfen' "${WORK}/wfen.txt"; grep -qE '^  ao:chatter +off in wfen' "${WORK}/wfen.txt";
-    grep -qE '^  ao:audit +forced' "${WORK}/wfen.txt"; grep -qE '^  wfen:failures +own' "${WORK}/wfen.txt"
+    aoex util copy file --source "${FIXTURES}/wfen-notify.toml" --target "${AO_HOME}/config/wfen/notify.toml";
+    aoex ntfr routes --family "${FAMILY}" > "${WORK}/wfen.txt" && aoex util show file --file "${WORK}/wfen.txt";
+    aoex util check text --file "${WORK}/wfen.txt" --matches '^  ao:failures +replaced by wfen'; aoex util check text --file "${WORK}/wfen.txt" --matches '^  ao:chatter +off in wfen';
+    aoex util check text --file "${WORK}/wfen.txt" --matches '^  ao:audit +forced'; aoex util check text --file "${WORK}/wfen.txt" --matches '^  wfen:failures +own'
 - name: moni-inherits
   depends_on: [wfen-over-the-defaults]
   command: >-
-    set -e; . "${FIXTURES}/estate.sh"; aoex ntfr routes --family moni | tee "${WORK}/moni.txt"; grep -qE '^  ao:failures +inherited' "${WORK}/moni.txt"
+    set -e; . "${FIXTURES}/estate.sh"; aoex ntfr routes --family moni > "${WORK}/moni.txt" && aoex util show file --file "${WORK}/moni.txt"; aoex util check text --file "${WORK}/moni.txt" --matches '^  ao:failures +inherited'
 - name: which-route-takes-an-event
   depends_on: [moni-inherits]
   command: >-
-    set -e; . "${FIXTURES}/estate.sh"; aoex ntfr routes --family "${FAMILY}" --event "${NOTIFY_EVENT}" --field "${NOTIFY_FIELD}" | tee "${WORK}/probe.txt";
-    grep -qE '^  wfen:failures +sent +pager' "${WORK}/probe.txt"
+    set -e; . "${FIXTURES}/estate.sh"; aoex ntfr routes --family "${FAMILY}" --event "${NOTIFY_EVENT}" --field "${NOTIFY_FIELD}" > "${WORK}/probe.txt" && aoex util show file --file "${WORK}/probe.txt";
+    aoex util check text --file "${WORK}/probe.txt" --matches '^  wfen:failures +sent +pager'
 - name: a-candidate-file-checked
   depends_on: [which-route-takes-an-event]
   # a candidate naming a channel the central file does not have: exit 1, named; the family's file is untouched
   command: >-
     . "${FIXTURES}/estate.sh"; printf '[[route]]\nname = "x"\nevents = ["run.failed"]\nchannels = ["no-such-channel"]\n' > "${WORK}/candidate.toml";
-    rc=0; aoex ntfr routes --family "${FAMILY}" --routes-file "${WORK}/candidate.toml" > "${WORK}/cand.txt" 2>&1 || rc=$?; cat "${WORK}/cand.txt";
-    test "$rc" -eq 1 && grep -q 'no-such-channel' "${WORK}/cand.txt" && cmp -s "${FIXTURES}/wfen-notify.toml" "${AO_HOME}/config/wfen/notify.toml"
+    rc=0; aoex ntfr routes --family "${FAMILY}" --routes-file "${WORK}/candidate.toml" > "${WORK}/cand.txt" 2>&1 || rc=$?; aoex util show file --file "${WORK}/cand.txt";
+    aoex util check value --value "$rc" --eq 1 && aoex util check text --file "${WORK}/cand.txt" --contains 'no-such-channel' && aoex util check file --file "${FIXTURES}/wfen-notify.toml" --same-as "${AO_HOME}/config/wfen/notify.toml"
 - name: as-json
   depends_on: [a-candidate-file-checked]
   command: >-
