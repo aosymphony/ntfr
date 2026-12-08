@@ -30,22 +30,26 @@ sandbox:
     AO_SESSION_FILE: $CASE_TMP/no-session
     AO_USERS_FILE: $CASE_TMP/no-accounts.toml
     AO_ROLES_FILE: $CASE_TMP/no-roles.yaml
+    AO_NOTIFY_CONFIG: $AO_HOME/config/ntfr/notify.toml          # the notifier's central file, named outright
+    AO_NOTIFY_STATE: $AO_DATA/state/ntfr/notify-state.json
+    AO_NOTIFY_EXAMPLE_TOKEN: tok-example                         # the webhook's secret, by reference (env:)
+  dirs: ['$WORK', '$HOME', '$AO_DATA/state/ntfr', '$AO_HOME/config/ntfr', '$AO_HOME/config/wfen']
 tier: single
 tasks:
 - name: a-dry-run
   command: >-
     set -e; . "${FIXTURES}/estate.sh" sinks;
     aoex ntfr send --event moni.run.failed --severity "${NOTIFY_SEVERITY}" --title "${NOTIFY_TITLE}" --dry-run true > "${WORK}/dry.txt" && aoex util show file --file "${WORK}/dry.txt";
-    aoex util check value --value "$(find "${WORK}/mail" "${WORK}/http" -type f 2>/dev/null)" --empty true
+    aoex util check file --file "${WORK}/mail/001.eml" --exists false; aoex util check file --file "${WORK}/http/001.json" --exists false
 - name: routed-mail-webhook-chat
   depends_on: [a-dry-run]
   command: >-
     set -e; . "${FIXTURES}/estate.sh" sinks;
     aoex ntfr send --event moni.run.failed --severity "${NOTIFY_SEVERITY}" --title "${NOTIFY_TITLE}" --text "${NOTIFY_TEXT}" --field host=db01.example.org > "${WORK}/send.txt" && aoex util show file --file "${WORK}/send.txt";
     aoex util check text --file "${WORK}/send.txt" --matches '^ops-mail +smtp +ok'; aoex util check text --file "${WORK}/send.txt" --matches '^ops-hook +webhook +ok';
-    grep -l "Subject: \[AO\] \[error\] ${NOTIFY_TITLE}" "${WORK}"/mail/*.eml;
+    aoex util check text --file "${WORK}/mail/001.eml" --contains "Subject: [AO] [error] ${NOTIFY_TITLE}";
     aoex ntfr send --event moni.problem.opened --severity critical --title 'disk full on 192.0.2.41' --json > "${WORK}/crit.json";
-    aoex util check text --file "${WORK}/crit.json" --contains '"channel":"ops-chat"'; grep -l 'disk full on 192.0.2.41' "${WORK}"/http/*.json
+    aoex util check text --file "${WORK}/crit.json" --contains '"channel":"ops-chat"'; aoex util check text --file "${WORK}/http/002.json" --contains 'disk full on 192.0.2.41'
 - name: unrouted-ad-hoc-and-forced
   depends_on: [routed-mail-webhook-chat]
   command: >-

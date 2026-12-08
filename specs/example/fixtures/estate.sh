@@ -1,9 +1,10 @@
 #!/usr/bin/env bash
-# SOURCED by every ntfr example step: the scratch estate (the run's own
-# AO_HOME/AO_DATA, never an installation), the notifier's files named
-# explicitly, and — with `sinks` as the first argument — the local SMTP and
-# HTTP sinks (fixtures/sink.py, loopback, free ports) started for this step
-# and stopped when it ends; the central file is rendered with their ports.
+# SOURCED by the ntfr example steps that deliver (`. estate.sh sinks`): the
+# local SMTP and HTTP sinks (fixtures/sink.py, loopback, free ports) started
+# for this step and stopped when it ends; the central file is rendered with
+# their ports. The scratch estate itself (AO_HOME/AO_DATA, the notifier's
+# files) is the examples' sandbox: (env + dirs); it is repeated here so the
+# script stands alone.
 : "${AO_HOME:?}" "${AO_DATA:?}" "${WORK:?}"
 _fx="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 export AO_NOTIFY_CONFIG="$AO_HOME/config/ntfr/notify.toml"

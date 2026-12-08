@@ -1,0 +1,5 @@
+# A candidate routes file naming a channel the central file does not have.
+[[route]]
+name = "x"
+events = ["run.failed"]
+channels = ["no-such-channel"]
