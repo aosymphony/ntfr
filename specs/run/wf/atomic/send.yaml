@@ -25,7 +25,7 @@ variables:
   DEDUP_KEY: ''  # The dedup key (default `<source>.<stem>:<subject>`, e.g. `wfen.run:r7`)
   NOTIFY_CHANNEL: ''  # Send to this channel, past the routes. Repeatable
   WEBHOOK_URL: ''  # Also POST the event to this URL (an ad-hoc webhook — an alert rule's own target). Repeatable
-  MAIL_TO: ''  # Also mail it to this address, through the mail server of an smtp channel (`--mail-via`, else the first one). Repeatable
+  MAIL_TO: ''  # Also mail it to this address, through the mail server of an smtp channel (`--mail-via`, else the first one; no smtp channel = the local mail relay, 127.0.0.1:2525). Repeatable
   MAIL_VIA: ''  # The smtp channel whose server `--mail-to` uses
   JSON: 'false'  # JSON instead of text — true | false
   DRY_RUN: 'false'  # true = a DRY RUN: the notification rendered (event, title, text, severity, fields, action, dedup key) and where it would go — the routes that would take it and why the others would not, the channels, the ad-hoc webhooks and mail addresses — NOTHING sent, no throttle or incident state stored — true | false
