@@ -39,7 +39,7 @@ tasks:
 - name: get-it
   depends_on: [set-a-policy]
   command: >-
-    set -e; aoex ntfr get policy --command "${COMMAND}" --name "${NAME}" > "${WORK}/get.txt" && aoex util show file --file "${WORK}/get.txt"; aoex util check text --file "${WORK}/get.txt" --matches '--family  *wfen'
+    set -e; aoex ntfr get policy --command "${COMMAND}" --name "${NAME}" > "${WORK}/get.txt" && aoex util show file --file "${WORK}/get.txt"; aoex util check text --file "${WORK}/get.txt" --matches='--family  *wfen'
 - name: use-it
   depends_on: [get-it]
   command: >-
