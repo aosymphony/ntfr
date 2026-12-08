@@ -35,7 +35,7 @@ pub enum Tls {
 /// channel that names no host submits — plain SMTP on the node's loopback,
 /// no login; the relay knows how mail leaves the estate.
 pub const RELAY_HOST: &str = "127.0.0.1";
-/// The relay's submission port (its setting `mail.listen`, default
+/// The relay's submission port (its setting `mail.submit.listen`, default
 /// 127.0.0.1:2525).
 pub const RELAY_PORT: u16 = 2525;
 
