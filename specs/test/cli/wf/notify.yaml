@@ -69,7 +69,7 @@ tasks:
     grep -q 'authorization: Bearer tok-123' "$(head -1 "${SCRATCH}/hook.file")";
     grep -q '"run":"r7"' "$(head -1 "${SCRATCH}/hook.file")";
     if [ -n "${MAILPIT_API:-}" ]; then
-      curl -fsS "${MAILPIT_API:-}/api/v1/search?query=subject:%22run%20r7%20of%20nightly%20failed%22" > "${SCRATCH}/mailpit.json";
+      aoex util fetch url --url "${MAILPIT_API:-}/api/v1/search" --query 'query=subject:"run r7 of nightly failed"' --output-file "${SCRATCH}/mailpit.json" > /dev/null;
       grep -q '\[AO\] \[error\] run r7 of nightly failed' "${SCRATCH}/mailpit.json";
     else
       grep -l 'Subject: \[AO\] \[error\] run r7 of nightly failed' "${SCRATCH}"/mail/*.eml > /dev/null;
