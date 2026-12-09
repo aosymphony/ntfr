@@ -259,7 +259,8 @@ commands:
       mail-to:
         help: |-
           Also mail it to this address, through the mail server of
-          an smtp channel (`--mail-via`, else the first one).
+          an smtp channel (`--mail-via`, else the first one; no
+          smtp channel = the local mail relay, 127.0.0.1:2525).
           Repeatable
         type: string
         value: MAIL_TO

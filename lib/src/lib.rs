@@ -588,6 +588,11 @@ pub fn resolve(v: &str) -> Result<String, String> {
 
 // ── small helpers ──────────────────────────────────────────────────────
 
+/// This node's name (the host name), as an event carries it.
+pub fn node_name() -> String {
+    hostname()
+}
+
 pub(crate) fn hostname() -> String {
     std::env::var("AO_NODE")
         .ok()

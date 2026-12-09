@@ -31,15 +31,28 @@ pub enum Tls {
     Tls,
 }
 
+/// The local mail relay (family mail, `aoex mail serve`): where an smtp
+/// channel that names no host submits — plain SMTP on the node's loopback,
+/// no login; the relay knows how mail leaves the estate.
+pub const RELAY_HOST: &str = "127.0.0.1";
+/// The relay's submission port (its setting `mail.submit.listen`, default
+/// 127.0.0.1:2525).
+pub const RELAY_PORT: u16 = 2525;
+
 /// `kind = "smtp"` — a text mail.
 #[derive(Debug, Clone, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Smtp {
+    /// the server; empty (or left out) = the local mail relay
+    /// ([`RELAY_HOST`]:[`RELAY_PORT`], no TLS)
+    #[serde(default)]
     pub host: String,
     #[serde(default)]
     pub port: Option<u16>,
+    /// none | starttls | tls; left out = starttls toward a named host,
+    /// none toward the local relay
     #[serde(default)]
-    pub tls: Tls,
+    pub tls: Option<Tls>,
     pub from: String,
     pub to: Vec<String>,
     #[serde(default)]
@@ -55,11 +68,28 @@ pub struct Smtp {
 }
 
 impl Smtp {
+    /// A mail to `to` through the local relay, from `from`.
+    pub fn relay(from: String, to: Vec<String>) -> Smtp {
+        Smtp { host: String::new(), port: None, tls: None, from, to, username: None, password: None, subject_prefix: None, timeout_secs: None }
+    }
+    /// Whether the channel submits to the local relay (it names no host).
+    pub fn via_relay(&self) -> bool {
+        self.host.trim().is_empty()
+    }
+    /// The server: the host named, else the local relay.
+    pub fn host(&self) -> &str {
+        if self.via_relay() { RELAY_HOST } else { self.host.trim() }
+    }
+    /// The TLS: the one named, else none toward the relay, starttls toward a host.
+    pub fn tls(&self) -> Tls {
+        self.tls.unwrap_or(if self.via_relay() { Tls::None } else { Tls::Starttls })
+    }
     pub fn port(&self) -> u16 {
-        self.port.unwrap_or(match self.tls {
-            Tls::None => 25,
-            Tls::Starttls => 587,
-            Tls::Tls => 465,
+        self.port.unwrap_or(match (self.via_relay(), self.tls()) {
+            (true, _) => RELAY_PORT,
+            (false, Tls::None) => 25,
+            (false, Tls::Starttls) => 587,
+            (false, Tls::Tls) => 465,
         })
     }
 }
@@ -637,7 +667,7 @@ impl Channel {
     /// reference, a plain one its scheme and host).
     pub fn target(&self) -> String {
         match self {
-            Channel::Smtp(s) => format!("{} → {}:{} ({})", s.to.join(", "), s.host, s.port(), tls_word(s.tls)),
+            Channel::Smtp(s) => format!("{} → {}:{} ({}{})", s.to.join(", "), s.host(), s.port(), tls_word(s.tls()), if s.via_relay() { ", the local mail relay" } else { "" }),
             Channel::Webhook(w) => format!("{}{}", shown_url(&w.url), if w.hmac_secret.is_some() { " (signed)" } else { "" }),
             Channel::Chat(c) => format!("{} {}", c.flavor.word(), shown_url(&c.url)),
             Channel::Slack(c) => shown_url(&c.url),
@@ -683,6 +713,9 @@ impl Channel {
                 }
                 if s.password.is_some() && s.username.is_none() {
                     out.push("a password without a username".into());
+                }
+                if s.via_relay() && s.username.is_some() {
+                    out.push("the local mail relay takes no login — name the `host` a login is for, or leave username and password out".into());
                 }
             }
             Channel::Webhook(w) => {
@@ -850,6 +883,22 @@ pub fn opt(v: &Option<String>) -> Result<Option<String>, String> {
 #[cfg(test)]
 mod tests {
     use crate::Config;
+
+    #[test]
+    fn an_smtp_channel_without_a_host_submits_to_the_local_relay() {
+        let c = Config::parse("[channel.m]\nkind = \"smtp\"\nfrom = \"ao@x.org\"\nto = [\"ops@x.org\"]\n").unwrap();
+        let crate::Channel::Smtp(m) = &c.channel["m"] else { panic!("not smtp") };
+        assert!(m.via_relay());
+        assert_eq!((m.host(), m.port(), m.tls()), (super::RELAY_HOST, super::RELAY_PORT, super::Tls::None));
+        assert!(c.channel["m"].target().contains("127.0.0.1:2525 (no tls, the local mail relay)"), "{}", c.channel["m"].target());
+        // a named host keeps its own defaults
+        let c = Config::parse("[channel.m]\nkind = \"smtp\"\nhost = \"smtp.example.org\"\nfrom = \"ao@x.org\"\nto = [\"ops@x.org\"]\n").unwrap();
+        let crate::Channel::Smtp(m) = &c.channel["m"] else { panic!("not smtp") };
+        assert_eq!((m.host(), m.port(), m.tls()), ("smtp.example.org", 587, super::Tls::Starttls));
+        // the relay takes no login
+        let e = Config::parse("[channel.m]\nkind = \"smtp\"\nfrom = \"ao@x.org\"\nto = [\"ops@x.org\"]\nusername = \"u\"\npassword = \"env:P\"\n").unwrap_err();
+        assert!(e.contains("the local mail relay takes no login"), "{e}");
+    }
 
     #[test]
     fn every_kind_reads_and_says_what_is_missing() {

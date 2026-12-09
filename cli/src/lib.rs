@@ -181,7 +181,8 @@ enum NotifyCmd {
         #[arg(long = "webhook-url", value_name = "WEBHOOK_URL")]
         webhook_urls: Vec<String>,
         /// Also mail it to this address, through the mail server of an smtp
-        /// channel (`--mail-via`, else the first one). Repeatable.
+        /// channel (`--mail-via`, else the first one; no smtp channel = the
+        /// local mail relay, 127.0.0.1:2525). Repeatable.
         #[arg(long = "mail-to", value_name = "MAIL_TO")]
         mail_to: Vec<String>,
         /// The smtp channel whose server `--mail-to` uses.
@@ -466,7 +467,10 @@ fn run(cli: Cli) -> Result<ExitCode, String> {
             if !mail_to.is_empty() {
                 let via = match &mail_via {
                     Some(v) => cfg.channel.get(v).cloned().ok_or_else(|| format!("--mail-via {v}: no such channel"))?,
-                    None => cfg.channel.values().find(|c| matches!(c, ntfr_lib::Channel::Smtp(_))).cloned().ok_or_else(|| format!("--mail-to needs an smtp channel in {} for its server", path.display()))?,
+                    // no smtp channel: the local mail relay, from noreply@ this node
+                    None => cfg.channel.values().find(|c| matches!(c, ntfr_lib::Channel::Smtp(_))).cloned().unwrap_or_else(|| {
+                        ntfr_lib::Channel::Smtp(ntfr_lib::Smtp::relay(format!("AO <noreply@{}>", ntfr_lib::node_name()), Vec::new()))
+                    }),
                 };
                 let ntfr_lib::Channel::Smtp(mut m) = via else { return Err("--mail-via names a channel that is not smtp".into()) };
                 m.to = mail_to.clone();

@@ -145,7 +145,7 @@ A missing key is named when the file is read (`missing field routing_key`, `` `f
 
 | kind | transport | payload | resolve |
 |---|---|---|---|
-| `smtp` | SMTP: `tls = none \| starttls \| tls` (default `starttls`, port 587; `tls` 465; `none` 25), AUTH PLAIN | a text mail: subject `[AO] [<severity>] <title>`, the body, the fields | a mail `[AO] [resolved] …` |
+| `smtp` | SMTP: `tls = none \| starttls \| tls` (default `starttls`, port 587; `tls` 465; `none` 25), AUTH PLAIN; no `host` = the local mail relay (127.0.0.1:2525, no TLS, no login) | a text mail: subject `[AO] [<severity>] <title>`, the body, the fields | a mail `[AO] [resolved] …` |
 | `webhook` | HTTP POST JSON; `token` → `Authorization: Bearer`; `hmac_secret` → `X-AO-Timestamp` + `X-AO-Signature: sha256=<hex HMAC-SHA256 of "<timestamp>.<body>">`; plain `headers` | the event: `event`, `source`, `kind`, `severity`, `action`, `dedup_key`, `title`, `text`, `fields`, `link`, `at`, `host` | the event with `action: resolve` |
 | `slack` | an incoming webhook | Block Kit: header, text, up to 10 fields, a context line, an *Open* button; `text` is the fallback | a message |
 | `teams` | a Teams workflow's "When a Teams webhook request is received" URL (Workflows / Power Automate) | a message with an Adaptive Card 1.4 (title in the severity's colour, text, a fact set, an *Open* action) | a message |
@@ -187,6 +187,17 @@ The older `kind = "chat"` with `flavor = slack | mattermost | teams` is the same
 `channels` notes a Teams URL of an Office 365 connector (`*.webhook.office.com`): Microsoft retires these connectors; a Teams workflow's URL replaces it.
 
 ### An example per destination
+
+```toml
+[channel.mail]
+kind = "smtp"
+from = "AO <noreply@aomation.net>"
+to = ["ops@example.com"]
+```
+
+- An smtp channel that names no `host` submits to the local mail relay of the node (family mail, `ao-mail`): 127.0.0.1:2525, no TLS, no login; the relay delivers it directly or through the estate's provider.
+- `--mail-to` without any smtp channel uses the relay too, from `AO <noreply@<node>>`.
+- A login (`username`, `password`) needs a `host`: the relay takes none.
 
 ```toml
 [channel.ops-mail]

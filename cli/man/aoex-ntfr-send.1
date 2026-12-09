@@ -43,7 +43,7 @@ Send to this channel, past the routes. Repeatable
 Also POST the event to this URL (an ad\-hoc webhook — an alert rule\*(Aqs own target). Repeatable
 .TP
 \fB\-\-mail\-to\fR \fI<MAIL_TO>\fR
-Also mail it to this address, through the mail server of an smtp channel (`\-\-mail\-via`, else the first one). Repeatable
+Also mail it to this address, through the mail server of an smtp channel (`\-\-mail\-via`, else the first one; no smtp channel = the local mail relay, 127.0.0.1:2525). Repeatable
 .TP
 \fB\-\-mail\-via\fR \fI<MAIL_VIA>\fR
 The smtp channel whose server `\-\-mail\-to` uses

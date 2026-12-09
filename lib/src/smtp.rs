@@ -153,28 +153,30 @@ fn rfc2822(at: &str) -> String {
 /// Send `ev` as one mail through `s`: `Ok(the server's answer to DATA)`.
 pub fn send(s: &Smtp, ev: &Event) -> Result<String, String> {
     let t: Duration = timeout(s.timeout_secs);
-    let addr = (s.host.as_str(), s.port())
+    let host = s.host();
+    let relay = if s.via_relay() { " (the local mail relay — is ao-mail running? `aoex mail show status`)" } else { "" };
+    let addr = (host, s.port())
         .to_socket_addrs()
-        .map_err(|e| format!("smtp {}:{}: {e}", s.host, s.port()))?
+        .map_err(|e| format!("smtp {host}:{}: {e}", s.port()))?
         .next()
-        .ok_or_else(|| format!("smtp {}: no address", s.host))?;
-    let tcp = TcpStream::connect_timeout(&addr, t).map_err(|e| format!("smtp {}:{}: {e}", s.host, s.port()))?;
+        .ok_or_else(|| format!("smtp {host}: no address"))?;
+    let tcp = TcpStream::connect_timeout(&addr, t).map_err(|e| format!("smtp {host}:{}: {e}{relay}", s.port()))?;
     tcp.set_read_timeout(Some(t)).ok();
     tcp.set_write_timeout(Some(t)).ok();
-    let stream = match s.tls {
-        Tls::Tls => tls_wrap(tcp, &s.host)?,
+    let stream = match s.tls() {
+        Tls::Tls => tls_wrap(tcp, host)?,
         _ => Stream::Plain(tcp),
     };
     let mut c = Conn { s: stream, buf: Vec::new() };
     c.expect(&[220], "greeting")?;
     let me = super::hostname();
     c.cmd(&format!("EHLO {me}"), &[250], "EHLO")?;
-    if s.tls == Tls::Starttls {
+    if s.tls() == Tls::Starttls {
         c.cmd("STARTTLS", &[220], "STARTTLS")?;
         let Stream::Plain(tcp) = std::mem::replace(&mut c.s, Stream::Gone) else {
             return Err("STARTTLS on a TLS connection".into());
         };
-        c.s = tls_wrap(tcp, &s.host)?;
+        c.s = tls_wrap(tcp, host)?;
         c.buf.clear();
         c.cmd(&format!("EHLO {me}"), &[250], "EHLO after STARTTLS")?;
     }
@@ -223,7 +225,7 @@ mod tests {
         Smtp {
             host: "127.0.0.1".into(),
             port: Some(port),
-            tls: Tls::None,
+            tls: Some(Tls::None),
             from: "AO <ao@test>".into(),
             to: vec!["ops@test".into()],
             username: None,
