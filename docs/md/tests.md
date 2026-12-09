@@ -17,7 +17,7 @@ The gate `check-command-tests` reads the same model; the rules are in [`command-
 | CLI scenarios, tier journey | `specs/test/cli/scenarios.tab` | 3 |
 | CLI scenarios, tier journey-fake | `specs/test/cli/scenarios.tab` | 5 |
 | CLI scenarios, tier single | `specs/test/cli/scenarios.tab` | 1 |
-| unit tests | `#[test]` in the crates' `src/` | 80 |
+| unit tests | `#[test]` in the crates' `src/` | 81 |
 | integration tests | `#[test]` in the crates' `tests/` | 1 |
 
 ### Rust tests per crate
@@ -27,7 +27,7 @@ The gate `check-command-tests` reads the same model; the rules are in [`command-
 | `aoex-ntfr` | 2 | 0 | 0 |
 | `aoex-ntfr-enterprise` | 1 | 0 | 0 |
 | `ntfr-dest-itsm` | 22 | 1 | 0 |
-| `ntfr-lib` | 55 | 0 | 0 |
+| `ntfr-lib` | 56 | 0 | 0 |
 
 ## 2. The commands and their tests
 
@@ -43,7 +43,8 @@ A scenario with cases names them; `exit` in the check column means only the exit
 | `channels` | cli | `notify-more-channels` | asserted | aoex ntfr — google-chat, rocketchat, discord, telegram, splunk-oncall and splunk-hec deliver to a local HTTP sink |
 | `channels` | cli | `notify-service-desks` | asserted | one ticket per alert in Jira Service Management and BMC Helix (stand-ins) — five notifications at once, the list, the state read back, resolved at the end of the alert, refused settings |
 | `channels` | cli | `notify-servicenow` | asserted | ntfr's servicenow channel against a fake instance — route moni-servicenow, dry-run payload, incident opened once, sync tickets acknowledges the AO problem with number and state, resolution, event mode |
-| `channels` | cli | `notify` | asserted | aoex ntfr — mail, webhook and chat channels against local sinks (or mailpit), routes by event and severity, secrets by reference. |
+| `channels` | cli | `notify` | asserted | aoex ntfr — mail, webhook and chat channels against local sinks (or mailpit), routes by event and severity, secrets by reference |
+| `channels` | unit | `ntfr-lib` `an_smtp_channel_without_a_host_submits_to_the_local_relay` | test | an smtp channel without a host submits to the local relay |
 | `channels` | unit | `ntfr-lib` `every_kind_reads_and_says_what_is_missing` | test | every kind reads and says what is missing |
 | `channels` | unit | `ntfr-lib` `the_newer_kinds_read_and_say_what_is_missing` | test | the newer kinds read and say what is missing |
 | `channels` | unit | `ntfr-lib` `a_missing_file_is_no_channels` | test | a missing file is no channels |
@@ -75,7 +76,7 @@ A scenario with cases names them; `exit` in the check column means only the exit
 | `send` | cli | `notify-routes` | asserted | aoex ntfr routes — family routes over ao's defaults (replace, off, forced, product layer), test sends through them, throttling, refused files. |
 | `send` | cli | `notify-service-desks` | exit | one ticket per alert in Jira Service Management and BMC Helix (stand-ins) — five notifications at once, the list, the state read back, resolved at the end of the alert, refused settings |
 | `send` | cli | `notify-servicenow` | asserted | ntfr's servicenow channel against a fake instance — route moni-servicenow, dry-run payload, incident opened once, sync tickets acknowledges the AO problem with number and state, resolution, event mode |
-| `send` | cli | `notify` | asserted | aoex ntfr — mail, webhook and chat channels against local sinks (or mailpit), routes by event and severity, secrets by reference. |
+| `send` | cli | `notify` | asserted | aoex ntfr — mail, webhook and chat channels against local sinks (or mailpit), routes by event and severity, secrets by reference |
 | `send` | cli | `ifsv:moni-incident` (moni-incident) | asserted | moni problems through ntfr's ifsv channel — one incident per correlated group, noted per member, resolved by the last member. |
 | `send` | unit | `ntfr-lib` `telegram_sends_html_with_the_token_by_reference_and_never_says_it` | test | telegram sends html with the token by reference and never says it |
 | `send` | unit | `ntfr-lib` `twilio_sends_a_form_per_number_with_basic_auth` | test | twilio sends a form per number with basic auth |
@@ -95,7 +96,7 @@ A scenario with cases names them; `exit` in the check column means only the exit
 | `sync tickets` | integration | `ntfr-dest-itsm` `a_problem_opens_an_incident_comes_back_acknowledged_and_is_resolved` | test | a problem opens an incident comes back acknowledged and is resolved |
 | `test` | cli | `notify-more-channels` | asserted | aoex ntfr — google-chat, rocketchat, discord, telegram, splunk-oncall and splunk-hec deliver to a local HTTP sink |
 | `test` | cli | `notify-routes` | asserted | aoex ntfr routes — family routes over ao's defaults (replace, off, forced, product layer), test sends through them, throttling, refused files. |
-| `test` | cli | `notify` | asserted | aoex ntfr — mail, webhook and chat channels against local sinks (or mailpit), routes by event and severity, secrets by reference. |
+| `test` | cli | `notify` | asserted | aoex ntfr — mail, webhook and chat channels against local sinks (or mailpit), routes by event and severity, secrets by reference |
 | `test` | unit | `ntfr-lib` `sigv4_matches_the_aws_test_suite` | test | sigv4 matches the aws test suite |
 
 ## 3. Not tested yet
