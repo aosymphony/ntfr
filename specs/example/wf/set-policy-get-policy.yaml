@@ -26,19 +26,23 @@ sandbox:
     AO_SESSION_FILE: $CASE_TMP/no-session
     AO_USERS_FILE: $CASE_TMP/no-accounts.toml
     AO_ROLES_FILE: $CASE_TMP/no-roles.yaml
+    AO_NOTIFY_CONFIG: $AO_HOME/config/ntfr/notify.toml          # the notifier's central file, named outright
+    AO_NOTIFY_STATE: $AO_DATA/state/ntfr/notify-state.json
+    AO_NOTIFY_EXAMPLE_TOKEN: tok-example                         # the webhook's secret, by reference (env:)
+  dirs: ['$WORK', '$HOME', '$AO_DATA/state/ntfr', '$AO_HOME/config/ntfr', '$AO_HOME/config/wfen']
 tier: single
 tasks:
 - name: set-a-policy
   command: >-
-    set -e; . "${FIXTURES}/estate.sh"; aoex ntfr set policy --command "${COMMAND}" --name "${NAME}" --family "${FAMILY}" --description "wfen's routes" | tee "${WORK}/set.txt";
-    grep -q 'version 1' "${WORK}/set.txt"
+    set -e; aoex ntfr set policy --command "${COMMAND}" --name "${NAME}" --family "${FAMILY}" --description "wfen's routes" > "${WORK}/set.txt" && aoex util show file --file "${WORK}/set.txt";
+    aoex util check text --file "${WORK}/set.txt" --contains 'version 1'
 - name: get-it
   depends_on: [set-a-policy]
   command: >-
-    set -e; . "${FIXTURES}/estate.sh"; aoex ntfr get policy --command "${COMMAND}" --name "${NAME}" | tee "${WORK}/get.txt"; grep -q -- '--family  *wfen' "${WORK}/get.txt"
+    set -e; aoex ntfr get policy --command "${COMMAND}" --name "${NAME}" > "${WORK}/get.txt" && aoex util show file --file "${WORK}/get.txt"; aoex util check text --file "${WORK}/get.txt" --matches='--family  *wfen'
 - name: use-it
   depends_on: [get-it]
   command: >-
-    set -e; . "${FIXTURES}/estate.sh"; sed -e 's/@SP@/2525/g' -e 's/@HP@/8080/g' "${FIXTURES}/notify.toml.in" > "${AO_NOTIFY_CONFIG}"; cp "${FIXTURES}/wfen-notify.toml" "${AO_HOME}/config/wfen/notify.toml";
-    aoex ntfr routes --policy "${NAME}" | tee "${WORK}/use.txt"; grep -q 'wfen:failures' "${WORK}/use.txt";
-    aoex ntfr get policy --name default | head -20
+    set -e; sed -e 's/@SP@/2525/g' -e 's/@HP@/8080/g' "${FIXTURES}/notify.toml.in" > "${AO_NOTIFY_CONFIG}"; aoex util copy file --source "${FIXTURES}/wfen-notify.toml" --target "${AO_HOME}/config/wfen/notify.toml";
+    aoex ntfr routes --policy "${NAME}" > "${WORK}/use.txt" && aoex util show file --file "${WORK}/use.txt"; aoex util check text --file "${WORK}/use.txt" --contains 'wfen:failures';
+    aoex ntfr get policy

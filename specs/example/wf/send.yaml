@@ -30,28 +30,32 @@ sandbox:
     AO_SESSION_FILE: $CASE_TMP/no-session
     AO_USERS_FILE: $CASE_TMP/no-accounts.toml
     AO_ROLES_FILE: $CASE_TMP/no-roles.yaml
+    AO_NOTIFY_CONFIG: $AO_HOME/config/ntfr/notify.toml          # the notifier's central file, named outright
+    AO_NOTIFY_STATE: $AO_DATA/state/ntfr/notify-state.json
+    AO_NOTIFY_EXAMPLE_TOKEN: tok-example                         # the webhook's secret, by reference (env:)
+  dirs: ['$WORK', '$HOME', '$AO_DATA/state/ntfr', '$AO_HOME/config/ntfr', '$AO_HOME/config/wfen']
 tier: single
 tasks:
 - name: a-dry-run
   command: >-
     set -e; . "${FIXTURES}/estate.sh" sinks;
-    aoex ntfr send --event moni.run.failed --severity "${NOTIFY_SEVERITY}" --title "${NOTIFY_TITLE}" --dry-run true | tee "${WORK}/dry.txt";
-    test -z "$(find "${WORK}/mail" "${WORK}/http" -type f 2>/dev/null)"
+    aoex ntfr send --event moni.run.failed --severity "${NOTIFY_SEVERITY}" --title "${NOTIFY_TITLE}" --dry-run true > "${WORK}/dry.txt" && aoex util show file --file "${WORK}/dry.txt";
+    aoex util check file --file "${WORK}/mail/001.eml" --exists false; aoex util check file --file "${WORK}/http/001.json" --exists false
 - name: routed-mail-webhook-chat
   depends_on: [a-dry-run]
   command: >-
     set -e; . "${FIXTURES}/estate.sh" sinks;
-    aoex ntfr send --event moni.run.failed --severity "${NOTIFY_SEVERITY}" --title "${NOTIFY_TITLE}" --text "${NOTIFY_TEXT}" --field host=db01.example.org | tee "${WORK}/send.txt";
-    grep -qE '^ops-mail +smtp +ok' "${WORK}/send.txt"; grep -qE '^ops-hook +webhook +ok' "${WORK}/send.txt";
-    grep -l "Subject: \[AO\] \[error\] ${NOTIFY_TITLE}" "${WORK}"/mail/*.eml;
+    aoex ntfr send --event moni.run.failed --severity "${NOTIFY_SEVERITY}" --title "${NOTIFY_TITLE}" --text "${NOTIFY_TEXT}" --field host=db01.example.org > "${WORK}/send.txt" && aoex util show file --file "${WORK}/send.txt";
+    aoex util check text --file "${WORK}/send.txt" --matches '^ops-mail +smtp +ok'; aoex util check text --file "${WORK}/send.txt" --matches '^ops-hook +webhook +ok';
+    aoex util check text --file "${WORK}/mail/001.eml" --contains "Subject: [AO] [error] ${NOTIFY_TITLE}";
     aoex ntfr send --event moni.problem.opened --severity critical --title 'disk full on 192.0.2.41' --json > "${WORK}/crit.json";
-    grep -q '"channel":"ops-chat"' "${WORK}/crit.json"; grep -l 'disk full on 192.0.2.41' "${WORK}"/http/*.json
+    aoex util check text --file "${WORK}/crit.json" --contains '"channel":"ops-chat"'; aoex util check text --file "${WORK}/http/002.json" --contains 'disk full on 192.0.2.41'
 - name: unrouted-ad-hoc-and-forced
   depends_on: [routed-mail-webhook-chat]
   command: >-
     set -e; . "${FIXTURES}/estate.sh" sinks;
-    aoex ntfr send --event "${NOTIFY_EVENT}" --severity info --title quiet | tee "${WORK}/quiet.txt"; grep -q 'no route sends it anywhere' "${WORK}/quiet.txt";
-    aoex ntfr send --event moni.sla.breached --title 'ad hoc' --webhook-url "http://127.0.0.1:${HP}/adhoc" --mail-to oncall@example.org | tee "${WORK}/adhoc.txt";
-    grep -qE '^webhook-url-1 +webhook +ok' "${WORK}/adhoc.txt"; grep -qE '^mail-to +smtp +ok' "${WORK}/adhoc.txt";
-    aoex ntfr send --event wfen.access.refused --severity warning --title 'four eyes: no approval' --field user=anna | tee "${WORK}/forced.txt";
-    grep -qE '^ops-hook +webhook +ok' "${WORK}/forced.txt"
+    aoex ntfr send --event "${NOTIFY_EVENT}" --severity info --title quiet > "${WORK}/quiet.txt" && aoex util show file --file "${WORK}/quiet.txt"; aoex util check text --file "${WORK}/quiet.txt" --contains 'no route sends it anywhere';
+    aoex ntfr send --event moni.sla.breached --title 'ad hoc' --webhook-url "http://127.0.0.1:${HP}/adhoc" --mail-to oncall@example.org > "${WORK}/adhoc.txt" && aoex util show file --file "${WORK}/adhoc.txt";
+    aoex util check text --file "${WORK}/adhoc.txt" --matches '^webhook-url-1 +webhook +ok'; aoex util check text --file "${WORK}/adhoc.txt" --matches '^mail-to +smtp +ok';
+    aoex ntfr send --event wfen.access.refused --severity warning --title 'four eyes: no approval' --field user=anna > "${WORK}/forced.txt" && aoex util show file --file "${WORK}/forced.txt";
+    aoex util check text --file "${WORK}/forced.txt" --matches '^ops-hook +webhook +ok'

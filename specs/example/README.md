@@ -10,9 +10,9 @@ What ships under `specs/example`: one runnable workflow per example (`wf/`) and 
 ## Run them
 
 ```sh
-scripts/aoex.sh ntfr example --list        # the examples by name
-scripts/aoex.sh ntfr example all           # every example, as a smoke test
-scripts/aoex.sh ntfr example send
+aoex sdlc run example --family ntfr --list true        # the examples by name
+aoex sdlc run example --family ntfr           # every example, as a smoke test
+aoex sdlc run example --family ntfr --name send
 ```
 
 ## The configuration — group `execute`

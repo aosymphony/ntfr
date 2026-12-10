@@ -26,29 +26,32 @@ sandbox:
     AO_SESSION_FILE: $CASE_TMP/no-session
     AO_USERS_FILE: $CASE_TMP/no-accounts.toml
     AO_ROLES_FILE: $CASE_TMP/no-roles.yaml
+    AO_NOTIFY_CONFIG: $AO_HOME/config/ntfr/notify.toml          # the notifier's central file, named outright
+    AO_NOTIFY_STATE: $AO_DATA/state/ntfr/notify-state.json
+    AO_NOTIFY_EXAMPLE_TOKEN: tok-example                         # the webhook's secret, by reference (env:)
+  dirs: ['$WORK', '$HOME', '$AO_DATA/state/ntfr', '$AO_HOME/config/ntfr', '$AO_HOME/config/wfen']
 tier: single
 tasks:
 - name: no-file-no-channels
   # an estate without the file has no channels, and is shown how to write one
   command: >-
-    set -e; . "${FIXTURES}/estate.sh"; aoex ntfr channels | tee "${WORK}/none.txt";
-    grep -q 'none — no channels; nothing is sent' "${WORK}/none.txt"
+    set -e; aoex ntfr channels > "${WORK}/none.txt" && aoex util show file --file "${WORK}/none.txt";
+    aoex util check text --file "${WORK}/none.txt" --contains 'none — no channels; nothing is sent'
 - name: the-scratch-file
   depends_on: [no-file-no-channels]
   # the central file with dead ports: listing reads it, nothing is contacted
   command: >-
-    set -e; . "${FIXTURES}/estate.sh"; sed -e 's/@SP@/2525/g' -e 's/@HP@/8080/g' "${FIXTURES}/notify.toml.in" > "${AO_NOTIFY_CONFIG}";
-    aoex ntfr channels --json "${JSON}" | tee "${WORK}/channels.txt";
-    grep -qE '^  ops-mail +smtp +ops@example.org' "${WORK}/channels.txt"; grep -q 'office' "${WORK}/channels.txt";
-    ! grep -q 'tok-example' "${WORK}/channels.txt" || exit 1
+    set -e; sed -e 's/@SP@/2525/g' -e 's/@HP@/8080/g' "${FIXTURES}/notify.toml.in" > "${AO_NOTIFY_CONFIG}";
+    aoex ntfr channels --json "${JSON}" > "${WORK}/channels.txt" && aoex util show file --file "${WORK}/channels.txt";
+    aoex util check text --file "${WORK}/channels.txt" --matches '^  ops-mail +smtp +ops@example.org'; aoex util check text --file "${WORK}/channels.txt" --contains 'office';
+    aoex util check text --file "${WORK}/channels.txt" --contains 'tok-example' --count 0 || exit 1
 - name: a-plain-secret-is-refused
   depends_on: [the-scratch-file]
   command: >-
-    . "${FIXTURES}/estate.sh"; printf '[channel.m]\nkind = "smtp"\nhost = "192.0.2.25"\nfrom = "ao@example.org"\nto = ["ops@example.org"]\nusername = "ao"\npassword = "not-a-reference"\n' > "${WORK}/plain.toml";
-    rc=0; aoex ntfr channels --notify-config "${WORK}/plain.toml" > "${WORK}/plain.txt" 2>&1 || rc=$?; cat "${WORK}/plain.txt";
-    test "$rc" -ne 0 && grep -q 'password is a secret' "${WORK}/plain.txt"
+    rc=0; aoex ntfr channels --notify-config "${FIXTURES}/plain-secret.toml" > "${WORK}/plain.txt" 2>&1 || rc=$?; aoex util show file --file "${WORK}/plain.txt";
+    aoex util check value --value "$rc" --ne 0 && aoex util check text --file "${WORK}/plain.txt" --contains 'password is a secret'
 - name: as-json
   depends_on: [a-plain-secret-is-refused]
   command: >-
-    set -e; . "${FIXTURES}/estate.sh"; aoex ntfr channels --json true > "${WORK}/channels.json";
-    python3 -c 'import json,sys; d=json.load(open(sys.argv[1])); print(sorted(d))' "${WORK}/channels.json"
+    set -e; aoex ntfr channels --json true > "${WORK}/channels.json";
+    aoex util show file --file "${WORK}/channels.json"; aoex util assert --file "${WORK}/channels.json" --path channels --len 4
