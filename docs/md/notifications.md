@@ -421,7 +421,7 @@ The files belong under `$AO_HOME/config/` (never the account's `~/.config`, a fl
 | `migr.cutover.refused` | warning | `aoex migr run --phase cutover` refused by a cutover gate | the same; field `reason` |
 | `migr.cutover.done` | info (a resolve) | the cutover completed | the same labels |
 | `migr.check.failed`, `migr.check.ok` (a resolve) | warning, info | `aoex migr check cutover`; the cutover condition | the labels and `check`; fields `value`, `run`, `card` |
-| `migr.validate.mismatch`, `migr.validate.ok` (a resolve) | critical, info | `aoex migr validate` | the labels, `phase` = `validate`; fields `value` (the differences), `compare` |
+| `migr.validate.mismatch`, `migr.validate.ok` (a resolve) | critical, info | `aoex migr check` | the labels, `phase` = `validate`; fields `value` (the differences), `compare` |
 | `ctpl.access.refused` | warning | an approval refused: no approve permission, one's own request | `request`, `user`, `reason`, `product`, `card` |
 | `ntfr.test` | info | `aoex ntfr test` | `config` |
 
