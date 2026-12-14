@@ -1,0 +1,27 @@
+.ie \n(.g .ds Aq \(aq
+.el .ds Aq '
+.TH aoex-ntfr-acknowledge-notice 1  "aoex-ntfr-acknowledge-notice " 
+.SH NAME
+aoex\-ntfr\-acknowledge\-notice \- Acknowledge the open notices of a dedup key: their escalation stops
+.SH SYNOPSIS
+\fBaoex\-ntfr\-acknowledge\-notice\fR <\fB\-\-dedup\-key\fR> [\fB\-\-by\fR] [\fB\-\-comment\fR] [\fB\-\-json\fR] [\fB\-h\fR|\fB\-\-help\fR] 
+.SH DESCRIPTION
+Acknowledge the open notices of a dedup key: their escalation stops.
+.PP
+Every open notice of the dedup key (every escalation policy) is marked acknowledged with who and when; the next levels are not told. Exit 1 when no open notice has the key.
+.SH OPTIONS
+.TP
+\fB\-\-dedup\-key\fR \fI<DEDUP_KEY>\fR
+The notification\*(Aqs dedup key (`moni.problem:disk/h1`; `aoex ntfr list notices` shows them)
+.TP
+\fB\-\-by\fR \fI<BY>\fR
+Who acknowledges; empty = the calling account
+.TP
+\fB\-\-comment\fR \fI<COMMENT>\fR [default: ]
+A comment kept with the acknowledgement; empty = none
+.TP
+\fB\-\-json\fR
+JSON instead of text
+.TP
+\fB\-h\fR, \fB\-\-help\fR
+Print help (see a summary with \*(Aq\-h\*(Aq)

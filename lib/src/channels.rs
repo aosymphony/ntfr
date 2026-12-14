@@ -223,6 +223,14 @@ pub struct Pagerduty {
     /// default `https://events.pagerduty.com/v2/enqueue` (EU: events.eu.pagerduty.com)
     #[serde(default)]
     pub url: Option<String>,
+    /// a REFERENCE: a REST API key (read access) — `sync acknowledgements`
+    /// reads the incident's acknowledgement back with it; absent = nothing
+    /// read back
+    #[serde(default)]
+    pub api_token: Option<String>,
+    /// default `https://api.pagerduty.com` (EU: api.eu.pagerduty.com)
+    #[serde(default)]
+    pub api_url: Option<String>,
     #[serde(default)]
     pub timeout_secs: Option<u64>,
     #[serde(default)]
@@ -230,6 +238,7 @@ pub struct Pagerduty {
 }
 
 pub const PAGERDUTY_URL: &str = "https://events.pagerduty.com/v2/enqueue";
+pub const PAGERDUTY_API_URL: &str = "https://api.pagerduty.com";
 
 /// `opsgenie | jsm`
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Deserialize)]
@@ -660,7 +669,9 @@ impl Channel {
 
     /// Does it keep what it opened in the state?
     pub fn stateful(&self) -> bool {
-        matches!(self, Channel::Alertmanager(_) | Channel::Desk(_))
+        // PagerDuty and Opsgenie: the open alert is kept, so that `sync
+        // acknowledgements` can read its acknowledgement back
+        matches!(self, Channel::Alertmanager(_) | Channel::Desk(_) | Channel::Pagerduty(_) | Channel::Opsgenie(_))
     }
 
     /// Where it delivers, without a secret (a referenced URL shows its
@@ -748,7 +759,10 @@ impl Channel {
                     out.push(format!("room `{}`: a room id `!id:server` or an alias `#name:server`", m.room));
                 }
             }
-            Channel::Pagerduty(p) => secret(&mut out, "routing_key", Some(&p.routing_key)),
+            Channel::Pagerduty(p) => {
+                secret(&mut out, "routing_key", Some(&p.routing_key));
+                secret(&mut out, "api_token", p.api_token.as_ref());
+            }
             Channel::Opsgenie(o) => secret(&mut out, "api_key", Some(&o.api_key)),
             Channel::Twilio(t) => {
                 secret(&mut out, "auth_token", Some(&t.auth_token));

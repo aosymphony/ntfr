@@ -1,0 +1,34 @@
+.ie \n(.g .ds Aq \(aq
+.el .ds Aq '
+.TH aoex-ntfr-sync-acknowledgements 1  "aoex-ntfr-sync-acknowledgements " 
+.SH NAME
+aoex\-ntfr\-sync\-acknowledgements \- Read back what people did with the alerts in PagerDuty, Opsgenie and Alertmanager
+.SH SYNOPSIS
+\fBaoex\-ntfr\-sync\-acknowledgements\fR [\fB\-\-channel\fR] [\fB\-\-dry\-run\fR] [\fB\-\-json\fR] [\fB\-h\fR|\fB\-\-help\fR] 
+.SH DESCRIPTION
+Read back what people did with the alerts in PagerDuty, Opsgenie and Alertmanager.
+.PP
+For every alert a PagerDuty, Opsgenie or Alertmanager channel holds open: its state there is read (PagerDuty: the incident\*(Aqs status, with the channel\*(Aqs `api_token`; Opsgenie: the alert\*(Aqs acknowledged and status; Alertmanager: a silence over the alert counts as its acknowledgement) and kept on the alert. Once acknowledged there, the notices of its dedup key stop escalating and the AO problems it stands for are acknowledged — once — with the tool and the person as the comment (`aoex moni acknowledge problem`; AO_MONI_BIN names another binary). Run it on a schedule (every minute). Only reads from the far end. Exit 1 when an alert could not be read or a problem not acknowledged.
+.SH OPTIONS
+.TP
+\fB\-\-channel\fR \fI<NOTIFY_CHANNEL>\fR
+The channel to read back; empty = every PagerDuty, Opsgenie and Alertmanager channel
+.TP
+\fB\-\-dry\-run\fR [\fI<DRY_RUN>\fR] [default: false]
+true = a DRY RUN: the far end is read and what would be acknowledged is shown — nothing acknowledged, nothing kept
+.br
+
+.br
+\fIPossible values:\fR
+.RS 14
+.IP \(bu 2
+true
+.IP \(bu 2
+false
+.RE
+.TP
+\fB\-\-json\fR
+JSON instead of text
+.TP
+\fB\-h\fR, \fB\-\-help\fR
+Print help (see a summary with \*(Aq\-h\*(Aq)

@@ -378,13 +378,83 @@ Check these two against your own instance before you rely on them (`aoex ntfr te
 - `jira-sm`: the property that makes a comment internal (`sd.public.comment`) is not confirmed against an instance.
 - `bmc`: creating, changing and the work log follow BMC's documentation; the login path, the search's syntax and the values of the service type and the reported source are not confirmed against an instance.
 
-### The way back
+### The way back from PagerDuty, Opsgenie and Alertmanager
+
+`aoex ntfr sync acknowledgements` (on a schedule, every minute) reads back every alert a PagerDuty, Opsgenie or Alertmanager channel holds open.
+PagerDuty: REST API v2 "List incidents" (`GET /incidents?incident_key=<dedup key>&date_range=all`) with the channel's `api_token` (a REST API key with read access, by reference; `api_url` default `https://api.pagerduty.com`); no `api_token` = not read back, said so.
+Opsgenie: Alert API "Get alert" (`GET /v2/alerts/<dedup key>?identifierType=alias`) with the channel's `api_key` (the API integration needs read access).
+Jira Service Management (`flavor = "jsm"`): not read back — no public source names a read of an alert by alias at the integration URL.
+Alertmanager: `GET /api/v2/alerts?filter=dedup_key="<key>"`; a silence over the alert is its acknowledgement, by the silence's `createdBy` with its `comment` (`GET /api/v2/silence/<id>`).
+The state read back is kept on the alert; an acknowledgement there acknowledges the open notices of the dedup key (their escalation stops) and — once — the AO problems it stands for, through `aoex moni acknowledge problem` with the tool and the person as the comment (`acknowledged in PagerDuty (pd) by Alice`).
+`--dry-run` reads and shows what would be acknowledged; nothing is acknowledged or kept.
+
+### The way back from the service desks
 
 `aoex ntfr sync tickets` (on a schedule, every minute) reads every open ticket and keeps its number and state.
 Once somebody works on it in the desk (in progress, assigned, an alert acknowledged), or it is done there, the AO problems it stands for are acknowledged — once, in the desk's name, with the number and state as the comment (`ServiceNow INC0010042: In Progress (assigned to Beth Anglin)`), through `aoex moni acknowledge problem` (`AO_MONI_BIN`).
 The AO problem resolves when its check recovers; a ticket closed in the desk before that is said in the comment.
 `sync tickets --dry-run` reads the desks and shows what it would acknowledge; nothing is acknowledged or kept.
 `send --dry-run` shows the request a service desk would get (`payloads`: method, URL, body — never a credential).
+
+## The delivery log, the fallback, a channel that keeps failing
+
+Every delivery is kept: one JSON line in `$AO_DATA/state/ntfr/deliveries/deliveries-YYYY-MM-DD.jsonl` (beside the state file; `AO_NOTIFY_LOG` names another directory).
+A record holds the time, the event, its severity, action and dedup key, the subject, the route, the channel and its kind, ok or not, what the far end said or why it failed.
+A fallback delivery names the channel it stood in for; an escalation's delivery names the policy, the level and the person.
+`AO_NOTIFY_LOG_DAYS` days are kept (default 30); older day files go when a new day's file is begun.
+`aoex ntfr list deliveries` shows the log (`--failed`, `--channel`, `--since`).
+
+A route may name `fallback = ["<channel>", …]`: when one of its deliveries fails, the notification goes to the fallback channels too, each once; the failed delivery is still reported (exit 1).
+
+The state counts each channel's failures in a row; a good delivery ends the row.
+A channel that failed `AO_NOTIFY_FAILING_AFTER` times in a row (default 3) KEEPS FAILING: `aoex ntfr list failing-channels` says so, and moni's platform watch opens the problem `ntfr-channel-failing@<channel>` (warning) until the channel delivers again.
+
+```toml
+[[route]]
+name = "problems"
+events = ["moni.problem.*"]
+channels = ["pd"]
+fallback = ["ops-mail"]
+```
+
+## On call and escalation
+
+The central file may name PEOPLE with the channels that reach them, ROTAS of people in turn, and ESCALATION POLICIES of levels.
+A rota: `timezone`, `members` (in turn), `turn` (`week` or `day`), `handover` (local `HH:MM`, default `09:00`), `start` (the date the first member's first turn begins), and `[[rota.<name>.override]]` stand-ins (`member`, local `from` and `to`).
+The turns follow the wall clock: a hand-over stays at its local time across a daylight-saving change.
+A policy's levels: each a `rota` (its person on duty at the time it is told) or `channels`, and `after` (since the notice opened; `0m` = at once); the waits rise from level to level.
+A route names a policy with `escalation = "<policy>"`: a trigger goes to level 0 at once and opens a NOTICE (one per policy and dedup key); `aoex ntfr escalate notices` (on a schedule, every minute) tells the next level once its wait is over, while nobody acknowledged.
+An acknowledgement stops it: `aoex ntfr acknowledge notice --dedup-key K`, an event of the same dedup key whose kind ends in `.acknowledged` (moni's `moni.problem.acknowledged`), or one read back by `sync acknowledgements`.
+The resolution goes to every level the notice told and closes it; a resolved notice is kept a week.
+`aoex ntfr show on-call` says who is on duty and why; `aoex ntfr list notices` shows each notice's level, person and acknowledgement.
+
+```toml
+[person.alice]
+channels = ["sms-alice"]
+[person.bob]
+channels = ["sms-bob"]
+
+[rota.ops]
+timezone = "Europe/Berlin"
+members = ["alice", "bob"]
+turn = "week"
+handover = "09:00"
+start = "2026-12-07"
+
+[[rota.ops.override]]
+member = "bob"
+from = "2026-12-24T00:00"
+to = "2026-12-27T00:00"
+
+[escalation.ops]
+levels = [ { rota = "ops" }, { channels = ["ops-lead"], after = "15m" } ]
+
+[[route]]
+name = "problems"
+events = ["moni.problem.*"]
+min_severity = "error"
+escalation = "ops"
+```
 
 ## Secrets by reference
 

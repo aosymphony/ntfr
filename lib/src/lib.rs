@@ -63,8 +63,11 @@ pub mod channels;
 mod chat;
 pub mod desk;
 pub mod http;
+pub mod log;
 mod oncall;
+pub mod ackback;
 mod push;
+pub mod rota;
 pub mod routes;
 mod smtp;
 pub mod state;
@@ -294,6 +297,30 @@ impl Event {
             "host": self.host,
         })
     }
+    /// The event back from [`Event::to_json`] (a kept notice), with its
+    /// label fields.
+    pub fn from_json(v: &Value, labels: &[String]) -> Result<Self, String> {
+        let s = |k: &str| v[k].as_str().unwrap_or_default().to_string();
+        let (source, kind) = (s("source"), s("kind"));
+        if source.is_empty() || kind.is_empty() {
+            return Err("an event needs its source and kind".into());
+        }
+        let fields: BTreeMap<String, String> = v["fields"].as_object().map(|m| m.iter().filter_map(|(k, x)| x.as_str().map(|x| (k.clone(), x.to_string()))).collect()).unwrap_or_default();
+        Ok(Event {
+            source,
+            kind,
+            severity: Severity::parse(&s("severity")).unwrap_or_default(),
+            title: s("title"),
+            text: s("text"),
+            fields,
+            link: v["link"].as_str().map(str::to_string),
+            at: s("at"),
+            host: s("host"),
+            action: Action::parse(&s("action")).unwrap_or_default(),
+            dedup: Some(s("dedup_key")).filter(|k| !k.is_empty()),
+            labels: labels.to_vec(),
+        })
+    }
     /// The plain text a mail or a chat line carries.
     pub fn body(&self) -> String {
         let mut b = String::new();
@@ -333,6 +360,15 @@ pub struct Config {
     pub calendar: BTreeMap<String, Calendar>,
     #[serde(default)]
     pub route: Vec<Route>,
+    /// the people the rotas name, with their channels ([`rota`])
+    #[serde(default)]
+    pub person: BTreeMap<String, rota::Person>,
+    /// the on-call rotas
+    #[serde(default)]
+    pub rota: BTreeMap<String, rota::Rota>,
+    /// the escalation policies a route names
+    #[serde(default)]
+    pub escalation: BTreeMap<String, rota::Escalation>,
     /// the file it was read from
     #[serde(skip)]
     pub path: Option<PathBuf>,
@@ -430,6 +466,15 @@ impl Config {
         for (name, c) in &self.calendar {
             out.extend(c.problems().into_iter().map(|p| format!("calendar {name}: {p}")));
         }
+        for (name, p) in &self.person {
+            out.extend(p.channels.iter().filter(|c| !self.channel.contains_key(*c)).map(|c| format!("person {name}: no channel `{c}`")));
+        }
+        for (name, r) in &self.rota {
+            out.extend(r.problems(&self.person).into_iter().map(|p| format!("rota {name}: {p}")));
+        }
+        for (name, e) in &self.escalation {
+            out.extend(e.problems(self).into_iter().map(|p| format!("escalation {name}: {p}")));
+        }
         out.extend(routes::route_problems(&self.route, DEFAULTS, self, true));
         out
     }
@@ -466,7 +511,24 @@ impl Config {
         channels
             .iter()
             .map(|name| match self.channel.get(name) {
-                Some(c) => Delivery::of(name, c.kind(), send_with(c, name, ev, st)),
+                Some(c) => {
+                    let r = send_with(c, name, ev, st);
+                    // the alerts PagerDuty and Opsgenie hold open (read back by `sync acknowledgements`)
+                    if r.is_ok() && matches!(c, Channel::Pagerduty(_) | Channel::Opsgenie(_)) {
+                        let key = ev.dedup_key();
+                        match ev.action {
+                            Action::Trigger if st.open_of(name, &key).is_none() => {
+                                let members = Some(ev.subject()).filter(|s| !s.is_empty()).into_iter().collect();
+                                st.set_open(name, &key, state::Open { severity: ev.severity, at: chrono::Utc::now().timestamp(), members, ..Default::default() })
+                            }
+                            Action::Trigger => {}
+                            Action::Resolve => {
+                                st.close(name, &key);
+                            }
+                        }
+                    }
+                    Delivery::of(name, c.kind(), r)
+                }
                 None => Delivery { channel: name.clone(), kind: "?".into(), ok: false, detail: format!("no channel `{name}`") },
             })
             .collect()

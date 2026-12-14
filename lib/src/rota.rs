@@ -1,0 +1,541 @@
+//! WHO IS ON DUTY, AND WHO NEXT WHEN NOBODY ANSWERS — the notifier's own
+//! on-call model (gap N24): rotas, the people with their channels, and
+//! escalation policies of levels.
+//!
+//! ```toml
+//! [person.alice]
+//! channels = ["sms-alice", "mail-alice"]
+//! [person.bob]
+//! channels = ["sms-bob"]
+//!
+//! [rota.ops]
+//! timezone = "Europe/Berlin"
+//! members = ["alice", "bob"]     # in turn
+//! turn = "week"                  # week | day
+//! handover = "09:00"             # local time of the hand-over
+//! start = "2026-12-07"           # the first member's first turn begins then
+//! [[rota.ops.override]]          # a stand-in for a while (local times)
+//! member = "carol"
+//! from = "2026-12-24T00:00"
+//! to = "2026-12-27T00:00"
+//!
+//! [escalation.ops]
+//! levels = [
+//!   { rota = "ops", after = "0m" },
+//!   { rota = "ops-second", after = "15m" },
+//!   { channels = ["mail-lead"], after = "30m" },
+//! ]
+//! ```
+//!
+//! A route names a policy (`escalation = "ops"`): the event goes to its
+//! level 0 at once — the person on duty in that level's rota, at the time
+//! it is sent — and a NOTICE is kept open in the state. `aoex ntfr escalate
+//! notices` (on a schedule, every minute) sends a notice nobody has
+//! acknowledged to the next level once that level's `after` has passed
+//! since the notice opened. An acknowledgement (`aoex ntfr acknowledge
+//! notice`, an `….acknowledged` event of the same dedup key, or one read
+//! back from PagerDuty, Opsgenie or Alertmanager by `aoex ntfr sync
+//! acknowledgements`) stops it; the resolution closes it and is sent to
+//! every level that was told.
+
+use std::collections::BTreeMap;
+
+use chrono::{DateTime, NaiveDate, NaiveDateTime, NaiveTime, Utc};
+use serde::{Deserialize, Serialize};
+use serde_json::Value;
+
+use crate::routes::duration_secs;
+use crate::Config;
+
+/// A person the rotas name: the channels that reach them.
+#[derive(Debug, Clone, Default, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Person {
+    #[serde(default)]
+    pub channels: Vec<String>,
+}
+
+/// `week | day`
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Turn {
+    #[default]
+    Week,
+    Day,
+}
+
+impl Turn {
+    pub fn secs(self) -> i64 {
+        match self {
+            Turn::Week => 7 * 86_400,
+            Turn::Day => 86_400,
+        }
+    }
+    pub fn word(self) -> &'static str {
+        match self {
+            Turn::Week => "week",
+            Turn::Day => "day",
+        }
+    }
+}
+
+/// A stand-in for a while.
+#[derive(Debug, Clone, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Override {
+    pub member: String,
+    /// local time `YYYY-MM-DDTHH:MM`
+    pub from: String,
+    pub to: String,
+}
+
+/// A rota: the members in turn.
+#[derive(Debug, Clone, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Rota {
+    pub timezone: String,
+    pub members: Vec<String>,
+    #[serde(default)]
+    pub turn: Turn,
+    /// `HH:MM`, local
+    #[serde(default = "default_handover")]
+    pub handover: String,
+    /// `YYYY-MM-DD`: the first member's first turn begins at the hand-over of this day
+    pub start: String,
+    #[serde(default, rename = "override")]
+    pub overrides: Vec<Override>,
+}
+
+fn default_handover() -> String {
+    "09:00".into()
+}
+
+fn local(s: &str) -> Result<NaiveDateTime, String> {
+    NaiveDateTime::parse_from_str(s, "%Y-%m-%dT%H:%M").map_err(|_| format!("`{s}`: a local time YYYY-MM-DDTHH:MM"))
+}
+
+impl Rota {
+    pub fn tz(&self) -> Result<chrono_tz::Tz, String> {
+        self.timezone.parse().map_err(|_| format!("timezone `{}`: an IANA name (Europe/Berlin)", self.timezone))
+    }
+    fn anchor(&self) -> Result<NaiveDateTime, String> {
+        let d = NaiveDate::parse_from_str(&self.start, "%Y-%m-%d").map_err(|_| format!("start `{}`: YYYY-MM-DD", self.start))?;
+        let t = NaiveTime::parse_from_str(&self.handover, "%H:%M").map_err(|_| format!("handover `{}`: HH:MM", self.handover))?;
+        Ok(d.and_time(t))
+    }
+
+    /// What is wrong with it (`people`: the persons the file has).
+    pub fn problems(&self, people: &BTreeMap<String, Person>) -> Vec<String> {
+        let mut out = Vec::new();
+        if let Err(e) = self.tz() {
+            out.push(e);
+        }
+        if let Err(e) = self.anchor() {
+            out.push(e);
+        }
+        if self.members.is_empty() {
+            out.push("names no members".into());
+        }
+        for m in self.members.iter().chain(self.overrides.iter().map(|o| &o.member)) {
+            if !people.contains_key(m) {
+                out.push(format!("no person `{m}` ([person.{m}])"));
+            }
+        }
+        for o in &self.overrides {
+            match (local(&o.from), local(&o.to)) {
+                (Ok(f), Ok(t)) if f >= t => out.push(format!("override {}: from {} is not before to {}", o.member, o.from, o.to)),
+                (Ok(_), Ok(_)) => {}
+                (f, t) => out.extend([f.err(), t.err()].into_iter().flatten().map(|e| format!("override {}: {e}", o.member))),
+            }
+        }
+        out
+    }
+
+    /// Who is on duty at `at`, and why: `(member, "override until …" | "turn since …")`.
+    pub fn on_duty(&self, at: DateTime<Utc>) -> Result<(String, String), String> {
+        let tz = self.tz()?;
+        let now = at.with_timezone(&tz).naive_local();
+        for o in &self.overrides {
+            let (f, t) = (local(&o.from)?, local(&o.to)?);
+            if f <= now && now < t {
+                return Ok((o.member.clone(), format!("override until {}", o.to)));
+            }
+        }
+        if self.members.is_empty() {
+            return Err("the rota names no members".into());
+        }
+        let anchor = self.anchor()?;
+        // wall-clock turns: a hand-over stays at its local time across a
+        // daylight-saving change
+        let turns = (now - anchor).num_seconds().div_euclid(self.turn.secs());
+        let i = turns.rem_euclid(self.members.len() as i64) as usize;
+        let since = anchor + chrono::Duration::seconds(turns * self.turn.secs());
+        Ok((self.members[i].clone(), format!("turn since {}", since.format("%Y-%m-%dT%H:%M"))))
+    }
+}
+
+/// One level of an escalation policy: a rota's person on duty, or channels.
+#[derive(Debug, Clone, Default, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Level {
+    /// how long after the notice opened this level is told (`0m` = at once)
+    #[serde(default = "zero")]
+    pub after: String,
+    #[serde(default)]
+    pub rota: Option<String>,
+    #[serde(default)]
+    pub channels: Vec<String>,
+}
+
+fn zero() -> String {
+    "0m".into()
+}
+
+/// An escalation policy.
+#[derive(Debug, Clone, Default, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Escalation {
+    pub levels: Vec<Level>,
+}
+
+impl Escalation {
+    pub fn problems(&self, cfg: &Config) -> Vec<String> {
+        let mut out = Vec::new();
+        if self.levels.is_empty() {
+            out.push("names no levels".into());
+        }
+        let mut last = -1i64;
+        for (i, l) in self.levels.iter().enumerate() {
+            match duration_secs(&l.after) {
+                Ok(s) if s < last => out.push(format!("level {i}: after {} comes before level {}'s", l.after, i.saturating_sub(1))),
+                Ok(s) => last = s,
+                Err(e) => out.push(format!("level {i}: {}", e.replace("throttle", "after"))),
+            }
+            if l.rota.is_none() && l.channels.is_empty() {
+                out.push(format!("level {i}: names neither a rota nor channels"));
+            }
+            if let Some(r) = &l.rota {
+                if !cfg.rota.contains_key(r) {
+                    out.push(format!("level {i}: no rota `{r}`"));
+                }
+            }
+            for c in &l.channels {
+                if !cfg.channel.contains_key(c) {
+                    out.push(format!("level {i}: no channel `{c}`"));
+                }
+            }
+        }
+        out
+    }
+}
+
+/// Who a level reaches at `at`: the person (a rota's) and the channels.
+pub fn targets(cfg: &Config, l: &Level, at: DateTime<Utc>) -> Result<(Option<String>, Vec<String>), String> {
+    let mut chans = l.channels.clone();
+    let mut person = None;
+    if let Some(r) = &l.rota {
+        let rota = cfg.rota.get(r).ok_or_else(|| format!("no rota `{r}`"))?;
+        let (who, _) = rota.on_duty(at)?;
+        let p = cfg.person.get(&who).ok_or_else(|| format!("rota {r}: no person `{who}`"))?;
+        for c in &p.channels {
+            if !chans.contains(c) {
+                chans.push(c.clone());
+            }
+        }
+        person = Some(who);
+    }
+    Ok((person, chans))
+}
+
+/// AN OPEN NOTICE: a notification under an escalation policy, until it is
+/// resolved.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+pub struct Notice {
+    pub policy: String,
+    pub dedup_key: String,
+    /// the route that opened it
+    pub route: String,
+    /// the event as sent ([`crate::Event::to_json`]) and its label fields
+    pub event: Value,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub labels: Vec<String>,
+    /// unix seconds
+    pub opened: i64,
+    /// the levels told: level → when, whom
+    #[serde(default)]
+    pub told: BTreeMap<usize, Told>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub acked: Option<Ack>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub resolved: Option<i64>,
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+pub struct Told {
+    pub at: i64,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub person: Option<String>,
+    pub channels: Vec<String>,
+}
+
+/// Who acknowledged, when, through what (`cli`, `event`, `pagerduty:<channel>` …).
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+pub struct Ack {
+    pub by: String,
+    pub at: i64,
+    pub via: String,
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub comment: String,
+}
+
+impl Notice {
+    /// The highest level told.
+    pub fn level(&self) -> usize {
+        self.told.keys().next_back().copied().unwrap_or(0)
+    }
+    pub fn open(&self) -> bool {
+        self.resolved.is_none()
+    }
+    /// The next level due at `now` (`after` passed since it opened), when
+    /// nobody acknowledged and it is not resolved.
+    pub fn due(&self, policy: &Escalation, now: i64) -> Option<usize> {
+        if self.acked.is_some() || !self.open() {
+            return None;
+        }
+        let next = self.told.keys().next_back().map_or(0, |l| l + 1);
+        let l = policy.levels.get(next)?;
+        let after = duration_secs(&l.after).ok()?;
+        (now - self.opened >= after).then_some(next)
+    }
+    /// Every channel told so far (the resolution goes to them).
+    pub fn told_channels(&self) -> Vec<String> {
+        let mut out: Vec<String> = Vec::new();
+        for t in self.told.values() {
+            for c in &t.channels {
+                if !out.contains(c) {
+                    out.push(c.clone());
+                }
+            }
+        }
+        out
+    }
+}
+
+/// The key a notice is kept under.
+pub fn notice_key(policy: &str, dedup: &str) -> String {
+    format!("{policy}|{dedup}")
+}
+
+/// One line of `escalate notices`.
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct EscRow {
+    pub policy: String,
+    pub dedup_key: String,
+    pub level: usize,
+    pub person: Option<String>,
+    pub channels: Vec<String>,
+    /// escalated · would escalate · error
+    pub action: String,
+    pub detail: String,
+}
+
+/// THE ESCALATION TICK: every open notice nobody acknowledged whose next
+/// level is due at `now` is sent to that level (`dry_run`: shown, nothing
+/// sent or kept). The level is claimed under the state's lock before it is
+/// sent, so two ticks never tell a level twice.
+pub fn escalate(cfg: &Config, state_path: &std::path::Path, now: DateTime<Utc>, dry_run: bool) -> Vec<EscRow> {
+    let t = now.timestamp();
+    let pick = |st: &mut crate::State| -> Vec<(EscRow, Option<crate::Event>)> {
+        let mut out = Vec::new();
+        for (k, n) in st.notices.iter_mut() {
+            let Some(policy) = cfg.escalation.get(&n.policy) else { continue };
+            let Some(level) = n.due(policy, t) else { continue };
+            let mut row = EscRow { policy: n.policy.clone(), dedup_key: n.dedup_key.clone(), level, person: None, channels: Vec::new(), action: if dry_run { "would escalate".into() } else { "escalated".into() }, detail: String::new() };
+            match targets(cfg, &policy.levels[level], now) {
+                Ok((who, chans)) => {
+                    row.person = who.clone();
+                    row.channels = chans.clone();
+                    if !dry_run {
+                        n.told.insert(level, Told { at: t, person: who, channels: chans });
+                    }
+                }
+                Err(e) => {
+                    row.action = "error".into();
+                    row.detail = format!("{k}: {e}");
+                }
+            }
+            let ev = crate::Event::from_json(&n.event, &n.labels).ok();
+            out.push((row, ev));
+        }
+        if !dry_run && !out.is_empty() {
+            st.dirty = true;
+        }
+        out
+    };
+    let picked = if dry_run { pick(&mut crate::State::read(state_path)) } else { crate::state::with(state_path, t, pick).0 };
+    let mut rows = Vec::new();
+    let mut all = Vec::new();
+    let mut recs = Vec::new();
+    for (mut row, ev) in picked {
+        if dry_run || row.action == "error" || row.channels.is_empty() {
+            rows.push(row);
+            continue;
+        }
+        let Some(ev) = ev else {
+            row.action = "error".into();
+            row.detail = "the kept event does not read back".into();
+            rows.push(row);
+            continue;
+        };
+        let mut local = crate::State::read(state_path);
+        let ds = cfg.deliver_with(&ev, &row.channels, &mut local);
+        row.detail = ds.iter().map(|d| if d.ok { format!("{} ok", d.channel) } else { format!("{} FAILED ({})", d.channel, d.detail) }).collect::<Vec<_>>().join(", ");
+        for d in &ds {
+            let mut r = crate::log::Record::of(&ev, d, None, now);
+            r.escalation = Some(row.policy.clone());
+            r.level = Some(row.level);
+            r.person = row.person.clone();
+            recs.push(r);
+        }
+        all.extend(ds);
+        rows.push(row);
+    }
+    if !all.is_empty() {
+        let _ = crate::state::with(state_path, t, |st| st.account(&all, t));
+        let _ = crate::log::append(&crate::log::dir_of(state_path), &recs);
+    }
+    rows
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn cfg() -> Config {
+        Config::parse(
+            r#"
+[channel.sms-alice]
+kind = "webhook"
+url = "http://127.0.0.1:1/a"
+[channel.sms-bob]
+kind = "webhook"
+url = "http://127.0.0.1:1/b"
+[channel.sms-carol]
+kind = "webhook"
+url = "http://127.0.0.1:1/c"
+[channel.mail-lead]
+kind = "webhook"
+url = "http://127.0.0.1:1/l"
+[person.alice]
+channels = ["sms-alice"]
+[person.bob]
+channels = ["sms-bob"]
+[person.carol]
+channels = ["sms-carol"]
+[rota.ops]
+timezone = "Europe/Berlin"
+members = ["alice", "bob"]
+turn = "week"
+handover = "09:00"
+start = "2026-12-07"
+[[rota.ops.override]]
+member = "carol"
+from = "2026-12-24T00:00"
+to = "2026-12-27T00:00"
+[escalation.ops]
+levels = [ { rota = "ops", after = "0m" }, { channels = ["mail-lead"], after = "15m" } ]
+"#,
+        )
+        .unwrap()
+    }
+
+    fn at(s: &str) -> DateTime<Utc> {
+        DateTime::parse_from_rfc3339(s).unwrap().with_timezone(&Utc)
+    }
+
+    #[test]
+    fn the_person_on_duty_follows_the_turns_the_handover_time_and_the_overrides() {
+        let c = cfg();
+        let r = &c.rota["ops"];
+        // Mon 2026-12-07 09:00 Berlin = 08:00 UTC: alice's first week
+        assert_eq!(r.on_duty(at("2026-12-07T08:00:00Z")).unwrap().0, "alice");
+        assert_eq!(r.on_duty(at("2026-12-14T07:59:00Z")).unwrap().0, "alice", "until the hand-over");
+        assert_eq!(r.on_duty(at("2026-12-14T08:00:00Z")).unwrap().0, "bob");
+        assert_eq!(r.on_duty(at("2026-12-21T08:00:00Z")).unwrap().0, "alice");
+        // before the start the turns run backwards
+        assert_eq!(r.on_duty(at("2026-12-01T12:00:00Z")).unwrap().0, "bob");
+        let (who, why) = r.on_duty(at("2026-12-25T12:00:00Z")).unwrap();
+        assert_eq!((who.as_str(), why.as_str()), ("carol", "override until 2026-12-27T00:00"));
+        // the summer time change keeps 09:00 local: 2027-03-29 is a Monday
+        // after the change (CEST, UTC+2): 09:00 local = 07:00 UTC
+        let (w0, _) = r.on_duty(at("2027-03-29T06:59:00Z")).unwrap();
+        let (w1, _) = r.on_duty(at("2027-03-29T07:00:00Z")).unwrap();
+        assert_ne!(w0, w1, "the hand-over is at 09:00 local");
+    }
+
+    #[test]
+    fn a_level_reaches_the_person_on_duty_and_a_notice_is_due_after_its_wait() {
+        let c = cfg();
+        let p = &c.escalation["ops"];
+        let (who, ch) = targets(&c, &p.levels[0], at("2026-12-15T10:00:00Z")).unwrap();
+        assert_eq!((who.as_deref(), ch), (Some("bob"), vec!["sms-bob".to_string()]));
+        let mut n = Notice { policy: "ops".into(), dedup_key: "k".into(), opened: 1000, ..Default::default() };
+        assert_eq!(n.due(p, 1000), Some(0));
+        n.told.insert(0, Told { at: 1000, person: Some("bob".into()), channels: vec!["sms-bob".into()] });
+        assert_eq!(n.due(p, 1000 + 899), None);
+        assert_eq!(n.due(p, 1000 + 900), Some(1));
+        n.acked = Some(Ack { by: "bob".into(), at: 1100, via: "cli".into(), comment: String::new() });
+        assert_eq!(n.due(p, 5000), None, "an acknowledged notice is not escalated");
+    }
+
+    #[test]
+    fn a_wrong_rota_or_policy_is_refused() {
+        let e = Config::parse(
+            r#"
+[person.alice]
+channels = []
+[rota.ops]
+timezone = "Mars/Base"
+members = ["alice", "zed"]
+start = "2026-13-01"
+[escalation.x]
+levels = [ { after = "5m", rota = "nope" }, { after = "1m", channels = ["none"] } ]
+"#,
+        )
+        .unwrap_err();
+        for want in ["timezone `Mars/Base`", "no person `zed`", "start `2026-13-01`", "no rota `nope`", "level 1: after 1m comes before", "no channel `none`"] {
+            assert!(e.contains(want), "{want} missing in {e}");
+        }
+    }
+
+    #[test]
+    fn the_tick_tells_the_next_level_once_when_its_wait_is_over() {
+        let d = tempfile::tempdir().unwrap();
+        let m = crate::testkit::Mock::ok();
+        let c = Config::parse(&format!(
+            "[channel.lead]\nkind = \"webhook\"\nurl = \"{}/lead\"\n[escalation.ops]\nlevels = [ {{ channels = [\"lead\"] }}, {{ channels = [\"lead\"], after = \"15m\" }} ]\n",
+            m.base()
+        ))
+        .unwrap();
+        let state = d.path().join("state.json");
+        let ev = crate::Event::new("moni", "problem.opened", crate::Severity::Critical, "disk full").field("trigger", "disk").field("asset", "h1");
+        let mut n = Notice { policy: "ops".into(), dedup_key: ev.dedup_key(), event: ev.to_json(), opened: at("2026-12-15T10:00:00Z").timestamp(), ..Default::default() };
+        n.told.insert(0, Told { at: n.opened, person: None, channels: vec!["lead".into()] });
+        crate::state::with(&state, 0, |st| {
+            st.notices.insert(notice_key("ops", &ev.dedup_key()), n);
+            st.dirty = true;
+        });
+        assert!(escalate(&c, &state, at("2026-12-15T10:14:00Z"), false).is_empty());
+        let dry = escalate(&c, &state, at("2026-12-15T10:15:00Z"), true);
+        assert_eq!((dry.len(), dry[0].action.as_str(), dry[0].level), (1, "would escalate", 1));
+        assert!(m.requests().is_empty(), "a dry run sends nothing");
+        let rows = escalate(&c, &state, at("2026-12-15T10:15:00Z"), false);
+        assert_eq!((rows[0].action.as_str(), rows[0].detail.as_str()), ("escalated", "lead ok"));
+        let got = m.last().json();
+        assert_eq!(got["event"], "moni.problem.opened");
+        assert_eq!(got["dedup_key"], "moni.problem:disk/h1");
+        assert!(escalate(&c, &state, at("2026-12-15T10:30:00Z"), false).is_empty(), "the last level was told");
+        let log = crate::log::read(&d.path().join("deliveries"), 0).unwrap();
+        assert_eq!((log.len(), log[0].level, log[0].escalation.as_deref()), (1, Some(1), Some("ops")));
+    }
+}
