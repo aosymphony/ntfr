@@ -20,4 +20,4 @@ contributes:
     operations: [send, resolve, sync, test]
     edition: tiny
     state: partial
-    note: "`kind = \"opsgenie\"` — the Alerts API: create, and close by alias; `flavor = \"jsm\"` for Jira Service Management's ops integration; the acknowledgement read back by Get alert (by alias; not for jsm); proven against a local mock server in the unit tests only — its real endpoint is not free and local"
+    note: "`kind = \"opsgenie\"` — the Alerts API: create, and close by alias; `flavor = \"jsm\"` for Jira Service Management's ops integration; the acknowledgement read back by Get alert (by alias; jsm: the JSM Operations REST API Get alert by alias with an Atlassian API token); proven against a local mock server in the unit tests only — its real endpoint is not free and local"

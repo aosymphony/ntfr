@@ -249,7 +249,7 @@ mod tests {
     fn opsgenie_creates_and_closes_by_alias_with_a_genie_key() {
         let m = Mock::start(vec![(202, r#"{"result":"Request will be processed","requestId":"q1"}"#.into())]);
         std::env::set_var("AO_NOTIFY_TEST_OG", "k-1");
-        let o = Opsgenie { api_key: "env:AO_NOTIFY_TEST_OG".into(), flavor: OpsFlavor::Opsgenie, url: Some(m.base()), teams: vec!["ops".into()], tags: vec!["ao".into()], timeout_secs: Some(5), retries: None };
+        let o = Opsgenie { api_key: "env:AO_NOTIFY_TEST_OG".into(), flavor: OpsFlavor::Opsgenie, url: Some(m.base()), cloud_id: None, api_user: None, api_token: None, api_url: None, teams: vec!["ops".into()], tags: vec!["ao".into()], timeout_secs: Some(5), retries: None };
         let c = Channel::Opsgenie(o.clone());
         assert_eq!(send(&c, &ev()).unwrap(), "http 202 created wfen.run:r1 q1");
         let g = m.last();

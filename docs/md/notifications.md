@@ -246,6 +246,10 @@ kind = "opsgenie"
 flavor = "jsm"
 api_key = "file:$AO_HOME/config/ntfr/jsm.key"
 teams = ["platform"]
+# the way back (sync acknowledgements): the JSM Operations REST API
+cloud_id = "<the site's cloud id>"
+api_user = "ops-reader@example.com"
+api_token = "file:$AO_HOME/config/ntfr/jsm-read.token"
 
 [channel.prom-am]
 kind = "alertmanager"
@@ -378,12 +382,13 @@ Check these two against your own instance before you rely on them (`aoex ntfr te
 - `jira-sm`: the property that makes a comment internal (`sd.public.comment`) is not confirmed against an instance.
 - `bmc`: creating, changing and the work log follow BMC's documentation; the login path, the search's syntax and the values of the service type and the reported source are not confirmed against an instance.
 
-### The way back from PagerDuty, Opsgenie and Alertmanager
+### The way back from PagerDuty, Opsgenie, Jira Service Management and Alertmanager
 
-`aoex ntfr sync acknowledgements` (on a schedule, every minute) reads back every alert a PagerDuty, Opsgenie or Alertmanager channel holds open.
+`aoex ntfr sync acknowledgements` (on a schedule, every minute) reads back every alert a PagerDuty, Opsgenie (JSM included) or Alertmanager channel holds open.
 PagerDuty: REST API v2 "List incidents" (`GET /incidents?incident_key=<dedup key>&date_range=all`) with the channel's `api_token` (a REST API key with read access, by reference; `api_url` default `https://api.pagerduty.com`); no `api_token` = not read back, said so.
 Opsgenie: Alert API "Get alert" (`GET /v2/alerts/<dedup key>?identifierType=alias`) with the channel's `api_key` (the API integration needs read access).
-Jira Service Management (`flavor = "jsm"`): not read back — no public source names a read of an alert by alias at the integration URL.
+Jira Service Management (`flavor = "jsm"`): JSM Operations REST API "Get alert by alias" (`GET <api_url>/api/<cloud_id>/v1/alerts/alias?alias=<dedup key>`, `api_url` default `https://api.atlassian.com/jsm/ops`) with basic auth of `api_user` and `api_token` (an Atlassian API token by reference; scope `read:ops-alert:jira-service-management`); the integration key cannot read — without the three the alert is not read back, said so.
+JSM's `status` `acked` (or `acknowledged: true`) is acknowledged, `closed`/`resolved` resolved; the person is the alert's `owner` (the display name of who took it — JSM names no acknowledger in the alert itself).
 Alertmanager: `GET /api/v2/alerts?filter=dedup_key="<key>"`; a silence over the alert is its acknowledgement, by the silence's `createdBy` with its `comment` (`GET /api/v2/silence/<id>`).
 The state read back is kept on the alert; an acknowledgement there acknowledges the open notices of the dedup key (their escalation stops) and — once — the AO problems it stands for, through `aoex moni acknowledge problem` with the tool and the person as the comment (`acknowledged in PagerDuty (pd) by Alice`).
 `--dry-run` reads and shows what would be acknowledged; nothing is acknowledged or kept.

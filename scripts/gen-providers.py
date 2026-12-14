@@ -119,7 +119,7 @@ P = [
      [ch("pagerduty", "the Events API v2: trigger, and resolve by the dedup key; the acknowledgement read back by the REST API v2 (List incidents by incident_key, with `api_token`)", MOCK, ("send", "resolve", "sync", "test"))]),
     ("opsgenie", "Opsgenie · Jira Service Management", "Atlassian", M, "", [],
      "an on-call alert created per problem and closed with it", [], [],
-     [ch("opsgenie", "the Alerts API: create, and close by alias; `flavor = \"jsm\"` for Jira Service Management's ops integration; the acknowledgement read back by Get alert (by alias; not for jsm)", MOCK, ("send", "resolve", "sync", "test"))]),
+     [ch("opsgenie", "the Alerts API: create, and close by alias; `flavor = \"jsm\"` for Jira Service Management's ops integration; the acknowledgement read back by Get alert (by alias; jsm: the JSM Operations REST API Get alert by alias with an Atlassian API token)", MOCK, ("send", "resolve", "sync", "test"))]),
     ("splunk-on-call", "Splunk On-Call (VictorOps)", "Splunk (Cisco)", M, "", [],
      "an on-call incident triggered per problem and recovered with it", [], [],
      [ch("splunk-oncall", "the REST endpoint integration: `entity_id` = the dedup key, RECOVERY on resolve",

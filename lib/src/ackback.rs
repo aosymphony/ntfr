@@ -12,8 +12,15 @@
 //! - Opsgenie — Alert API "Get alert", `GET /v2/alerts/<alias>?identifierType=alias` with
 //!   `Authorization: GenieKey <api_key>`; `data.acknowledged`, `data.status` open | closed,
 //!   `data.report.acknowledgedBy` (source: docs.opsgenie.com/docs/alert-api, "Get Alert").
-//!   Jira Service Management's integration URL is not read back: no public source names a
-//!   read of an alert there by alias — refused with that reason.
+//! - Jira Service Management (`flavor = "jsm"`) — JSM Operations REST API "Get alert by
+//!   alias", `GET https://api.atlassian.com/jsm/ops/api/<cloudId>/v1/alerts/alias?alias=<alias>`
+//!   with basic auth (Atlassian account email : API token; OAuth scope
+//!   `read:ops-alert:jira-service-management`); `status` open | acked | resolved | snoozed |
+//!   closed, `acknowledged`, `owner` (display name of the alert's owner — who took it)
+//!   (source: developer.atlassian.com/cloud/jira/service-desk-ops/rest/v2/api-group-alerts,
+//!   OpenAPI swagger.v3.json, path `/api/{cloudId}/v1/alerts/alias`, schema `AlertResponse`).
+//!   The integration key (`api_key`) cannot read: the way back needs `cloud_id`, `api_user`
+//!   and `api_token`.
 //! - Alertmanager — API v2 (api/v2/openapi.yaml of prometheus/alertmanager): `GET
 //!   /api/v2/alerts?filter=dedup_key="<key>"`; an alert whose `status.silencedBy` names a silence
 //!   is ACKNOWLEDGED (a silence is Alertmanager's acknowledgement), by the silence's `createdBy`
@@ -28,7 +35,7 @@
 use serde::Serialize;
 use serde_json::Value;
 
-use crate::channels::{opt, timeout, Alertmanager, Channel, OpsFlavor, Opsgenie, Pagerduty, PAGERDUTY_API_URL};
+use crate::channels::{opt, timeout, Alertmanager, Channel, OpsFlavor, Opsgenie, Pagerduty, JSM_API_URL, PAGERDUTY_API_URL};
 use crate::desk::Acknowledger;
 use crate::http::{join, pct, Req};
 use crate::{resolve, Config, State};
@@ -82,7 +89,7 @@ pub fn pagerduty(p: &Pagerduty, key: &str) -> Result<Remote, String> {
 /// Opsgenie: the alert of the alias (= the dedup key).
 pub fn opsgenie(o: &Opsgenie, key: &str) -> Result<Remote, String> {
     if o.flavor == OpsFlavor::Jsm {
-        return Err("Jira Service Management: no public source names a read of an alert by alias at the integration URL — not read back".into());
+        return jsm(o, key);
     }
     let api = resolve(&o.api_key)?;
     let base = resolve(&crate::oncall::opsgenie_base(o))?;
@@ -109,6 +116,32 @@ pub fn opsgenie(o: &Opsgenie, key: &str) -> Result<Remote, String> {
         _ => None,
     }
     .map(str::to_string);
+    Ok(Remote { state: state.into(), by, comment: None, id: d["id"].as_str().map(str::to_string) })
+}
+
+/// Jira Service Management: the alert of the alias over the JSM Operations REST API.
+pub fn jsm(o: &Opsgenie, key: &str) -> Result<Remote, String> {
+    let (Some(cloud), Some(user), Some(token)) = (o.cloud_id.as_deref(), o.api_user.as_deref(), opt(&o.api_token)?) else {
+        return Err("jsm: no cloud_id, api_user and api_token (an Atlassian API token, by reference) — the integration key cannot read, nothing to read back with".into());
+    };
+    let base = resolve(o.api_url.as_deref().unwrap_or(JSM_API_URL))?;
+    let url = join(&base, &format!("api/{}/v1/alerts/alias?alias={}", pct(cloud), pct(key)));
+    let r = get(&url, timeout(o.timeout_secs), o.retries).basic(user, &token);
+    let a = match r.send() {
+        Ok(a) => a,
+        Err(e) if e.starts_with("http 404") => return Ok(Remote { state: "gone".into(), by: None, comment: None, id: None }),
+        Err(e) => return Err(e),
+    };
+    let d: Value = serde_json::from_str(&a.body).map_err(|e| format!("jsm: not JSON ({e})"))?;
+    let status = d["status"].as_str().unwrap_or("open");
+    let state = if matches!(status, "closed" | "resolved") {
+        "resolved"
+    } else if status == "acked" || d["acknowledged"].as_bool() == Some(true) {
+        "acknowledged"
+    } else {
+        "triggered"
+    };
+    let by = (state != "triggered").then(|| d["owner"].as_str().filter(|s| !s.is_empty()).map(str::to_string)).flatten();
     Ok(Remote { state: state.into(), by, comment: None, id: d["id"].as_str().map(str::to_string) })
 }
 
@@ -178,7 +211,7 @@ pub fn sync(cfg: &Config, st: &mut State, channel: Option<&str>, dry_run: bool, 
         let r = match got {
             Ok(r) => r,
             Err(e) => {
-                row.action = if e.contains("no public source") { "not read".into() } else { "error".into() };
+                row.action = if e.contains("nothing to read back with") { "not read".into() } else { "error".into() };
                 row.detail = e;
                 rows.push(row);
                 continue;
@@ -335,6 +368,33 @@ retries = 0
         st.set_open("j", "k1", Default::default());
         let rows = sync(&c, &mut st, None, false, &|_, _, _, _| Ok(String::new()), 1);
         assert!(rows.iter().all(|r| r.action == "not read"), "{rows:?}");
-        assert!(rows.iter().any(|r| r.detail.contains("no api_token")) && rows.iter().any(|r| r.detail.contains("no public source")));
+        assert!(rows.iter().any(|r| r.detail.contains("no api_token")) && rows.iter().any(|r| r.detail.contains("no cloud_id, api_user and api_token")));
+    }
+
+    #[test]
+    fn jsm_reads_the_alert_by_alias_over_the_operations_api_with_basic_auth() {
+        std::env::set_var("AO_ACKB_JSM_KEY", "integration-key");
+        std::env::set_var("AO_ACKB_JSM_TOKEN", "api-token");
+        let m = Mock::start(vec![
+            (200, r#"{"id":"a-1","status":"acked","acknowledged":true,"owner":"Carol Ops","alias":"k1"}"#.into()),
+            (200, r#"{"id":"a-2","status":"closed","acknowledged":true,"owner":"Carol Ops"}"#.into()),
+            (200, r#"{"id":"a-3","status":"open","acknowledged":false}"#.into()),
+            (404, r#"{"message":"Alert does not exist"}"#.into()),
+        ]);
+        let c = Config::parse(&format!("[channel.j]\nkind = \"opsgenie\"\nflavor = \"jsm\"\napi_key = \"env:AO_ACKB_JSM_KEY\"\ncloud_id = \"0f1e-site\"\napi_user = \"ops@example.net\"\napi_token = \"env:AO_ACKB_JSM_TOKEN\"\napi_url = \"{}\"\nretries = 0\n", m.base())).unwrap();
+        let Channel::Opsgenie(o) = &c.channel["j"] else { panic!() };
+        let r = jsm(o, "disk h1").unwrap();
+        assert_eq!((r.state.as_str(), r.by.as_deref(), r.id.as_deref()), ("acknowledged", Some("Carol Ops"), Some("a-1")));
+        let got = m.last();
+        assert_eq!(got.path, "/api/0f1e-site/v1/alerts/alias?alias=disk%20h1");
+        let basic = format!("Basic {}", crate::http::b64(b"ops@example.net:api-token"));
+        assert_eq!(got.header("authorization"), Some(basic.as_str()));
+        assert_eq!(jsm(o, "k2").unwrap().state, "resolved");
+        let open = jsm(o, "k3").unwrap();
+        assert_eq!((open.state.as_str(), open.by), ("triggered", None));
+        assert_eq!(jsm(o, "k4").unwrap().state, "gone");
+        // the way back is of jsm only
+        let e = Config::parse("[channel.o]\nkind = \"opsgenie\"\napi_key = \"env:K\"\ncloud_id = \"x\"\n").unwrap_err();
+        assert!(e.to_string().contains("of flavor = \"jsm\" only"), "{e}");
     }
 }
