@@ -223,6 +223,14 @@ pub struct Pagerduty {
     /// default `https://events.pagerduty.com/v2/enqueue` (EU: events.eu.pagerduty.com)
     #[serde(default)]
     pub url: Option<String>,
+    /// a REFERENCE: a REST API key (read access) — `sync acknowledgements`
+    /// reads the incident's acknowledgement back with it; absent = nothing
+    /// read back
+    #[serde(default)]
+    pub api_token: Option<String>,
+    /// default `https://api.pagerduty.com` (EU: api.eu.pagerduty.com)
+    #[serde(default)]
+    pub api_url: Option<String>,
     #[serde(default)]
     pub timeout_secs: Option<u64>,
     #[serde(default)]
@@ -230,6 +238,9 @@ pub struct Pagerduty {
 }
 
 pub const PAGERDUTY_URL: &str = "https://events.pagerduty.com/v2/enqueue";
+pub const PAGERDUTY_API_URL: &str = "https://api.pagerduty.com";
+/// The JSM Operations REST API (servers of its OpenAPI document).
+pub const JSM_API_URL: &str = "https://api.atlassian.com/jsm/ops";
 
 /// `opsgenie | jsm`
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Deserialize)]
@@ -253,6 +264,20 @@ pub struct Opsgenie {
     /// jsm: `https://api.atlassian.com/jsm/ops/integration`
     #[serde(default)]
     pub url: Option<String>,
+    /// jsm, the way back (`sync acknowledgements`): the site's cloud id
+    /// (the JSM Operations REST API is addressed per site)
+    #[serde(default)]
+    pub cloud_id: Option<String>,
+    /// jsm, the way back: the Atlassian account (an email) of `api_token`
+    #[serde(default)]
+    pub api_user: Option<String>,
+    /// jsm, the way back: a REFERENCE to an Atlassian API token of
+    /// `api_user` with read access to the alerts (basic auth)
+    #[serde(default)]
+    pub api_token: Option<String>,
+    /// jsm, the way back: default `https://api.atlassian.com/jsm/ops`
+    #[serde(default)]
+    pub api_url: Option<String>,
     /// teams the alert goes to (responders of type team)
     #[serde(default)]
     pub teams: Vec<String>,
@@ -660,7 +685,9 @@ impl Channel {
 
     /// Does it keep what it opened in the state?
     pub fn stateful(&self) -> bool {
-        matches!(self, Channel::Alertmanager(_) | Channel::Desk(_))
+        // PagerDuty and Opsgenie: the open alert is kept, so that `sync
+        // acknowledgements` can read its acknowledgement back
+        matches!(self, Channel::Alertmanager(_) | Channel::Desk(_) | Channel::Pagerduty(_) | Channel::Opsgenie(_))
     }
 
     /// Where it delivers, without a secret (a referenced URL shows its
@@ -748,8 +775,17 @@ impl Channel {
                     out.push(format!("room `{}`: a room id `!id:server` or an alias `#name:server`", m.room));
                 }
             }
-            Channel::Pagerduty(p) => secret(&mut out, "routing_key", Some(&p.routing_key)),
-            Channel::Opsgenie(o) => secret(&mut out, "api_key", Some(&o.api_key)),
+            Channel::Pagerduty(p) => {
+                secret(&mut out, "routing_key", Some(&p.routing_key));
+                secret(&mut out, "api_token", p.api_token.as_ref());
+            }
+            Channel::Opsgenie(o) => {
+                secret(&mut out, "api_key", Some(&o.api_key));
+                secret(&mut out, "api_token", o.api_token.as_ref());
+                if o.flavor != OpsFlavor::Jsm && (o.cloud_id.is_some() || o.api_user.is_some() || o.api_token.is_some() || o.api_url.is_some()) {
+                    out.push("cloud_id, api_user, api_token, api_url: the way back of flavor = \"jsm\" only (Opsgenie reads back with api_key)".into());
+                }
+            }
             Channel::Twilio(t) => {
                 secret(&mut out, "auth_token", Some(&t.auth_token));
                 if t.from.is_none() && t.messaging_service_sid.is_none() {

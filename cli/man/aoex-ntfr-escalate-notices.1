@@ -1,0 +1,31 @@
+.ie \n(.g .ds Aq \(aq
+.el .ds Aq '
+.TH aoex-ntfr-escalate-notices 1  "aoex-ntfr-escalate-notices " 
+.SH NAME
+aoex\-ntfr\-escalate\-notices \- Tell the next level of every notice nobody acknowledged in time
+.SH SYNOPSIS
+\fBaoex\-ntfr\-escalate\-notices\fR [\fB\-\-dry\-run\fR] [\fB\-\-json\fR] [\fB\-h\fR|\fB\-\-help\fR] 
+.SH DESCRIPTION
+Tell the next level of every notice nobody acknowledged in time.
+.PP
+For every open, unacknowledged notice whose next level\*(Aqs `after` has passed since it opened: that level is told (the person on duty in its rota, or its channels), once. Run it on a schedule (every minute). Exit 1 when a level could not be told.
+.SH OPTIONS
+.TP
+\fB\-\-dry\-run\fR [\fI<DRY_RUN>\fR] [default: false]
+true = a DRY RUN: the levels due are shown — nothing sent, nothing kept
+.br
+
+.br
+\fIPossible values:\fR
+.RS 14
+.IP \(bu 2
+true
+.IP \(bu 2
+false
+.RE
+.TP
+\fB\-\-json\fR
+JSON instead of text
+.TP
+\fB\-h\fR, \fB\-\-help\fR
+Print help (see a summary with \*(Aq\-h\*(Aq)

@@ -44,7 +44,13 @@ aoex\-ntfr\-list(1)
 List: tickets (the open tickets in the service desks)
 .TP
 aoex\-ntfr\-sync(1)
-Sync: tickets (read back what a service desk made of the open alerts)
+Sync: tickets (read back what a service desk made of the open alerts), acknowledgements (read back from PagerDuty, Opsgenie, Alertmanager)
+.TP
+aoex\-ntfr\-acknowledge(1)
+Acknowledge: notice (stop the escalation of a notification)
+.TP
+aoex\-ntfr\-escalate(1)
+Escalate: notices (tell the next level of the notices nobody acknowledged)
 .TP
 aoex\-ntfr\-set(1)
 Set a parameter policy (`set policy`)

@@ -25,7 +25,8 @@
 //! every `migr.*` event, `hlth-alertmanager` every `hlth.*` event, to every
 //! `alertmanager` channel there is, `moni-servicenow`, `moni-jira-sm` and `moni-bmc` every `moni.problem.*`
 //! event to every channel of that kind — none configured, they send nowhere
-//! and say nothing.
+//! and say nothing. `hlth-admission` sends every `hlth.admission.*` event (a
+//! node takes no new work) to every channel there is, of every kind.
 //!
 //! An event pattern is a glob over the event's full name (`wfen.run.failed`)
 //! or its kind (`run.failed`); a standard event ([`crate::STANDARD_EVENTS`])
@@ -113,6 +114,16 @@ pub struct Route {
     /// problem — the route then sends nowhere
     #[serde(default)]
     pub channel_kinds: Vec<String>,
+    /// the channels a delivery of this route that FAILED goes to instead
+    /// (once per notification; the failed delivery is still reported)
+    #[serde(default)]
+    pub fallback: Vec<String>,
+    /// an escalation policy of the central file ([`crate::rota`]): level 0
+    /// (the person on duty) is told at once, a notice is kept open, and
+    /// `aoex ntfr escalate notices` tells the next levels while nobody
+    /// acknowledges
+    #[serde(default)]
+    pub escalation: Option<String>,
 }
 
 /// The channel kinds a route's `channel_kinds` may name.
@@ -133,6 +144,10 @@ pub const CHANNEL_KINDS: &[&str] = &["smtp", "webhook", "chat", "slack", "teams"
 ///   event (opened, escalated, acknowledged, resolved) to every channel of
 ///   that kind of the central file (moni's problems as tickets; none
 ///   configured = nowhere, silently — no write without a channel).
+/// - `hlth-admission`: every `hlth.admission.*` event (a node takes no new
+///   work, or a file system nears the limit at which it stops) to EVERY
+///   channel of the central file, whatever its kind: the work of a node
+///   stands still, so whoever can be told is told.
 pub fn builtin_routes() -> Vec<Route> {
     let mut routes: Vec<Route> = ["migr", "hlth"]
         .into_iter()
@@ -149,6 +164,12 @@ pub fn builtin_routes() -> Vec<Route> {
         channel_kinds: vec![kind.into()],
         ..Default::default()
     }));
+    routes.push(Route {
+        name: Some("hlth-admission".into()),
+        events: vec!["hlth.admission.*".into()],
+        channel_kinds: crate::channels::KINDS.split(" | ").map(str::to_string).collect(),
+        ..Default::default()
+    });
     routes
 }
 
@@ -490,8 +511,18 @@ pub(crate) fn route_problems(routes: &[Route], layer: &str, cfg: &Config, is_ao:
         if r.events.is_empty() {
             out.push(format!("{at}: names no events"));
         }
-        if r.channels.is_empty() && r.channel_kinds.is_empty() {
+        if r.channels.is_empty() && r.channel_kinds.is_empty() && r.escalation.is_none() {
             out.push(format!("{at}: names no channels"));
+        }
+        for ch in &r.fallback {
+            if !cfg.channel.contains_key(ch) {
+                out.push(format!("{at}: fallback: no channel `{ch}`"));
+            }
+        }
+        if let Some(e) = &r.escalation {
+            if !cfg.escalation.contains_key(e) {
+                out.push(format!("{at}: no escalation policy `{e}` ([escalation.{e}] in the central file)"));
+            }
         }
         for k in &r.channel_kinds {
             if !CHANNEL_KINDS.contains(&k.as_str()) {
@@ -604,6 +635,14 @@ pub struct Decision {
     /// `sent` | `outside its window (…)` | `throttled (… s to go)` | `shadowed by <family>`
     pub verdict: String,
     pub channels: Vec<String>,
+    /// where a failed delivery of this route goes instead
+    pub fallback: Vec<String>,
+    /// the route's escalation policy, the person on duty its level 0 (or the
+    /// resolution's) reaches, and the channels of `channels` that are the
+    /// escalation's
+    pub escalation: Option<String>,
+    pub person: Option<String>,
+    pub escalated: Vec<String>,
 }
 
 /// The outcome of a dispatch.
@@ -612,6 +651,8 @@ pub struct Dispatch {
     pub decisions: Vec<Decision>,
     pub deliveries: Vec<Delivery>,
     pub problems: Vec<String>,
+    /// a fallback channel → the failed channel it stood in for
+    pub fallback_for: BTreeMap<String, String>,
 }
 
 impl<'c> Effective<'c> {
@@ -685,7 +726,39 @@ impl<'c> Effective<'c> {
         let resolve = ev.action == Action::Resolve;
         let mut out = Vec::new();
         for r in matching {
-            let mut d = Decision { route: r.label(), file: r.path.clone(), verdict: "sent".into(), channels: r.route.channels_in(self.cfg) };
+            let mut d = Decision { route: r.label(), file: r.path.clone(), verdict: "sent".into(), channels: r.route.channels_in(self.cfg), fallback: r.route.fallback.clone(), escalation: r.route.escalation.clone(), person: None, escalated: Vec::new() };
+            // THE ESCALATION'S TARGETS: level 0's person on duty now; a
+            // resolution goes to every level its notice told
+            if let Some(p) = &r.route.escalation {
+                let targets = if resolve {
+                    st.notices.get(&crate::rota::notice_key(p, &ev.dedup_key())).map(|n| (None, n.told_channels()))
+                } else {
+                    match self.cfg.escalation.get(p).and_then(|pol| pol.levels.first()).map(|l| crate::rota::targets(self.cfg, l, now)) {
+                        Some(Ok(t)) => Some(t),
+                        Some(Err(e)) => {
+                            d.verdict = format!("escalation {p}: {e}");
+                            None
+                        }
+                        None => None,
+                    }
+                };
+                if let Some((who, chans)) = targets {
+                    d.person = who;
+                    for c in chans {
+                        if !d.channels.contains(&c) {
+                            d.channels.push(c.clone());
+                        }
+                        d.escalated.push(c);
+                    }
+                }
+            }
+            if d.channels.is_empty() && d.escalation.is_some() {
+                if d.verdict == "sent" {
+                    d.verdict = "no notice to resolve".into();
+                }
+                out.push(d);
+                continue;
+            }
             if d.channels.is_empty() {
                 d.verdict = format!("no channel of kind {}", r.route.channel_kinds.join(" | "));
                 out.push(d);
@@ -744,11 +817,17 @@ impl<'c> Effective<'c> {
     pub fn dispatch_at(&self, ev: &Event, now: DateTime<Utc>, apply_throttle: bool) -> Dispatch {
         let mut out = Dispatch { problems: self.problems.clone(), ..Default::default() };
         let routes = self.routes();
-        let needs_state = routes.iter().any(|r| r.route.throttle.is_some()) || self.cfg.channel.values().any(|c| c.stateful());
-        // phase 1, under the lock: the decisions (and the throttles they take)
+        let acked = ev.kind.rsplit('.').next() == Some("acknowledged");
+        let needs_state = acked || routes.iter().any(|r| r.route.throttle.is_some() || r.route.escalation.is_some()) || self.cfg.channel.values().any(|c| c.stateful());
+        // phase 1, under the lock: the decisions (and the throttles they
+        // take), the notices they open or resolve, an acknowledgement
         let (decisions, snapshot) = if needs_state {
             let ((d, s), p) = state::with(&self.state_path, now.timestamp(), |st| {
                 let d = self.decide(ev, now, st, apply_throttle);
+                notices_of(ev, &d, st, now);
+                if acked {
+                    st.acknowledge(&ev.dedup_key(), ev.fields.get("by").map(String::as_str).unwrap_or("?"), "event", ev.fields.get("comment").map(String::as_str).unwrap_or(""), now.timestamp());
+                }
                 (d, st.clone())
             });
             out.problems.extend(p);
@@ -773,11 +852,31 @@ impl<'c> Effective<'c> {
         let mut local = snapshot.clone();
         local.dirty = false;
         out.deliveries = self.cfg.deliver_with(ev, &names, &mut local);
-        // phase 2: what the stateful destinations opened or closed
-        if needs_state && local.dirty {
-            let before = snapshot.open;
-            let after = local.open;
-            let (_, p) = state::with(&self.state_path, now.timestamp(), |st| {
+        // THE FALLBACK: a route whose delivery failed sends to its fallback
+        // channels, each once
+        let failed: Vec<String> = out.deliveries.iter().filter(|d| !d.ok).map(|d| d.channel.clone()).collect();
+        let mut fb: Vec<String> = Vec::new();
+        for d in &out.decisions {
+            if let Some(f) = d.channels.iter().find(|c| failed.contains(c)) {
+                for c in &d.fallback {
+                    if !names.contains(c) && !fb.contains(c) {
+                        fb.push(c.clone());
+                        out.fallback_for.insert(c.clone(), f.clone());
+                    }
+                }
+            }
+        }
+        if !fb.is_empty() {
+            out.deliveries.extend(self.cfg.deliver_with(ev, &fb, &mut local));
+        }
+        // phase 2: what the stateful destinations opened or closed, the
+        // channels' failure rows
+        let deliveries = out.deliveries.clone();
+        let opened_changed = needs_state && local.dirty;
+        let before = snapshot.open;
+        let after = local.open;
+        let (_, p) = state::with(&self.state_path, now.timestamp(), |st| {
+            if opened_changed {
                 for (k, o) in &after {
                     if before.get(k) != Some(o) {
                         st.open.insert(k.clone(), o.clone());
@@ -788,11 +887,65 @@ impl<'c> Effective<'c> {
                     st.open.remove(k);
                     st.dirty = true;
                 }
-            });
-            out.problems.extend(p);
+            }
+            st.account(&deliveries, now.timestamp());
+        });
+        out.problems.extend(p);
+        // THE DELIVERY LOG
+        let recs = log_records(ev, &out.decisions, &out.deliveries, &out.fallback_for, now);
+        if let Err(e) = crate::log::append(&crate::log::dir_of(&self.state_path), &recs) {
+            out.problems.push(format!("delivery log: {e}"));
         }
         out
     }
+}
+
+/// The notices a dispatch opens (a trigger through a route with an
+/// escalation policy: level 0 told) or resolves.
+fn notices_of(ev: &Event, ds: &[Decision], st: &mut State, now: DateTime<Utc>) {
+    for d in ds.iter().filter(|d| !d.escalated.is_empty() && d.channels.iter().any(|c| d.escalated.contains(c))) {
+        let Some(p) = &d.escalation else { continue };
+        let key = crate::rota::notice_key(p, &ev.dedup_key());
+        match ev.action {
+            Action::Trigger => {
+                if st.notices.get(&key).is_none_or(|n| !n.open()) {
+                    let mut n = crate::rota::Notice { policy: p.clone(), dedup_key: ev.dedup_key(), route: d.route.clone(), event: ev.to_json(), labels: ev.labels.clone(), opened: now.timestamp(), ..Default::default() };
+                    n.told.insert(0, crate::rota::Told { at: now.timestamp(), person: d.person.clone(), channels: d.escalated.clone() });
+                    st.notices.insert(key, n);
+                    st.dirty = true;
+                }
+            }
+            Action::Resolve => {
+                if let Some(n) = st.notices.get_mut(&key).filter(|n| n.open()) {
+                    n.resolved = Some(now.timestamp());
+                    st.dirty = true;
+                }
+            }
+        }
+    }
+}
+
+/// One log record per delivery: the route that took it (the first naming
+/// the channel), the escalation it stands for, the channel a fallback
+/// stood in for.
+pub fn log_records(ev: &Event, ds: &[Decision], deliveries: &[Delivery], fallback_for: &BTreeMap<String, String>, now: DateTime<Utc>) -> Vec<crate::log::Record> {
+    deliveries
+        .iter()
+        .map(|del| {
+            let by = ds.iter().find(|d| d.channels.contains(&del.channel));
+            let mut r = crate::log::Record::of(ev, del, by.map(|d| d.route.as_str()), now);
+            if let Some(f) = fallback_for.get(&del.channel) {
+                r.fallback_for = Some(f.clone());
+                r.route = ds.iter().find(|d| d.fallback.contains(&del.channel) && d.channels.contains(f)).map(|d| d.route.clone());
+            }
+            if let Some(d) = by.filter(|d| d.escalated.contains(&del.channel)) {
+                r.escalation = d.escalation.clone();
+                r.level = Some(0);
+                r.person = d.person.clone();
+            }
+            r
+        })
+        .collect()
 }
 
 #[cfg(test)]
@@ -1113,5 +1266,102 @@ channels = ["chat"]
         assert!(mine.verdict.starts_with("throttled"), "{:?}", second.decisions);
         assert!(second.decisions.iter().any(|d| d.route == "ao:chatter" && d.verdict == "shadowed by wfen"));
         assert!(d.path().join("state.json").is_file());
+    }
+
+    #[test]
+    fn a_failed_delivery_falls_back_is_logged_counted_and_an_escalation_opens_a_notice() {
+        let d = tempfile::tempdir().unwrap();
+        let good = crate::testkit::Mock::ok();
+        let c = Config::parse(&format!(
+            r#"
+[channel.dead]
+kind = "webhook"
+url = "http://127.0.0.1:1/dead"
+retries = 0
+[channel.mail]
+kind = "webhook"
+url = "{0}/mail"
+[channel.sms-alice]
+kind = "webhook"
+url = "{0}/alice"
+[person.alice]
+channels = ["sms-alice"]
+[rota.ops]
+timezone = "Europe/Berlin"
+members = ["alice"]
+start = "2026-11-02"
+[escalation.ops]
+levels = [ {{ rota = "ops" }}, {{ channels = ["mail"], after = "15m" }} ]
+[[route]]
+name = "failures"
+events = ["run.failed"]
+channels = ["dead"]
+fallback = ["mail"]
+escalation = "ops"
+"#,
+            good.base()
+        ))
+        .unwrap();
+        let layers = vec![Layer { family: "ao".into(), role: "ao", path: None, routes: c.route.clone() }];
+        let state = d.path().join("state.json");
+        let e = Effective::with_layers(&c, layers, state.clone());
+        let ev = Event::new("wfen", "run.failed", Severity::Error, "r1 failed").field("run", "r1");
+        let out = e.dispatch_at(&ev, monday_10(), true);
+        let res: Vec<(&str, bool)> = out.deliveries.iter().map(|d| (d.channel.as_str(), d.ok)).collect();
+        assert_eq!(res, vec![("dead", false), ("sms-alice", true), ("mail", true)], "{:?}", out.deliveries);
+        assert_eq!(out.fallback_for.get("mail").map(String::as_str), Some("dead"));
+        // the log: one record per delivery, the fallback and the escalation named
+        let log = crate::log::read(&d.path().join("deliveries"), 0).unwrap();
+        assert_eq!(log.len(), 3);
+        assert_eq!((log[0].channel.as_str(), log[0].ok, log[0].route.as_deref()), ("dead", false, Some("ao:failures")));
+        assert_eq!((log[1].person.as_deref(), log[1].escalation.as_deref(), log[1].level), (Some("alice"), Some("ops"), Some(0)));
+        assert_eq!((log[2].fallback_for.as_deref(), log[2].route.as_deref()), (Some("dead"), Some("ao:failures")));
+        // the failure row and the open notice
+        let st = State::read(&state);
+        assert_eq!(st.failing["dead"].count, 1);
+        assert!(!st.keeps_failing("dead"));
+        let n = &st.notices[&crate::rota::notice_key("ops", "wfen.run:r1")];
+        assert_eq!((n.level(), n.told[&0].person.as_deref()), (0, Some("alice")));
+        // twice more: it keeps failing; the notice is not opened again
+        e.dispatch_at(&ev, monday_10() + chrono::Duration::seconds(60), true);
+        e.dispatch_at(&ev, monday_10() + chrono::Duration::seconds(120), true);
+        let st = State::read(&state);
+        assert!(st.keeps_failing("dead"));
+        assert_eq!(st.notices.len(), 1);
+        assert_eq!(st.notices.values().next().unwrap().opened, monday_10().timestamp());
+        // an acknowledged event of the same dedup key stops the escalation
+        let ack = Event::new("wfen", "run.acknowledged", Severity::Info, "seen").field("run", "r1").field("by", "alice");
+        e.dispatch_at(&ack, monday_10() + chrono::Duration::seconds(180), true);
+        let st = State::read(&state);
+        let n = st.notices.values().next().unwrap();
+        assert_eq!(n.acked.as_ref().map(|a| (a.by.as_str(), a.via.as_str())), Some(("alice", "event")));
+        assert_eq!(n.due(&c.escalation["ops"], monday_10().timestamp() + 3600), None);
+        // the resolution goes to everyone the notice told and closes it
+        let res = Event::new("wfen", "run.resolved", Severity::Info, "fine").field("run", "r1");
+        let out = e.dispatch_at(&res, monday_10() + chrono::Duration::seconds(240), true);
+        assert!(out.deliveries.iter().any(|d| d.channel == "sms-alice" && d.ok), "{:?}", out.deliveries);
+        assert!(!State::read(&state).notices.values().next().unwrap().open());
+    }
+
+    /// A NODE THAT TAKES NO NEW WORK is told to whoever can be told: the
+    /// shipped route `hlth-admission` names every kind, so an estate with a
+    /// mail or chat channel and no alertmanager hears it; a plain health
+    /// check still goes to alertmanager only.
+    #[test]
+    fn a_node_that_takes_no_work_is_told_on_every_channel() {
+        let cfg = Config::parse("[channel.mail]\nkind = \"smtp\"\nhost = \"127.0.0.1\"\nfrom = \"ao@example.com\"\nto = [\"ops@example.com\"]\n[channel.chat]\nkind = \"slack\"\nurl = \"http://127.0.0.1:1/c\"\n").unwrap();
+        let layers = vec![Layer { family: "ao".into(), role: "ao", path: None, routes: defaults_layer(&cfg.route) }];
+        let e = Effective::with_layers(&cfg, layers.clone(), PathBuf::from("/nonexistent/state.json"));
+        let ev = Event::new("hlth", "admission.fail", Severity::Critical, "ao01 takes no new work");
+        assert_eq!(sent(&e, &ev, monday_10()), vec!["chat", "mail"]);
+        assert_eq!(sent(&e, &Event::new("hlth", "admission.pass", Severity::Info, "x").action(Action::Resolve), monday_10()), vec!["chat", "mail"]);
+        assert!(sent(&e, &Event::new("hlth", "ao.check.fail", Severity::Critical, "x"), monday_10()).is_empty());
+        // every kind the notifier has is one the route names
+        let kinds = builtin_routes().into_iter().find(|r| r.name.as_deref() == Some("hlth-admission")).unwrap().channel_kinds;
+        assert!(kinds.contains(&"smtp".to_string()) && kinds.contains(&"teams".to_string()) && kinds.iter().all(|k| !k.contains(' ')), "{kinds:?}");
+        // switched off by name in hlth's own file
+        let mut off = layers;
+        off.push(layer("hlth", "family", "[[route]]\nname = \"hlth-admission\"\noff = true\n"));
+        assert!(sent(&Effective::with_layers(&cfg, off, PathBuf::from("/nonexistent/state.json")), &ev, monday_10()).is_empty());
     }
 }

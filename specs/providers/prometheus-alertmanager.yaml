@@ -19,7 +19,7 @@ contributes:
     name: alertmanager
     load: builtin
     crate: ntfr-lib
-    operations: [send, resolve, test]
+    operations: [send, resolve, sync, test]
     edition: tiny
     state: partial
-    note: "`kind = \"alertmanager\"` — POST /api/v2/alerts; a resolution sends `endsAt`; scripts/notify-live.sh checks it against an Alertmanager v0.27.0 in a container on the loopback; the script is no gate scenario and no run of it is on record, so it does not count as proven"
+    note: "`kind = \"alertmanager\"` — POST /api/v2/alerts; a resolution sends `endsAt`; a silence over the alert read back as its acknowledgement (GET /api/v2/alerts, /api/v2/silence); scripts/notify-live.sh checks it against an Alertmanager v0.27.0 in a container on the loopback; the script is no gate scenario and no run of it is on record, so it does not count as proven"

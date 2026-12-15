@@ -25,6 +25,47 @@ parameters:
     env: AO_NOTIFY_CONFIG
     global: true
 commands:
+  acknowledge:
+    about: 'Acknowledge: notice (stop the escalation of a notification)'
+    compiled: true
+    commands:
+      notice:
+        about: |-
+          Acknowledge the open notices of a dedup key: their escalation
+          stops
+        about_long: |-
+          Acknowledge the open notices of a dedup key: their escalation
+          stops.
+
+          Every open notice of the dedup key (every escalation policy) is
+          marked acknowledged with who and when; the next levels are not
+          told. Exit 1 when no open notice has the key.
+        parameters:
+          dedup-key:
+            help: |-
+              The notification's dedup key (`moni.problem:disk/h1`;
+              `aoex ntfr list notices` shows them)
+            type: string
+            value: DEDUP_KEY
+            required: true
+          by:
+            help: |-
+              Who acknowledges; empty = the calling account
+            type: string
+            value: BY
+          comment:
+            help: |-
+              A comment kept with the acknowledgement; empty = none
+            type: string
+            value: COMMENT
+            default: ''
+          json:
+            help: |-
+              JSON instead of text
+            value: JSON
+            possible_values:
+            - 'true'
+            - 'false'
   channels:
     about: List the configured channels, calendars and default routes
     about_long: |-
@@ -41,6 +82,39 @@ commands:
         possible_values:
         - 'true'
         - 'false'
+  escalate:
+    about: |-
+      Escalate: notices (tell the next level of the notices nobody
+      acknowledged)
+    compiled: true
+    commands:
+      notices:
+        about: Tell the next level of every notice nobody acknowledged in time
+        about_long: |-
+          Tell the next level of every notice nobody acknowledged in time.
+
+          For every open, unacknowledged notice whose next level's `after`
+          has passed since it opened: that level is told (the person on
+          duty in its rota, or its channels), once. Run it on a schedule
+          (every minute). Exit 1 when a level could not be told.
+        parameters:
+          dry-run:
+            help: |-
+              true = a DRY RUN: the levels due are shown — nothing
+              sent, nothing kept
+            type: enum
+            value: DRY_RUN
+            default: 'false'
+            possible_values:
+            - 'true'
+            - 'false'
+          json:
+            help: |-
+              JSON instead of text
+            value: JSON
+            possible_values:
+            - 'true'
+            - 'false'
   events:
     about: |-
       The standard events a route names without a family, and the
@@ -93,6 +167,91 @@ commands:
     about: 'List: tickets (the open tickets in the service desks)'
     compiled: true
     commands:
+      deliveries:
+        about: |-
+          The delivery log: one line per delivery — when, the event, the
+          route, the channel, ok or why it failed
+        about_long: |-
+          The delivery log: one line per delivery — when, the event, the
+          route, the channel, ok or why it failed.
+
+          Read from the log the notifier keeps beside its state
+          (`$AO_DATA/state/ntfr/deliveries/`, one file per day,
+          AO_NOTIFY_LOG names another directory, AO_NOTIFY_LOG_DAYS how
+          many days are kept); a fallback delivery names the channel it
+          stood in for, an escalation's the policy, the level and the
+          person.
+        parameters:
+          channel:
+            help: |-
+              Only this channel's; empty = every channel
+            type: string
+            value: NOTIFY_CHANNEL
+          failed:
+            help: |-
+              Only the failed deliveries
+            value: FAILED
+            possible_values:
+            - 'true'
+            - 'false'
+          since:
+            help: |-
+              How far back (`30m`, `24h`, `7d`)
+            type: string
+            value: SINCE
+            default: 24h
+          limit:
+            help: |-
+              At most this many, the newest
+            type: uint
+            value: LIMIT
+            default: '100'
+          json:
+            help: |-
+              JSON instead of text
+            value: JSON
+            possible_values:
+            - 'true'
+            - 'false'
+      failing-channels:
+        about: |-
+          The channels whose last deliveries failed: since when, how often
+          in a row, why
+        about_long: |-
+          The channels whose last deliveries failed: since when, how often
+          in a row, why.
+
+          A channel that failed AO_NOTIFY_FAILING_AFTER times in a row
+          (default 3) KEEPS FAILING — moni's platform watch opens the
+          problem `ntfr-channel-failing@<channel>` for it; its next good
+          delivery ends it.
+        parameters:
+          json:
+            help: |-
+              JSON instead of text
+            value: JSON
+            possible_values:
+            - 'true'
+            - 'false'
+      notices:
+        about: |-
+          The notices under an escalation policy: the level told, the
+          person, acknowledged by whom
+        parameters:
+          all:
+            help: |-
+              The resolved ones too (kept a week)
+            value: ALL
+            possible_values:
+            - 'true'
+            - 'false'
+          json:
+            help: |-
+              JSON instead of text
+            value: JSON
+            possible_values:
+            - 'true'
+            - 'false'
       tickets:
         about: |-
           The open tickets: which alert has which ticket in which service
@@ -320,8 +479,15 @@ commands:
             - events
             - channels
             - show config
+            - show on-call
+            - list deliveries
+            - list failing-channels
+            - list notices
             - list tickets
             - sync tickets
+            - sync acknowledgements
+            - acknowledge notice
+            - escalate notices
           name:
             help: |-
               The policy's name (the next version is written; a set
@@ -353,8 +519,22 @@ commands:
             type: string
             value: DESCRIPTION
         by_command:
+          acknowledge notice:
+            about: |-
+              Acknowledge the open notices of a dedup key: their escalation
+              stops
+            parameters:
+            - dedup-key
+            - by
+            - comment
+            - json
           channels:
             about: List the configured channels, calendars and default routes
+            parameters:
+            - json
+          escalate notices:
+            about: |-
+              Tell the next level of every notice nobody acknowledged in time
             parameters:
             - json
           events:
@@ -362,6 +542,29 @@ commands:
               The standard events a route names without a family, and the
               kinds the families raise for each
             parameters:
+            - json
+          list deliveries:
+            about: |-
+              The delivery log: one line per delivery — when, the event, the
+              route, the channel, ok or why it failed
+            parameters:
+            - channel
+            - failed
+            - since
+            - limit
+            - json
+          list failing-channels:
+            about: |-
+              The channels whose last deliveries failed: since when, how often
+              in a row, why
+            parameters:
+            - json
+          list notices:
+            about: |-
+              The notices under an escalation policy: the level told, the
+              person, acknowledged by whom
+            parameters:
+            - all
             - json
           list tickets:
             about: |-
@@ -404,6 +607,21 @@ commands:
             about: Where the central file and the state file are read from
             parameters:
             - json
+          show on-call:
+            about: |-
+              Who is on duty: the person each rota names now (or at --at), and
+              why
+            parameters:
+            - rota
+            - at
+            - json
+          sync acknowledgements:
+            about: |-
+              Read back what people did with the alerts in PagerDuty, Opsgenie
+              and Alertmanager
+            parameters:
+            - channel
+            - json
           sync tickets:
             about: |-
               Read the tickets of the open alerts back from the service desks
@@ -435,12 +653,79 @@ commands:
             possible_values:
             - 'true'
             - 'false'
+      on-call:
+        about: |-
+          Who is on duty: the person each rota names now (or at --at), and
+          why
+        parameters:
+          rota:
+            help: |-
+              The rota; empty = every rota
+            type: string
+            value: NOTIFY_ROTA
+          at:
+            help: |-
+              The moment asked about (RFC 3339); empty = now
+            type: string
+            value: AT
+          json:
+            help: |-
+              JSON instead of text
+            value: JSON
+            possible_values:
+            - 'true'
+            - 'false'
   sync:
     about: |-
       Sync: tickets (read back what a service desk made of the open
-      alerts)
+      alerts), acknowledgements (read back from PagerDuty, Opsgenie,
+      Alertmanager)
     compiled: true
     commands:
+      acknowledgements:
+        about: |-
+          Read back what people did with the alerts in PagerDuty, Opsgenie
+          and Alertmanager
+        about_long: |-
+          Read back what people did with the alerts in PagerDuty, Opsgenie
+          and Alertmanager.
+
+          For every alert a PagerDuty, Opsgenie or Alertmanager channel
+          holds open: its state there is read (PagerDuty: the incident's
+          status, with the channel's `api_token`; Opsgenie: the alert's
+          acknowledged and status; Alertmanager: a silence over the alert
+          counts as its acknowledgement) and kept on the alert. Once
+          acknowledged there, the notices of its dedup key stop escalating
+          and the AO problems it stands for are acknowledged — once —
+          with the tool and the person as the comment (`aoex moni
+          acknowledge problem`; AO_MONI_BIN names another binary). Run it
+          on a schedule (every minute). Only reads from the far end. Exit
+          1 when an alert could not be read or a problem not acknowledged.
+        parameters:
+          channel:
+            help: |-
+              The channel to read back; empty = every PagerDuty,
+              Opsgenie and Alertmanager channel
+            type: string
+            value: NOTIFY_CHANNEL
+          dry-run:
+            help: |-
+              true = a DRY RUN: the far end is read and what would be
+              acknowledged is shown — nothing acknowledged, nothing
+              kept
+            type: enum
+            value: DRY_RUN
+            default: 'false'
+            possible_values:
+            - 'true'
+            - 'false'
+          json:
+            help: |-
+              JSON instead of text
+            value: JSON
+            possible_values:
+            - 'true'
+            - 'false'
       tickets:
         about: Read the tickets of the open alerts back from the service desks
         about_long: |-

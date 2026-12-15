@@ -209,7 +209,7 @@ pub(crate) fn alertmanager(a: &Alertmanager, ev: &Event, st: &mut State) -> Resu
     }
     let got = r.send()?;
     match ev.action {
-        Action::Trigger => st.set_open(&name, &key, Open { severity: ev.severity, id: None, at: now.timestamp(), members: Vec::new(), ..Default::default() }),
+        Action::Trigger => st.set_open(&name, &key, Open { severity: ev.severity, id: None, at: now.timestamp(), members: Some(ev.subject()).filter(|s| !s.is_empty()).into_iter().collect(), ..Default::default() }),
         Action::Resolve => {
             st.close(&name, &key);
         }
@@ -232,7 +232,7 @@ mod tests {
     fn pagerduty_triggers_and_resolves_by_the_dedup_key() {
         let m = Mock::start(vec![(202, r#"{"status":"success"}"#.into())]);
         std::env::set_var("AO_NOTIFY_TEST_PD", "R0UT");
-        let c = Channel::Pagerduty(Pagerduty { routing_key: "env:AO_NOTIFY_TEST_PD".into(), url: Some(m.url("/v2/enqueue")), timeout_secs: Some(5), retries: None });
+        let c = Channel::Pagerduty(Pagerduty { routing_key: "env:AO_NOTIFY_TEST_PD".into(), url: Some(m.url("/v2/enqueue")), api_token: None, api_url: None, timeout_secs: Some(5), retries: None });
         assert_eq!(send(&c, &ev()).unwrap(), "http 202 triggered wfen.run:r1");
         let v = m.last().json();
         assert_eq!((v["routing_key"].as_str(), v["event_action"].as_str(), v["payload"]["severity"].as_str()), (Some("R0UT"), Some("trigger"), Some("error")));
@@ -249,7 +249,7 @@ mod tests {
     fn opsgenie_creates_and_closes_by_alias_with_a_genie_key() {
         let m = Mock::start(vec![(202, r#"{"result":"Request will be processed","requestId":"q1"}"#.into())]);
         std::env::set_var("AO_NOTIFY_TEST_OG", "k-1");
-        let o = Opsgenie { api_key: "env:AO_NOTIFY_TEST_OG".into(), flavor: OpsFlavor::Opsgenie, url: Some(m.base()), teams: vec!["ops".into()], tags: vec!["ao".into()], timeout_secs: Some(5), retries: None };
+        let o = Opsgenie { api_key: "env:AO_NOTIFY_TEST_OG".into(), flavor: OpsFlavor::Opsgenie, url: Some(m.base()), cloud_id: None, api_user: None, api_token: None, api_url: None, teams: vec!["ops".into()], tags: vec!["ao".into()], timeout_secs: Some(5), retries: None };
         let c = Channel::Opsgenie(o.clone());
         assert_eq!(send(&c, &ev()).unwrap(), "http 202 created wfen.run:r1 q1");
         let g = m.last();

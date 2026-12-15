@@ -51,11 +51,36 @@ pub struct State {
     /// `<channel>|<dedup key>` → the open alert
     #[serde(default)]
     pub open: BTreeMap<String, Open>,
+    /// channel → its failures in a row (a channel that delivers again leaves)
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub failing: BTreeMap<String, Failing>,
+    /// `<policy>|<dedup key>` → the notice under an escalation policy
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub notices: BTreeMap<String, crate::rota::Notice>,
     #[serde(skip)]
     pub dirty: bool,
     /// where the state file lies, when it was read from one
     #[serde(skip)]
     pub dir: Option<PathBuf>,
+}
+
+/// A channel's failures in a row.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+pub struct Failing {
+    /// unix seconds of the first failure of the row
+    pub since: i64,
+    pub count: u32,
+    /// unix seconds of the last
+    pub last: i64,
+    /// why the last one failed
+    pub detail: String,
+}
+
+/// How many failures in a row make a channel one that KEEPS FAILING
+/// (`AO_NOTIFY_FAILING_AFTER`, default 3): moni's platform watch opens a
+/// problem for it (`ntfr-channel-failing@<channel>`).
+pub fn failing_after() -> u32 {
+    std::env::var("AO_NOTIFY_FAILING_AFTER").ok().and_then(|v| v.trim().parse().ok()).filter(|n: &u32| *n > 0).unwrap_or(3)
 }
 
 /// The state file: `AO_NOTIFY_STATE`, else
@@ -94,6 +119,40 @@ impl State {
         o
     }
 
+    /// Count the deliveries into the channels' failure rows.
+    pub fn account(&mut self, ds: &[crate::Delivery], now: i64) {
+        for d in ds {
+            if d.ok {
+                if self.failing.remove(&d.channel).is_some() {
+                    self.dirty = true;
+                }
+            } else if d.kind != "?" && d.kind != "routes" {
+                let f = self.failing.entry(d.channel.clone()).or_insert_with(|| Failing { since: now, ..Default::default() });
+                f.count += 1;
+                f.last = now;
+                f.detail = d.detail.chars().take(300).collect();
+                self.dirty = true;
+            }
+        }
+    }
+
+    /// Does the channel keep failing (`failing_after` failures in a row)?
+    pub fn keeps_failing(&self, channel: &str) -> bool {
+        self.failing.get(channel).is_some_and(|f| f.count >= failing_after())
+    }
+
+    /// Acknowledge the open notices of a dedup key (every policy); the keys
+    /// acknowledged now — one already acknowledged keeps its first.
+    pub fn acknowledge(&mut self, dedup: &str, by: &str, via: &str, comment: &str, now: i64) -> Vec<String> {
+        let mut out = Vec::new();
+        for (k, n) in self.notices.iter_mut().filter(|(_, n)| n.dedup_key == dedup && n.open() && n.acked.is_none()) {
+            n.acked = Some(crate::rota::Ack { by: by.into(), at: now, via: via.into(), comment: comment.into() });
+            out.push(k.clone());
+        }
+        self.dirty |= !out.is_empty();
+        out
+    }
+
     /// May the route send `key` at `now` (seconds), given its window? A
     /// yes records the sending.
     pub fn throttle(&mut self, route: &str, key: &str, window_secs: i64, now: i64) -> Result<(), i64> {
@@ -115,6 +174,10 @@ impl State {
             let oldest = self.sent.iter().min_by_key(|(_, t)| **t).map(|(k, _)| k.clone()).unwrap_or_default();
             self.sent.remove(&oldest);
         }
+        // a resolved notice is kept a week, to be shown
+        let before = self.notices.len();
+        self.notices.retain(|_, n| n.resolved.is_none_or(|r| now - r < 86_400 * 7));
+        self.dirty |= before != self.notices.len();
         while self.open.len() > KEEP {
             let oldest = self.open.iter().min_by_key(|(_, o)| o.at).map(|(k, _)| k.clone()).unwrap_or_default();
             self.open.remove(&oldest);

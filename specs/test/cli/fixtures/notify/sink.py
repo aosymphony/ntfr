@@ -6,6 +6,12 @@ serves until killed. Standard library only.
 
     sink.py smtp PORTFILE OUTDIR
     sink.py http PORTFILE OUTDIR
+
+The HTTP sink also stands in for the READ-BACK endpoints of the on-call
+tools (`aoex ntfr sync acknowledgements`): a GET of a PagerDuty incident
+list, an Opsgenie alert, an Alertmanager alert list or silence is answered
+with the alert ACKNOWLEDGED (by "Alice" / "bob"), in each API's documented
+shape; every GET is kept like a POST.
 """
 import http.server
 import os
@@ -69,6 +75,39 @@ class Http(http.server.BaseHTTPRequestHandler):
         self.send_header("Content-Length", "2")
         self.end_headers()
         self.wfile.write(b"ok")
+
+    def do_GET(self) -> None:
+        auth = self.headers.get("Authorization", "")
+        keep((f"GET path: {self.path}\nauthorization: {auth}\n\n").encode(), "get")
+        from urllib.parse import unquote, urlparse, parse_qs
+        u = urlparse(self.path)
+        q = parse_qs(u.query)
+        if u.path.endswith("/incidents"):
+            # PagerDuty REST API v2, List incidents
+            body = {"incidents": [{"id": "PQ1", "status": "acknowledged", "incident_key": q.get("incident_key", [""])[0],
+                                   "acknowledgements": [{"at": "2026-12-15T10:05:00Z", "acknowledger": {"summary": "Alice", "type": "user_reference"}}]}]}
+        elif "/v2/alerts/" in u.path:
+            # Opsgenie Alert API, Get alert (by alias)
+            body = {"data": {"id": "og-1", "status": "open", "acknowledged": True, "report": {"acknowledgedBy": "Alice"}}}
+        elif u.path.endswith("/api/v2/alerts"):
+            # Alertmanager API v2, GET /alerts?filter=dedup_key="…"
+            f = unquote(q.get("filter", [""])[0])
+            key = f.split("=", 1)[1].strip('"') if "=" in f else ""
+            body = [{"labels": {"dedup_key": key}, "fingerprint": "fp1", "status": {"state": "suppressed", "silencedBy": ["s-1"], "inhibitedBy": []}}]
+        elif "/api/v2/silence/" in u.path:
+            body = {"id": "s-1", "createdBy": "bob", "comment": "on it"}
+        else:
+            self.send_response(404)
+            self.send_header("Content-Length", "0")
+            self.end_headers()
+            return
+        import json
+        data = json.dumps(body).encode()
+        self.send_response(200)
+        self.send_header("Content-Type", "application/json")
+        self.send_header("Content-Length", str(len(data)))
+        self.end_headers()
+        self.wfile.write(data)
 
     def log_message(self, *a) -> None:  # quiet
         pass

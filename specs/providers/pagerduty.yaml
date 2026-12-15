@@ -17,7 +17,7 @@ contributes:
     name: pagerduty
     load: builtin
     crate: ntfr-lib
-    operations: [send, resolve, test]
+    operations: [send, resolve, sync, test]
     edition: tiny
     state: partial
-    note: "`kind = \"pagerduty\"` — the Events API v2: trigger, and resolve by the dedup key; proven against a local mock server in the unit tests only — its real endpoint is not free and local"
+    note: "`kind = \"pagerduty\"` — the Events API v2: trigger, and resolve by the dedup key; the acknowledgement read back by the REST API v2 (List incidents by incident_key, with `api_token`); proven against a local mock server in the unit tests only — its real endpoint is not free and local"

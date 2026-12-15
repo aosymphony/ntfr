@@ -1,0 +1,30 @@
+.ie \n(.g .ds Aq \(aq
+.el .ds Aq '
+.TH aoex-ntfr-list-deliveries 1  "aoex-ntfr-list-deliveries " 
+.SH NAME
+aoex\-ntfr\-list\-deliveries \- The delivery log: one line per delivery — when, the event, the route, the channel, ok or why it failed
+.SH SYNOPSIS
+\fBaoex\-ntfr\-list\-deliveries\fR [\fB\-\-channel\fR] [\fB\-\-failed\fR] [\fB\-\-since\fR] [\fB\-\-limit\fR] [\fB\-\-json\fR] [\fB\-h\fR|\fB\-\-help\fR] 
+.SH DESCRIPTION
+The delivery log: one line per delivery — when, the event, the route, the channel, ok or why it failed.
+.PP
+Read from the log the notifier keeps beside its state (`$AO_DATA/state/ntfr/deliveries/`, one file per day, AO_NOTIFY_LOG names another directory, AO_NOTIFY_LOG_DAYS how many days are kept); a fallback delivery names the channel it stood in for, an escalation\*(Aqs the policy, the level and the person.
+.SH OPTIONS
+.TP
+\fB\-\-channel\fR \fI<NOTIFY_CHANNEL>\fR
+Only this channel\*(Aqs; empty = every channel
+.TP
+\fB\-\-failed\fR
+Only the failed deliveries
+.TP
+\fB\-\-since\fR \fI<SINCE>\fR [default: 24h]
+How far back (`30m`, `24h`, `7d`)
+.TP
+\fB\-\-limit\fR \fI<LIMIT>\fR [default: 100]
+At most this many, the newest
+.TP
+\fB\-\-json\fR
+JSON instead of text
+.TP
+\fB\-h\fR, \fB\-\-help\fR
+Print help (see a summary with \*(Aq\-h\*(Aq)

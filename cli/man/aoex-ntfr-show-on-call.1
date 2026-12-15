@@ -1,0 +1,22 @@
+.ie \n(.g .ds Aq \(aq
+.el .ds Aq '
+.TH aoex-ntfr-show-on-call 1  "aoex-ntfr-show-on-call " 
+.SH NAME
+aoex\-ntfr\-show\-on\-call \- Who is on duty: the person each rota names now (or at \-\-at), and why
+.SH SYNOPSIS
+\fBaoex\-ntfr\-show\-on\-call\fR [\fB\-\-rota\fR] [\fB\-\-at\fR] [\fB\-\-json\fR] [\fB\-h\fR|\fB\-\-help\fR] 
+.SH DESCRIPTION
+Who is on duty: the person each rota names now (or at \-\-at), and why
+.SH OPTIONS
+.TP
+\fB\-\-rota\fR \fI<NOTIFY_ROTA>\fR
+The rota; empty = every rota
+.TP
+\fB\-\-at\fR \fI<AT>\fR
+The moment asked about (RFC 3339); empty = now
+.TP
+\fB\-\-json\fR
+JSON instead of text
+.TP
+\fB\-h\fR, \fB\-\-help\fR
+Print help

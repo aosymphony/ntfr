@@ -24,11 +24,14 @@ topic: configs
 |---|---|---|
 | `AO_NOTIFY_CONFIG` | `$AO_HOME/config/ntfr/notify.toml` | the central file (also `--notify-config`) |
 | `AO_NOTIFY_STATE` | `$AO_DATA/state/ntfr/notify-state.json` | the state file |
+| `AO_NOTIFY_LOG` | `deliveries/` beside the state file | the directory of the delivery log |
+| `AO_NOTIFY_LOG_DAYS` | `30` | how many days of the delivery log are kept |
+| `AO_NOTIFY_FAILING_AFTER` | `3` | failures in a row after which a channel KEEPS FAILING (`list failing-channels`, moni's `ntfr-channel-failing@<channel>`) |
 | `AO_NOTIFY_ROUTES_DIR` | unset | a directory of family route files, `<dir>/<family>/notify.toml`, instead of the place next to the central file (tests) |
 | `AO_HOME` | `/appl/ao` | the installation root |
 | `AO_DATA` | `/dat/ao` | the data root (state; the parameter policies) |
 | `AO_IFSV_BIN` | `aoex-ifsv` | the ifsv binary of an `ifsv` channel with `via = cli` |
-| `AO_MONI_BIN` | `aoex-moni` | the moni binary `sync tickets` acknowledges an AO problem through |
+| `AO_MONI_BIN` | `aoex-moni` | the moni binary `sync tickets` and `sync acknowledgements` acknowledge an AO problem through |
 | `AO_NODE` | the kernel's host name | the host named in a message |
 | the `env:NAME` of a channel | — | the secret or URL that channel reads (`AO_NOTIFY_PD_KEY`, `AO_NOTIFY_SLACK_URL`, … — names the operator chooses) |
 
@@ -46,6 +49,8 @@ ntfr reads no `AO_NTFR_*` variable.
 | What | Where |
 |---|---|
 | throttles and open alerts (incident ids, the opening severity, a ServiceNow ticket's number and state) | `$AO_DATA/state/ntfr/notify-state.json` |
+| the channels' failures in a row, the notices under an escalation policy (kept a week after their resolution) | the state file |
+| the delivery log: one JSON line per delivery, one file per UTC day | `$AO_DATA/state/ntfr/deliveries/deliveries-YYYY-MM-DD.jsonl` |
 | the lock that serialises writers | `notify-state.lock`, next to the state file |
 | parameter policies | `$AO_DATA/ntfr/policies/` ([`policies.md`](policies.md)) |
 

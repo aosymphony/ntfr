@@ -58,10 +58,20 @@ enum Top {
         #[command(subcommand)]
         cmd: ListCmd,
     },
-    /// Sync: tickets (read back what a service desk made of the open alerts).
+    /// Sync: tickets (read back what a service desk made of the open alerts), acknowledgements (read back from PagerDuty, Opsgenie, Alertmanager).
     Sync {
         #[command(subcommand)]
         cmd: SyncCmd,
+    },
+    /// Acknowledge: notice (stop the escalation of a notification).
+    Acknowledge {
+        #[command(subcommand)]
+        cmd: AckCmd,
+    },
+    /// Escalate: notices (tell the next level of the notices nobody acknowledged).
+    Escalate {
+        #[command(subcommand)]
+        cmd: EscalateCmd,
     },
     /// Write the man pages (`aoex-ntfr.1`, `aoex-ntfr-<verb>.1`).
     #[command(hide = true)]
@@ -85,10 +95,109 @@ enum ShowCmd {
         #[arg(long)]
         json: bool,
     },
+    /// Who is on duty: the person each rota names now (or at --at), and why.
+    #[command(name = "on-call")]
+    OnCall {
+        /// The rota; empty = every rota.
+        #[arg(long, value_name = "NOTIFY_ROTA")]
+        rota: Option<String>,
+        /// The moment asked about (RFC 3339); empty = now.
+        #[arg(long, value_name = "AT")]
+        at: Option<String>,
+        /// JSON instead of text.
+        #[arg(long)]
+        json: bool,
+    },
+}
+
+#[derive(Subcommand)]
+enum AckCmd {
+    /// Acknowledge the open notices of a dedup key: their escalation stops.
+    ///
+    /// Every open notice of the dedup key (every escalation policy) is
+    /// marked acknowledged with who and when; the next levels are not told.
+    /// Exit 1 when no open notice has the key.
+    Notice {
+        /// The notification's dedup key (`moni.problem:disk/h1`; `aoex ntfr list notices` shows them).
+        #[arg(long = "dedup-key", value_name = "DEDUP_KEY")]
+        dedup_key: String,
+        /// Who acknowledges; empty = the calling account.
+        #[arg(long, value_name = "BY")]
+        by: Option<String>,
+        /// A comment kept with the acknowledgement; empty = none.
+        #[arg(long, value_name = "COMMENT", default_value = "")]
+        comment: String,
+        /// JSON instead of text.
+        #[arg(long)]
+        json: bool,
+    },
+}
+
+#[derive(Subcommand)]
+enum EscalateCmd {
+    /// Tell the next level of every notice nobody acknowledged in time.
+    ///
+    /// For every open, unacknowledged notice whose next level's `after` has
+    /// passed since it opened: that level is told (the person on duty in its
+    /// rota, or its channels), once. Run it on a schedule (every minute).
+    /// Exit 1 when a level could not be told.
+    Notices {
+        /// true = a DRY RUN: the levels due are shown — nothing sent, nothing kept.
+        #[arg(long = "dry-run", value_name = "DRY_RUN", num_args = 0..=1, default_missing_value = "true",
+              action = clap::ArgAction::Set, default_value_t = false)]
+        dry_run: bool,
+        /// JSON instead of text.
+        #[arg(long)]
+        json: bool,
+    },
 }
 
 #[derive(Subcommand)]
 enum ListCmd {
+    /// The delivery log: one line per delivery — when, the event, the route, the channel, ok or why it failed.
+    ///
+    /// Read from the log the notifier keeps beside its state
+    /// (`$AO_DATA/state/ntfr/deliveries/`, one file per day, AO_NOTIFY_LOG
+    /// names another directory, AO_NOTIFY_LOG_DAYS how many days are kept);
+    /// a fallback delivery names the channel it stood in for, an
+    /// escalation's the policy, the level and the person.
+    Deliveries {
+        /// Only this channel's; empty = every channel.
+        #[arg(long = "channel", value_name = "NOTIFY_CHANNEL")]
+        channel: Option<String>,
+        /// Only the failed deliveries.
+        #[arg(long)]
+        failed: bool,
+        /// How far back (`30m`, `24h`, `7d`).
+        #[arg(long, value_name = "SINCE", default_value = "24h")]
+        since: String,
+        /// At most this many, the newest.
+        #[arg(long, value_name = "LIMIT", default_value_t = 100)]
+        limit: usize,
+        /// JSON instead of text.
+        #[arg(long)]
+        json: bool,
+    },
+    /// The channels whose last deliveries failed: since when, how often in a row, why.
+    ///
+    /// A channel that failed AO_NOTIFY_FAILING_AFTER times in a row (default
+    /// 3) KEEPS FAILING — moni's platform watch opens the problem
+    /// `ntfr-channel-failing@<channel>` for it; its next good delivery ends it.
+    #[command(name = "failing-channels")]
+    FailingChannels {
+        /// JSON instead of text.
+        #[arg(long)]
+        json: bool,
+    },
+    /// The notices under an escalation policy: the level told, the person, acknowledged by whom.
+    Notices {
+        /// The resolved ones too (kept a week).
+        #[arg(long)]
+        all: bool,
+        /// JSON instead of text.
+        #[arg(long)]
+        json: bool,
+    },
     /// The open tickets: which alert has which ticket in which service desk.
     ///
     /// Read from the notifier's state, as the last delivery or `sync tickets`
@@ -120,6 +229,31 @@ enum SyncCmd {
         #[arg(long = "channel", value_name = "NOTIFY_CHANNEL")]
         channel: Option<String>,
         /// true = a DRY RUN: the service desk is read and what would be
+        /// acknowledged is shown — nothing acknowledged, nothing kept.
+        #[arg(long = "dry-run", value_name = "DRY_RUN", num_args = 0..=1, default_missing_value = "true",
+              action = clap::ArgAction::Set, default_value_t = false)]
+        dry_run: bool,
+        /// JSON instead of text.
+        #[arg(long)]
+        json: bool,
+    },
+    /// Read back what people did with the alerts in PagerDuty, Opsgenie and Alertmanager.
+    ///
+    /// For every alert a PagerDuty, Opsgenie or Alertmanager channel holds
+    /// open: its state there is read (PagerDuty: the incident's status, with
+    /// the channel's `api_token`; Opsgenie: the alert's acknowledged and
+    /// status; Alertmanager: a silence over the alert counts as its
+    /// acknowledgement) and kept on the alert. Once acknowledged there, the
+    /// notices of its dedup key stop escalating and the AO problems it stands
+    /// for are acknowledged — once — with the tool and the person as the
+    /// comment (`aoex moni acknowledge problem`; AO_MONI_BIN names another
+    /// binary). Run it on a schedule (every minute). Only reads from the far
+    /// end. Exit 1 when an alert could not be read or a problem not acknowledged.
+    Acknowledgements {
+        /// The channel to read back; empty = every PagerDuty, Opsgenie and Alertmanager channel.
+        #[arg(long = "channel", value_name = "NOTIFY_CHANNEL")]
+        channel: Option<String>,
+        /// true = a DRY RUN: the far end is read and what would be
         /// acknowledged is shown — nothing acknowledged, nothing kept.
         #[arg(long = "dry-run", value_name = "DRY_RUN", num_args = 0..=1, default_missing_value = "true",
               action = clap::ArgAction::Set, default_value_t = false)]
@@ -315,6 +449,13 @@ fn run(cli: Cli) -> Result<ExitCode, String> {
         Top::Show { cmd: ShowCmd::Config { json } } => config_show(&path, json),
         Top::List { cmd: ListCmd::Tickets { channel, json } } => list_tickets(&path, channel.as_deref(), json),
         Top::Sync { cmd: SyncCmd::Tickets { channel, dry_run, json } } => sync_tickets(&path, channel.as_deref(), dry_run, json),
+        Top::Sync { cmd: SyncCmd::Acknowledgements { channel, dry_run, json } } => sync_acks(&path, channel.as_deref(), dry_run, json),
+        Top::List { cmd: ListCmd::Deliveries { channel, failed, since, limit, json } } => list_deliveries(channel.as_deref(), failed, &since, limit, json),
+        Top::List { cmd: ListCmd::FailingChannels { json } } => failing_channels(json),
+        Top::List { cmd: ListCmd::Notices { all, json } } => list_notices(all, json),
+        Top::Show { cmd: ShowCmd::OnCall { rota, at, json } } => on_call(&path, rota.as_deref(), at.as_deref(), json),
+        Top::Acknowledge { cmd: AckCmd::Notice { dedup_key, by, comment, json } } => ack_notice(&dedup_key, by.as_deref(), &comment, json),
+        Top::Escalate { cmd: EscalateCmd::Notices { dry_run, json } } => escalate(&path, dry_run, json),
         Top::GenMan { out } => gen_man(&out).map(|_| ExitCode::SUCCESS),
         Top::GenSpecsCli { out } => gen_specs_cli(&out).map(|_| ExitCode::SUCCESS),
         Top::Notify(NotifyCmd::Channels { json }) => channels(&path, json),
@@ -583,6 +724,182 @@ fn sync_tickets(path: &Path, channel: Option<&str>, dry_run: bool, json: bool) -
         }
         for r in &rows {
             println!("{:<10} {:<36} {:<14} {:<28} {:<18} {}", r.channel, r.key, r.number.as_deref().unwrap_or("—"), r.state.as_deref().unwrap_or("—"), r.action, r.detail);
+        }
+    }
+    Ok(if failed { ExitCode::from(1) } else { ExitCode::SUCCESS })
+}
+
+fn ts(t: i64) -> String {
+    chrono::DateTime::from_timestamp(t, 0).map(|t| t.to_rfc3339_opts(chrono::SecondsFormat::Secs, true)).unwrap_or_default()
+}
+
+/// The calling account (`--by` absent).
+fn caller() -> String {
+    std::env::var("USER").or_else(|_| std::env::var("LOGNAME")).unwrap_or_else(|_| "?".into())
+}
+
+/// `list deliveries`: the log, newest last.
+fn list_deliveries(channel: Option<&str>, failed: bool, since: &str, limit: usize, json: bool) -> Result<ExitCode, String> {
+    let back = ntfr_lib::routes::duration_secs(since).map_err(|e| e.replace("throttle", "--since"))?;
+    let dir = ntfr_lib::log::dir_of(&ntfr_lib::state::path());
+    let mut recs: Vec<_> = ntfr_lib::log::read(&dir, chrono::Utc::now().timestamp() - back)?.into_iter().filter(|r| channel.is_none_or(|c| c == r.channel) && (!failed || !r.ok)).collect();
+    let skip = recs.len().saturating_sub(limit);
+    recs.drain(..skip);
+    if json {
+        println!("{}", json!({ "log": dir, "deliveries": recs }));
+    } else if recs.is_empty() {
+        println!("no deliveries since {since} ({})", dir.display());
+    } else {
+        for r in &recs {
+            let how = match (&r.fallback_for, &r.escalation) {
+                (Some(f), _) => format!(" (fallback for {f})"),
+                (_, Some(p)) => format!(" (escalation {p} level {}{})", r.level.unwrap_or(0), r.person.as_deref().map(|p| format!(", {p}")).unwrap_or_default()),
+                _ => String::new(),
+            };
+            println!("{} {:<24} {:<16} {:<14} {}  {}{how}", r.at, r.event, r.route.as_deref().unwrap_or("—"), r.channel, if r.ok { "ok    " } else { "FAILED" }, r.detail);
+        }
+    }
+    Ok(ExitCode::SUCCESS)
+}
+
+/// `list failing-channels`.
+fn failing_channels(json: bool) -> Result<ExitCode, String> {
+    let st = ntfr_lib::State::read(&ntfr_lib::state::path());
+    let after = ntfr_lib::state::failing_after();
+    let rows: Vec<Value> = st.failing.iter().map(|(c, f)| json!({ "channel": c, "since": ts(f.since), "failures": f.count, "last": ts(f.last), "detail": f.detail, "keeps_failing": f.count >= after })).collect();
+    if json {
+        println!("{}", json!({ "failing_after": after, "channels": rows }));
+    } else if rows.is_empty() {
+        println!("no channel is failing");
+    } else {
+        for r in &rows {
+            println!("{:<16} {} failure(s) in a row since {}{}  {}", r["channel"].as_str().unwrap_or(""), r["failures"], r["since"].as_str().unwrap_or(""), if r["keeps_failing"] == true { " — KEEPS FAILING" } else { "" }, r["detail"].as_str().unwrap_or(""));
+        }
+    }
+    Ok(ExitCode::SUCCESS)
+}
+
+fn notice_json(n: &ntfr_lib::rota::Notice) -> Value {
+    let told: Vec<Value> = n.told.iter().map(|(l, t)| json!({ "level": l, "at": ts(t.at), "person": t.person, "channels": t.channels })).collect();
+    json!({
+        "policy": n.policy, "dedup_key": n.dedup_key, "route": n.route, "event": n.event["event"], "title": n.event["title"],
+        "opened": ts(n.opened), "level": n.level(), "told": told,
+        "acknowledged": n.acked.as_ref().map(|a| json!({ "by": a.by, "at": ts(a.at), "via": a.via, "comment": a.comment })),
+        "resolved": n.resolved.map(ts),
+    })
+}
+
+/// `list notices`.
+fn list_notices(all: bool, json: bool) -> Result<ExitCode, String> {
+    let st = ntfr_lib::State::read(&ntfr_lib::state::path());
+    let rows: Vec<Value> = st.notices.values().filter(|n| all || n.open()).map(notice_json).collect();
+    if json {
+        println!("{}", json!({ "notices": rows }));
+    } else if rows.is_empty() {
+        println!("no {}notices", if all { "" } else { "open " });
+    } else {
+        for r in &rows {
+            let ack = r["acknowledged"].as_object().map(|a| format!("acknowledged by {} via {}", a["by"].as_str().unwrap_or(""), a["via"].as_str().unwrap_or(""))).unwrap_or_else(|| "NOT ACKNOWLEDGED".into());
+            let state = if r["resolved"].is_null() { ack } else { format!("resolved {}", r["resolved"].as_str().unwrap_or("")) };
+            println!("{:<8} level {} {:<32} {:<20} {state}  {}", r["policy"].as_str().unwrap_or(""), r["level"], r["dedup_key"].as_str().unwrap_or(""), r["opened"].as_str().unwrap_or(""), r["title"].as_str().unwrap_or(""));
+        }
+    }
+    Ok(ExitCode::SUCCESS)
+}
+
+/// `acknowledge notice`.
+fn ack_notice(key: &str, by: Option<&str>, comment: &str, json: bool) -> Result<ExitCode, String> {
+    let by = by.map(str::to_string).unwrap_or_else(caller);
+    let now = chrono::Utc::now().timestamp();
+    let (keys, p) = ntfr_lib::state::with(&ntfr_lib::state::path(), now, |st| st.acknowledge(key, &by, "cli", comment, now));
+    if let Some(p) = p {
+        return Err(p);
+    }
+    if json {
+        println!("{}", json!({ "dedup_key": key, "by": by, "acknowledged": keys }));
+    } else if keys.is_empty() {
+        println!("no open, unacknowledged notice has the dedup key {key}");
+    } else {
+        println!("acknowledged by {by}: {}", keys.join(", "));
+    }
+    Ok(if keys.is_empty() { ExitCode::from(1) } else { ExitCode::SUCCESS })
+}
+
+/// `show on-call`.
+fn on_call(path: &Path, rota: Option<&str>, at: Option<&str>, json: bool) -> Result<ExitCode, String> {
+    let cfg = load(path)?;
+    let at = match at {
+        Some(a) => chrono::DateTime::parse_from_rfc3339(a).map_err(|e| format!("--at {a}: {e} (RFC 3339)"))?.with_timezone(&chrono::Utc),
+        None => chrono::Utc::now(),
+    };
+    if let Some(r) = rota.filter(|r| !cfg.rota.contains_key(*r)) {
+        return Err(format!("--rota {r}: no rota `{r}` in {}", path.display()));
+    }
+    let mut rows = Vec::new();
+    for (name, r) in cfg.rota.iter().filter(|(n, _)| rota.is_none_or(|x| x == *n)) {
+        let row = match r.on_duty(at) {
+            Ok((who, why)) => json!({ "rota": name, "on_duty": who, "why": why, "channels": cfg.person.get(&who).map(|p| p.channels.clone()).unwrap_or_default(), "turn": r.turn.word(), "timezone": r.timezone }),
+            Err(e) => json!({ "rota": name, "error": e }),
+        };
+        rows.push(row);
+    }
+    if json {
+        println!("{}", json!({ "at": at.to_rfc3339_opts(chrono::SecondsFormat::Secs, true), "rotas": rows }));
+    } else if rows.is_empty() {
+        println!("no rotas in {}", path.display());
+    } else {
+        for r in &rows {
+            match r["error"].as_str() {
+                Some(e) => println!("{:<12} ERROR {e}", r["rota"].as_str().unwrap_or("")),
+                None => println!("{:<12} {:<12} {:<34} {}", r["rota"].as_str().unwrap_or(""), r["on_duty"].as_str().unwrap_or(""), r["why"].as_str().unwrap_or(""), r["channels"].as_array().map(|c| c.iter().filter_map(Value::as_str).collect::<Vec<_>>().join(", ")).unwrap_or_default()),
+            }
+        }
+    }
+    Ok(ExitCode::SUCCESS)
+}
+
+/// `escalate notices`.
+fn escalate(path: &Path, dry_run: bool, json: bool) -> Result<ExitCode, String> {
+    let cfg = load(path)?;
+    let rows = ntfr_lib::rota::escalate(&cfg, &ntfr_lib::state::path(), chrono::Utc::now(), dry_run);
+    let failed = rows.iter().any(|r| r.action == "error" || r.detail.contains("FAILED"));
+    if json {
+        println!("{}", json!({ "dry_run": dry_run, "escalated": rows, "ok": !failed }));
+    } else if rows.is_empty() {
+        println!("no notice is due{}", if dry_run { " (dry run)" } else { "" });
+    } else {
+        for r in &rows {
+            println!("{:<8} {:<32} level {} {:<10} {:<16} {}  {}", r.policy, r.dedup_key, r.level, r.person.as_deref().unwrap_or("—"), r.action, r.channels.join(", "), r.detail);
+        }
+    }
+    Ok(if failed { ExitCode::from(1) } else { ExitCode::SUCCESS })
+}
+
+/// `sync acknowledgements`.
+fn sync_acks(path: &Path, channel: Option<&str>, dry_run: bool, json: bool) -> Result<ExitCode, String> {
+    let cfg = load(path)?;
+    if let Some(c) = channel {
+        match cfg.channel.get(c) {
+            Some(ntfr_lib::Channel::Pagerduty(_) | ntfr_lib::Channel::Opsgenie(_) | ntfr_lib::Channel::Alertmanager(_)) => {}
+            Some(other) => return Err(format!("--channel {c}: a {} channel — read back are pagerduty, opsgenie and alertmanager", other.kind())),
+            None => return Err(format!("--channel {c}: no channel `{c}` in {}", path.display())),
+        }
+    }
+    let st_path = ntfr_lib::state::path();
+    let now = chrono::Utc::now().timestamp();
+    let ack = &ntfr_lib::desk::moni_acknowledge;
+    let rows = if dry_run { ntfr_lib::ackback::sync(&cfg, &mut ntfr_lib::State::read(&st_path), channel, true, ack, now) } else { ntfr_lib::state::with(&st_path, now, |st| ntfr_lib::ackback::sync(&cfg, st, channel, false, ack, now)).0 };
+    let failed = rows.iter().any(|r| r.action == "error");
+    if json {
+        println!("{}", json!({ "dry_run": dry_run, "alerts": rows, "ok": !failed }));
+    } else if rows.is_empty() {
+        println!("no open alerts in PagerDuty, Opsgenie or Alertmanager channels{}", if dry_run { " (dry run)" } else { "" });
+    } else {
+        if dry_run {
+            println!("DRY RUN — nothing acknowledged, nothing kept");
+        }
+        for r in &rows {
+            println!("{:<10} {:<36} {:<14} {:<12} {:<18} {}", r.channel, r.key, r.state.as_deref().unwrap_or("—"), r.by.as_deref().unwrap_or("—"), r.action, r.detail);
         }
     }
     Ok(if failed { ExitCode::from(1) } else { ExitCode::SUCCESS })
