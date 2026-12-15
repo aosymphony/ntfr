@@ -35,14 +35,7 @@ The rule and the table: ao `docs/md/commands.md`, "The command groups".
 | Object | Commands |
 |---|---|
 | acknowledgements (1) | `sync acknowledgements` |
-| tickets (1) | `show on-call` | who is on duty in each rota now (or at `--at`), why (the turn or an override), and the person's channels ([`notifications.md`](notifications.md) "On call and escalation") | `--rota` (empty = every rota), `--at RFC3339` (empty = now), `--json` |
-| `list deliveries` | the delivery log: when, the event, the route, the channel, ok or why it failed; a fallback names the channel it stood in for, an escalation the policy, level and person | `--channel` (empty = every one), `--failed`, `--since` (default `24h`), `--limit` (default 100), `--json` |
-| `list failing-channels` | the channels whose last deliveries failed: since when, how many in a row, why; `KEEPS FAILING` from `AO_NOTIFY_FAILING_AFTER` failures (default 3) | `--json` |
-| `list notices` | the notices under an escalation policy: the level told, the person, who acknowledged through what | `--all` (the resolved ones too), `--json` |
-| `acknowledge notice` | the open notices of a dedup key acknowledged: their escalation stops | `--dedup-key` (required), `--by` (empty = the calling account), `--comment`, `--json` |
-| `escalate notices` | every unacknowledged notice whose next level is due is sent to that level, once (on a schedule, every minute) | `--dry-run`, `--json` |
-| `sync acknowledgements` | the open alerts of PagerDuty, Opsgenie and Alertmanager channels read back: an acknowledgement there stops the notices and acknowledges the AO problems once | `--channel` (empty = every such channel), `--dry-run`, `--json` |
-| `sync tickets` |
+| tickets (1) | `sync tickets` |
 
 ### Move data (1) — content in or out
 
