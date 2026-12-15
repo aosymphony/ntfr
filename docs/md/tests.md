@@ -17,7 +17,7 @@ The gate `check-command-tests` reads the same model; the rules are in [`command-
 | CLI scenarios, tier journey | `specs/test/cli/scenarios.tab` | 3 |
 | CLI scenarios, tier journey-fake | `specs/test/cli/scenarios.tab` | 6 |
 | CLI scenarios, tier single | `specs/test/cli/scenarios.tab` | 1 |
-| unit tests | `#[test]` in the crates' `src/` | 90 |
+| unit tests | `#[test]` in the crates' `src/` | 91 |
 | integration tests | `#[test]` in the crates' `tests/` | 1 |
 
 ### Rust tests per crate
@@ -27,7 +27,7 @@ The gate `check-command-tests` reads the same model; the rules are in [`command-
 | `aoex-ntfr` | 2 | 0 | 0 |
 | `aoex-ntfr-enterprise` | 1 | 0 | 0 |
 | `ntfr-dest-itsm` | 22 | 1 | 0 |
-| `ntfr-lib` | 65 | 0 | 0 |
+| `ntfr-lib` | 66 | 0 | 0 |
 
 ## 2. The commands and their tests
 
@@ -50,6 +50,7 @@ A scenario with cases names them; `exit` in the check column means only the exit
 | `channels` | unit | `ntfr-lib` `every_kind_reads_and_says_what_is_missing` | test | every kind reads and says what is missing |
 | `channels` | unit | `ntfr-lib` `the_newer_kinds_read_and_say_what_is_missing` | test | the newer kinds read and say what is missing |
 | `channels` | unit | `ntfr-lib` `a_missing_file_is_no_channels` | test | a missing file is no channels |
+| `channels` | unit | `ntfr-lib` `a_node_that_takes_no_work_is_told_on_every_channel` | test | a node that takes no work is told on every channel |
 | `escalate notices` | cli | `notify-oncall` | asserted | aoex ntfr — show on-call, a route with escalation and fallback, list deliveries, list notices, escalate notices, sync acknowledgements from a PagerDuty stand-in, list failing-channels, the resolution closes the notice. |
 | `events` | cli | `events` | asserted | ntfr events — the standard events with their kinds and meaning, text and JSON alike, without any configuration |
 | `events` | unit | `ntfr-lib` `a_webhook_posts_the_event_signed_and_with_its_token` | test | a webhook posts the event signed and with its token |
@@ -57,6 +58,7 @@ A scenario with cases names them; `exit` in the check column means only the exit
 | `events` | unit | `ntfr-lib` `globs_and_standard_events` | test | globs and standard events |
 | `events` | unit | `ntfr-dest-itsm` `events_of_one_alert_at_the_same_moment_open_one_ticket` | test | events of one alert at the same moment open one ticket |
 | `events` | unit | `ntfr-dest-itsm` `event_mode_sends_the_event_and_clears_it_on_the_resolution` | test | event mode sends the event and clears it on the resolution |
+| `events` | integration | `hlth:admission-alert` (admission-alert) | exit | hlth serve — a file system nears and crosses the level at which the node takes no new work: hlth.admission.warn, then hlth.admission.fail arrive at a stand-in webhook through the real notifier and its shipped route hlth… |
 | `get policy` | — | — | — | excluded by the test plan |
 | `list deliveries` | cli | `notify-oncall` | asserted | aoex ntfr — show on-call, a route with escalation and fallback, list deliveries, list notices, escalate notices, sync acknowledgements from a PagerDuty stand-in, list failing-channels, the resolution closes the notice. |
 | `list failing-channels` | cli | `notify-oncall` | asserted | aoex ntfr — show on-call, a route with escalation and fallback, list deliveries, list notices, escalate notices, sync acknowledgements from a PagerDuty stand-in, list failing-channels, the resolution closes the notice. |
@@ -74,7 +76,7 @@ A scenario with cases names them; `exit` in the check column means only the exit
 | `routes` | unit | `ntfr-lib` `the_shipped_migr_route_reaches_every_alertmanager_and_is_silent_without_one` | test | the shipped migr route reaches every alertmanager and is silent without one |
 | `routes` | unit | `ntfr-lib` `the_shipped_hlth_route_takes_health_changes_and_their_recovery` | test | the shipped hlth route takes health changes and their recovery |
 | `routes` | unit | `ntfr-lib` `the_shipped_moni_route_reaches_every_servicenow_and_only_moni_problems` | test | the shipped moni route reaches every servicenow and only moni problems |
-| `routes` | unit | 10 more in `ntfr-lib` | test | |
+| `routes` | unit | 11 more in `ntfr-lib` | test | |
 | `routes` | integration | `ifsv:moni-incident` (moni-incident) | asserted | moni problems through ntfr's ifsv channel — one incident per correlated group, noted per member, resolved by the last member. |
 | `send` | cli | `notify-hlth-route` | asserted | ntfr's shipped route hlth-alertmanager — silent without an alertmanager channel, with one a health check's fail and its recovery arrive at POST /api/v2/alerts with node, component and check as labels |
 | `send` | cli | `notify-migr-route` | asserted | ntfr's shipped route migr-alertmanager — silent without an alertmanager channel, with one a migr event and its resolution arrive at POST /api/v2/alerts with the --label fields as labels |

@@ -97,6 +97,7 @@ The notifier ships routes of its own; they join family ao's layer unless the cen
 | `moni-jira-sm` | `moni.problem.*` | `channel_kinds = ["jira-sm"]` | the same for Jira Service Management |
 | `moni-bmc` | `moni.problem.*` | `channel_kinds = ["bmc"]` | the same for BMC Helix |
 | `hlth-alertmanager` | `hlth.*` | `channel_kinds = ["alertmanager"]` | health in Prometheus Alertmanager, both scopes: AO health (`hlth.ao.check.warn`, `hlth.ao.check.fail`, the recovery `hlth.ao.check.pass`, a resolution) and provider health (`hlth.provider.check.*`); every `alertmanager` channel of the central file; none configured, nothing is sent and nothing is said; hlth's family file sends each scope its own way by those names (`hlth.ao.*` to the platform's on-call, `hlth.provider.*` to the estate's operations) |
+| `hlth-admission` | `hlth.admission.*` | `channel_kinds` = every kind | a node that takes no new work (`hlth.admission.fail`, repeated while it lasts), a file system near that limit (`hlth.admission.warn`), the recovery (`hlth.admission.pass`, a resolution): every channel of the central file, whatever its kind; a route of the same name in the central file or in hlth's narrows it |
 
 The Alertmanager URL is the `url` of a `[channel.<name>]` with `kind = "alertmanager"` in the central file:
 

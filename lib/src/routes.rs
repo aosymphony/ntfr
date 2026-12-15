@@ -25,7 +25,8 @@
 //! every `migr.*` event, `hlth-alertmanager` every `hlth.*` event, to every
 //! `alertmanager` channel there is, `moni-servicenow`, `moni-jira-sm` and `moni-bmc` every `moni.problem.*`
 //! event to every channel of that kind — none configured, they send nowhere
-//! and say nothing.
+//! and say nothing. `hlth-admission` sends every `hlth.admission.*` event (a
+//! node takes no new work) to every channel there is, of every kind.
 //!
 //! An event pattern is a glob over the event's full name (`wfen.run.failed`)
 //! or its kind (`run.failed`); a standard event ([`crate::STANDARD_EVENTS`])
@@ -143,6 +144,10 @@ pub const CHANNEL_KINDS: &[&str] = &["smtp", "webhook", "chat", "slack", "teams"
 ///   event (opened, escalated, acknowledged, resolved) to every channel of
 ///   that kind of the central file (moni's problems as tickets; none
 ///   configured = nowhere, silently — no write without a channel).
+/// - `hlth-admission`: every `hlth.admission.*` event (a node takes no new
+///   work, or a file system nears the limit at which it stops) to EVERY
+///   channel of the central file, whatever its kind: the work of a node
+///   stands still, so whoever can be told is told.
 pub fn builtin_routes() -> Vec<Route> {
     let mut routes: Vec<Route> = ["migr", "hlth"]
         .into_iter()
@@ -159,6 +164,12 @@ pub fn builtin_routes() -> Vec<Route> {
         channel_kinds: vec![kind.into()],
         ..Default::default()
     }));
+    routes.push(Route {
+        name: Some("hlth-admission".into()),
+        events: vec!["hlth.admission.*".into()],
+        channel_kinds: crate::channels::KINDS.split(" | ").map(str::to_string).collect(),
+        ..Default::default()
+    });
     routes
 }
 
@@ -1330,5 +1341,27 @@ escalation = "ops"
         let out = e.dispatch_at(&res, monday_10() + chrono::Duration::seconds(240), true);
         assert!(out.deliveries.iter().any(|d| d.channel == "sms-alice" && d.ok), "{:?}", out.deliveries);
         assert!(!State::read(&state).notices.values().next().unwrap().open());
+    }
+
+    /// A NODE THAT TAKES NO NEW WORK is told to whoever can be told: the
+    /// shipped route `hlth-admission` names every kind, so an estate with a
+    /// mail or chat channel and no alertmanager hears it; a plain health
+    /// check still goes to alertmanager only.
+    #[test]
+    fn a_node_that_takes_no_work_is_told_on_every_channel() {
+        let cfg = Config::parse("[channel.mail]\nkind = \"smtp\"\nhost = \"127.0.0.1\"\nfrom = \"ao@example.com\"\nto = [\"ops@example.com\"]\n[channel.chat]\nkind = \"slack\"\nurl = \"http://127.0.0.1:1/c\"\n").unwrap();
+        let layers = vec![Layer { family: "ao".into(), role: "ao", path: None, routes: defaults_layer(&cfg.route) }];
+        let e = Effective::with_layers(&cfg, layers.clone(), PathBuf::from("/nonexistent/state.json"));
+        let ev = Event::new("hlth", "admission.fail", Severity::Critical, "ao01 takes no new work");
+        assert_eq!(sent(&e, &ev, monday_10()), vec!["chat", "mail"]);
+        assert_eq!(sent(&e, &Event::new("hlth", "admission.pass", Severity::Info, "x").action(Action::Resolve), monday_10()), vec!["chat", "mail"]);
+        assert!(sent(&e, &Event::new("hlth", "ao.check.fail", Severity::Critical, "x"), monday_10()).is_empty());
+        // every kind the notifier has is one the route names
+        let kinds = builtin_routes().into_iter().find(|r| r.name.as_deref() == Some("hlth-admission")).unwrap().channel_kinds;
+        assert!(kinds.contains(&"smtp".to_string()) && kinds.contains(&"teams".to_string()) && kinds.iter().all(|k| !k.contains(' ')), "{kinds:?}");
+        // switched off by name in hlth's own file
+        let mut off = layers;
+        off.push(layer("hlth", "family", "[[route]]\nname = \"hlth-admission\"\noff = true\n"));
+        assert!(sent(&Effective::with_layers(&cfg, off, PathBuf::from("/nonexistent/state.json")), &ev, monday_10()).is_empty());
     }
 }
