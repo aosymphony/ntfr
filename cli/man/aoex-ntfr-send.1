@@ -36,10 +36,10 @@ trigger | resolve. A resolve closes what the trigger of the same dedup key opene
 \fB\-\-dedup\-key\fR \fI<DEDUP_KEY>\fR
 The dedup key (default `<source>.<stem>:<subject>`, e.g. `wfen.run:r7`)
 .TP
-\fB\-\-message\-id\fR \fI<MESSAGE_ID>\fR
+\fB\-\-message\-id\fR \fI<NOTIFY_MESSAGE_ID>\fR
 The caller\*(Aqs id of this MESSAGE: sent again under the same id it goes only where it has not arrived yet, past the window and the throttle it has passed already — a caller may try again until exit 0 without sending anything twice. Empty = every call sends
 .TP
-\fB\-\-at\fR \fI<EVENT_TIME>\fR
+\fB\-\-at\fR \fI<NOTIFY_AT>\fR
 When the event happened (RFC 3339), for a message sent later; a route\*(Aqs window is then judged by it (with \-\-message\-id). Empty = now
 .TP
 \fB\-\-channel\fR \fI<NOTIFY_CHANNEL>\fR

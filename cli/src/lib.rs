@@ -313,11 +313,11 @@ enum NotifyCmd {
         /// goes only where it has not arrived yet, past the window and the
         /// throttle it has passed already — a caller may try again until exit
         /// 0 without sending anything twice. Empty = every call sends.
-        #[arg(long = "message-id", value_name = "MESSAGE_ID")]
+        #[arg(long = "message-id", value_name = "NOTIFY_MESSAGE_ID")]
         message_id: Option<String>,
         /// When the event happened (RFC 3339), for a message sent later; a
         /// route's window is then judged by it (with --message-id). Empty = now.
-        #[arg(long = "at", value_name = "EVENT_TIME")]
+        #[arg(long = "at", value_name = "NOTIFY_AT")]
         at: Option<String>,
         /// Send to this channel, past the routes. Repeatable.
         #[arg(long = "channel", value_name = "NOTIFY_CHANNEL")]

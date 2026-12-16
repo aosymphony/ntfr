@@ -410,14 +410,14 @@ commands:
           caller may try again until exit 0 without sending
           anything twice. Empty = every call sends
         type: string
-        value: MESSAGE_ID
+        value: NOTIFY_MESSAGE_ID
       at:
         help: |-
           When the event happened (RFC 3339), for a message sent
           later; a route's window is then judged by it (with
           --message-id). Empty = now
         type: string
-        value: EVENT_TIME
+        value: NOTIFY_AT
       channel:
         help: |-
           Send to this channel, past the routes. Repeatable
