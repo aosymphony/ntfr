@@ -453,6 +453,7 @@ levels = [ { rota = "ops", after = "0m" }, { channels = ["mail-lead"], after = "
         DateTime::parse_from_rfc3339(s).unwrap().with_timezone(&Utc)
     }
 
+    // tests: show on-call
     #[test]
     fn the_person_on_duty_follows_the_turns_the_handover_time_and_the_overrides() {
         let c = cfg();
@@ -473,6 +474,7 @@ levels = [ { rota = "ops", after = "0m" }, { channels = ["mail-lead"], after = "
         assert_ne!(w0, w1, "the hand-over is at 09:00 local");
     }
 
+    // tests: show on-call, escalate notices
     #[test]
     fn a_level_reaches_the_person_on_duty_and_a_notice_is_due_after_its_wait() {
         let c = cfg();
@@ -508,6 +510,7 @@ levels = [ { after = "5m", rota = "nope" }, { after = "1m", channels = ["none"] 
         }
     }
 
+    // tests: escalate notices
     #[test]
     fn the_tick_tells_the_next_level_once_when_its_wait_is_over() {
         let d = tempfile::tempdir().unwrap();

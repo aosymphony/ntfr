@@ -12,7 +12,7 @@
 # listed, the resolution closes the notice.
 name: notify-oncall
 description: |-
-  Scenario: aoex ntfr — show on-call, a route with escalation and fallback, list deliveries, list notices, escalate notices, sync acknowledgements from a PagerDuty stand-in, list failing-channels, the resolution closes the notice.
+  Scenario: aoex ntfr — show on-call, a route with escalation and fallback, list deliveries, list notices, escalate notices, sync acknowledgements from a PagerDuty stand-in, list failing-channels, the resolution closes the notice; acknowledge notice stops the escalation.
 runner: shell
 variables:
   FIXTURES: ''  # the committed fixtures dir (sink.py). Required.
@@ -73,8 +73,22 @@ tasks:
     aoex ntfr list notices | grep -q 'no open notices';
     aoex ntfr list notices --all | grep -qE '^ops +level 1 moni.problem:disk/h1 .* resolved ';
     if grep -rqE 'pd-routing-1|pd-api-token-1' "${SCRATCH}"/*.out; then echo 'a secret is shown' >&2; false; fi
-- name: a-wrong-rota-is-refused
+- name: acknowledged-by-hand
+  # acknowledge notice: who and when are kept, the next level is not told;
+  # a key without an open notice is exit 1
   depends_on: [the-whole-life-of-a-notice]
+  command: >-
+    set -e; export AO_NOTIFY_STATE="${SCRATCH}/ack/state.json";
+    aoex ntfr send --event moni.problem.opened --severity critical --title 'disk full on h2' --field trigger=disk --field asset=h2 > "${SCRATCH}/ack-send.out" || test $? = 1;
+    aoex ntfr escalate notices --dry-run > "${SCRATCH}/ack-due.out"; grep -qE '^ops +moni.problem:disk/h2 +level 1 .* would escalate' "${SCRATCH}/ack-due.out";
+    aoex ntfr acknowledge notice --dedup-key moni.problem:disk/h2 --by carol --comment looking --json > "${SCRATCH}/ack.json";
+    python3 -c 'import json,sys; d=json.load(open(sys.argv[1])); assert d["by"]=="carol" and len(d["acknowledged"])==1, d' "${SCRATCH}/ack.json";
+    aoex ntfr list notices > "${SCRATCH}/ack-list.out"; grep -qE 'moni.problem:disk/h2 .* acknowledged by carol via cli' "${SCRATCH}/ack-list.out";
+    aoex ntfr escalate notices > "${SCRATCH}/ack-esc.out"; grep -q 'no notice is due' "${SCRATCH}/ack-esc.out";
+    rc=0; aoex ntfr acknowledge notice --dedup-key moni.problem:disk/h2 > "${SCRATCH}/ack-twice.out" || rc=$?; test "$rc" = 1;
+    grep -q 'no open, unacknowledged notice has the dedup key' "${SCRATCH}/ack-twice.out"
+- name: a-wrong-rota-is-refused
+  depends_on: [acknowledged-by-hand]
   command: >-
     printf '[person.alice]\nchannels = ["nope"]\n[rota.ops]\ntimezone = "Mars/Base"\nmembers = ["alice", "zed"]\nstart = "2026-12-07"\n[[route]]\nevents = ["x.y"]\nescalation = "none"\n' > "${SCRATCH}/bad.toml"
     && ! AO_NOTIFY_CONFIG="${SCRATCH}/bad.toml" aoex ntfr channels > "${SCRATCH}/bad.out" 2>&1
