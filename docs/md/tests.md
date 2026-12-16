@@ -17,21 +17,21 @@ The gate `check-command-tests` reads the same model; the rules are in [`command-
 | CLI scenarios, tier journey | `specs/test/cli/scenarios.tab` | 3 |
 | CLI scenarios, tier journey-fake | `specs/test/cli/scenarios.tab` | 6 |
 | CLI scenarios, tier single | `specs/test/cli/scenarios.tab` | 1 |
-| unit tests | `#[test]` in the crates' `src/` | 91 |
-| integration tests | `#[test]` in the crates' `tests/` | 1 |
+| unit tests | `#[test]` in the crates' `src/` | 94 |
+| integration tests | `#[test]` in the crates' `tests/` | 3 |
 
 ### Rust tests per crate
 
 | crate | unit | integration | ignored |
 |---|---|---|---|
-| `aoex-ntfr` | 2 | 0 | 0 |
+| `aoex-ntfr` | 3 | 2 | 0 |
 | `aoex-ntfr-enterprise` | 1 | 0 | 0 |
 | `ntfr-dest-itsm` | 22 | 1 | 0 |
-| `ntfr-lib` | 66 | 0 | 0 |
+| `ntfr-lib` | 68 | 0 | 0 |
 
 ## 2. The commands and their tests
 
-17 commands; 8 have every test kind their class requires.
+17 commands; 15 have every test kind their class requires.
 One row per command and test: the kind, the test, what it proves.
 A scenario with cases names them; `exit` in the check column means only the exit code is checked, `asserted` that the outcome is.
 `<family>:<scenario>` is a scenario of another family that calls the command.
@@ -39,10 +39,11 @@ A scenario with cases names them; `exit` in the check column means only the exit
 
 | command | kind | test | check | what it proves |
 |---|---|---|---|---|
-| `acknowledge notice` | — | — | — | not tested yet |
+| `acknowledge notice` | cli | `notify-oncall` | asserted | aoex ntfr — show on-call, a route with escalation and fallback, list deliveries, list notices, escalate notices, sync acknowledgements from a PagerDuty stand-in, list failing-channels, the resolution closes the notice |
+| `acknowledge notice` | unit | `ntfr-lib` `an_acknowledgement_marks_every_open_notice_of_its_key_once` | test | an acknowledgement marks every open notice of its key once |
 | `channels` | cli | `notify-config-place` | asserted | aoex ntfr show config — the central file and the state are ntfr's |
 | `channels` | cli | `notify-more-channels` | asserted | aoex ntfr — google-chat, rocketchat, discord, telegram, splunk-oncall and splunk-hec deliver to a local HTTP sink |
-| `channels` | cli | `notify-oncall` | asserted | aoex ntfr — show on-call, a route with escalation and fallback, list deliveries, list notices, escalate notices, sync acknowledgements from a PagerDuty stand-in, list failing-channels, the resolution closes the notice. |
+| `channels` | cli | `notify-oncall` | asserted | aoex ntfr — show on-call, a route with escalation and fallback, list deliveries, list notices, escalate notices, sync acknowledgements from a PagerDuty stand-in, list failing-channels, the resolution closes the notice |
 | `channels` | cli | `notify-service-desks` | asserted | one ticket per alert in Jira Service Management and BMC Helix (stand-ins) — five notifications at once, the list, the state read back, resolved at the end of the alert, refused settings |
 | `channels` | cli | `notify-servicenow` | asserted | ntfr's servicenow channel against a fake instance — route moni-servicenow, dry-run payload, incident opened once, sync tickets acknowledges the AO problem with number and state, resolution, event mode |
 | `channels` | cli | `notify` | asserted | aoex ntfr — mail, webhook and chat channels against local sinks (or mailpit), routes by event and severity, secrets by reference |
@@ -51,7 +52,9 @@ A scenario with cases names them; `exit` in the check column means only the exit
 | `channels` | unit | `ntfr-lib` `the_newer_kinds_read_and_say_what_is_missing` | test | the newer kinds read and say what is missing |
 | `channels` | unit | `ntfr-lib` `a_missing_file_is_no_channels` | test | a missing file is no channels |
 | `channels` | unit | `ntfr-lib` `a_node_that_takes_no_work_is_told_on_every_channel` | test | a node that takes no work is told on every channel |
-| `escalate notices` | cli | `notify-oncall` | asserted | aoex ntfr — show on-call, a route with escalation and fallback, list deliveries, list notices, escalate notices, sync acknowledgements from a PagerDuty stand-in, list failing-channels, the resolution closes the notice. |
+| `escalate notices` | cli | `notify-oncall` | asserted | aoex ntfr — show on-call, a route with escalation and fallback, list deliveries, list notices, escalate notices, sync acknowledgements from a PagerDuty stand-in, list failing-channels, the resolution closes the notice |
+| `escalate notices` | unit | `ntfr-lib` `a_level_reaches_the_person_on_duty_and_a_notice_is_due_after_its_wait` | test | a level reaches the person on duty and a notice is due after its wait |
+| `escalate notices` | unit | `ntfr-lib` `the_tick_tells_the_next_level_once_when_its_wait_is_over` | test | the tick tells the next level once when its wait is over |
 | `events` | cli | `events` | asserted | ntfr events — the standard events with their kinds and meaning, text and JSON alike, without any configuration |
 | `events` | unit | `ntfr-lib` `a_webhook_posts_the_event_signed_and_with_its_token` | test | a webhook posts the event signed and with its token |
 | `events` | unit | `ntfr-lib` `splunk_hec_posts_the_event_with_a_splunk_token` | test | splunk hec posts the event with a splunk token |
@@ -60,9 +63,12 @@ A scenario with cases names them; `exit` in the check column means only the exit
 | `events` | unit | `ntfr-dest-itsm` `event_mode_sends_the_event_and_clears_it_on_the_resolution` | test | event mode sends the event and clears it on the resolution |
 | `events` | integration | `hlth:admission-alert` (admission-alert) | exit | hlth serve — a file system nears and crosses the level at which the node takes no new work: hlth.admission.warn, then hlth.admission.fail arrive at a stand-in webhook through the real notifier and its shipped route hlth… |
 | `get policy` | — | — | — | excluded by the test plan |
-| `list deliveries` | cli | `notify-oncall` | asserted | aoex ntfr — show on-call, a route with escalation and fallback, list deliveries, list notices, escalate notices, sync acknowledgements from a PagerDuty stand-in, list failing-channels, the resolution closes the notice. |
-| `list failing-channels` | cli | `notify-oncall` | asserted | aoex ntfr — show on-call, a route with escalation and fallback, list deliveries, list notices, escalate notices, sync acknowledgements from a PagerDuty stand-in, list failing-channels, the resolution closes the notice. |
-| `list notices` | cli | `notify-oncall` | asserted | aoex ntfr — show on-call, a route with escalation and fallback, list deliveries, list notices, escalate notices, sync acknowledgements from a PagerDuty stand-in, list failing-channels, the resolution closes the notice. |
+| `list deliveries` | cli | `notify-oncall` | asserted | aoex ntfr — show on-call, a route with escalation and fallback, list deliveries, list notices, escalate notices, sync acknowledgements from a PagerDuty stand-in, list failing-channels, the resolution closes the notice |
+| `list deliveries` | unit | `ntfr-lib` `records_are_appended_per_day_read_back_since_and_old_days_pruned` | test | records are appended per day read back since and old days pruned |
+| `list failing-channels` | cli | `notify-oncall` | asserted | aoex ntfr — show on-call, a route with escalation and fallback, list deliveries, list notices, escalate notices, sync acknowledgements from a PagerDuty stand-in, list failing-channels, the resolution closes the notice |
+| `list failing-channels` | unit | `ntfr-lib` `a_channel_keeps_failing_until_a_delivery_gets_through` | test | a channel keeps failing until a delivery gets through |
+| `list notices` | cli | `notify-oncall` | asserted | aoex ntfr — show on-call, a route with escalation and fallback, list deliveries, list notices, escalate notices, sync acknowledgements from a PagerDuty stand-in, list failing-channels, the resolution closes the notice |
+| `list notices` | unit | `aoex-ntfr` `list_notices_says_the_level_who_was_told_and_who_acknowledged` | test | list notices says the level who was told and who acknowledged |
 | `list tickets` | cli | `notify-service-desks` | asserted | one ticket per alert in Jira Service Management and BMC Helix (stand-ins) — five notifications at once, the list, the state read back, resolved at the end of the alert, refused settings |
 | `list tickets` | unit | `aoex-ntfr` `list_tickets_names_the_open_tickets_of_the_service_desks_only` | test | list tickets names the open tickets of the service desks only |
 | `routes` | cli | `notify-hlth-route` | asserted | ntfr's shipped route hlth-alertmanager — silent without an alertmanager channel, with one a health check's fail and its recovery arrive at POST /api/v2/alerts with node, component and check as labels |
@@ -81,7 +87,7 @@ A scenario with cases names them; `exit` in the check column means only the exit
 | `send` | cli | `notify-hlth-route` | asserted | ntfr's shipped route hlth-alertmanager — silent without an alertmanager channel, with one a health check's fail and its recovery arrive at POST /api/v2/alerts with node, component and check as labels |
 | `send` | cli | `notify-migr-route` | asserted | ntfr's shipped route migr-alertmanager — silent without an alertmanager channel, with one a migr event and its resolution arrive at POST /api/v2/alerts with the --label fields as labels |
 | `send` | cli | `notify-more-channels` | asserted | aoex ntfr — google-chat, rocketchat, discord, telegram, splunk-oncall and splunk-hec deliver to a local HTTP sink |
-| `send` | cli | `notify-oncall` | asserted | aoex ntfr — show on-call, a route with escalation and fallback, list deliveries, list notices, escalate notices, sync acknowledgements from a PagerDuty stand-in, list failing-channels, the resolution closes the notice. |
+| `send` | cli | `notify-oncall` | asserted | aoex ntfr — show on-call, a route with escalation and fallback, list deliveries, list notices, escalate notices, sync acknowledgements from a PagerDuty stand-in, list failing-channels, the resolution closes the notice |
 | `send` | cli | `notify-routes` | asserted | aoex ntfr routes — family routes over ao's defaults (replace, off, forced, product layer), test sends through them, throttling, refused files. |
 | `send` | cli | `notify-service-desks` | exit | one ticket per alert in Jira Service Management and BMC Helix (stand-ins) — five notifications at once, the list, the state read back, resolved at the end of the alert, refused settings |
 | `send` | cli | `notify-servicenow` | asserted | ntfr's servicenow channel against a fake instance — route moni-servicenow, dry-run payload, incident opened once, sync tickets acknowledges the AO problem with number and state, resolution, event mode |
@@ -96,8 +102,15 @@ A scenario with cases names them; `exit` in the check column means only the exit
 | `show config` | cli | `events` | asserted | ntfr events — the standard events with their kinds and meaning, text and JSON alike, without any configuration |
 | `show config` | cli | `notify-config-place` | asserted | aoex ntfr show config — the central file and the state are ntfr's |
 | `show config` | unit | `aoex-ntfr` `show_config_names_the_file_in_force_whether_it_is_there_and_the_state` | test | show config names the file in force whether it is there and the state |
-| `show on-call` | cli | `notify-oncall` | asserted | aoex ntfr — show on-call, a route with escalation and fallback, list deliveries, list notices, escalate notices, sync acknowledgements from a PagerDuty stand-in, list failing-channels, the resolution closes the notice. |
-| `sync acknowledgements` | cli | `notify-oncall` | asserted | aoex ntfr — show on-call, a route with escalation and fallback, list deliveries, list notices, escalate notices, sync acknowledgements from a PagerDuty stand-in, list failing-channels, the resolution closes the notice. |
+| `show on-call` | cli | `notify-oncall` | asserted | aoex ntfr — show on-call, a route with escalation and fallback, list deliveries, list notices, escalate notices, sync acknowledgements from a PagerDuty stand-in, list failing-channels, the resolution closes the notice |
+| `show on-call` | unit | `ntfr-lib` `the_person_on_duty_follows_the_turns_the_handover_time_and_the_overrides` | test | the person on duty follows the turns the handover time and the overrides |
+| `show on-call` | unit | `ntfr-lib` `a_level_reaches_the_person_on_duty_and_a_notice_is_due_after_its_wait` | test | a level reaches the person on duty and a notice is due after its wait |
+| `sync acknowledgements` | cli | `notify-oncall` | asserted | aoex ntfr — show on-call, a route with escalation and fallback, list deliveries, list notices, escalate notices, sync acknowledgements from a PagerDuty stand-in, list failing-channels, the resolution closes the notice |
+| `sync acknowledgements` | unit | `ntfr-lib` `acknowledgements_are_read_back_from_pagerduty_opsgenie_and_alertmanager_and_stop_the_notices` | test | acknowledgements are read back from pagerduty opsgenie and alertmanager and stop the notices |
+| `sync acknowledgements` | unit | `ntfr-lib` `without_an_api_token_or_on_jsm_nothing_is_read_and_it_says_why` | test | without an api token or on jsm nothing is read and it says why |
+| `sync acknowledgements` | unit | `ntfr-lib` `jsm_reads_the_alert_by_alias_over_the_operations_api_with_basic_auth` | test | jsm reads the alert by alias over the operations api with basic auth |
+| `sync acknowledgements` | integration | `aoex-ntfr` `an_acknowledgement_made_in_pagerduty_stops_the_notice_and_acknowledges_the_problem_once` | test | an acknowledgement made in pagerduty stops the notice and acknowledges the problem once |
+| `sync acknowledgements` | integration | `aoex-ntfr` `an_api_that_refuses_is_an_error_and_a_channel_without_a_way_back_is_named` | test | an api that refuses is an error and a channel without a way back is named |
 | `sync tickets` | cli | `notify-service-desks` | exit | one ticket per alert in Jira Service Management and BMC Helix (stand-ins) — five notifications at once, the list, the state read back, resolved at the end of the alert, refused settings |
 | `sync tickets` | cli | `notify-servicenow` | asserted | ntfr's servicenow channel against a fake instance — route moni-servicenow, dry-run payload, incident opened once, sync tickets acknowledges the AO problem with number and state, resolution, event mode |
 | `sync tickets` | unit | `ntfr-dest-itsm` `an_assigned_incident_is_read_but_acknowledges_nothing` | test | an assigned incident is read but acknowledges nothing |
@@ -112,19 +125,7 @@ A scenario with cases names them; `exit` in the check column means only the exit
 
 ## 3. Not tested yet
 
-A required kind without a test, and the rule that requires it.
-
-| command | missing | required because |
-|---|---|---|
-| `acknowledge notice` | cli | every command |
-| `acknowledge notice` | unit | a spec command of a family with Rust crates |
-| `escalate notices` | unit | a spec command of a family with Rust crates |
-| `list deliveries` | unit | a spec command of a family with Rust crates |
-| `list failing-channels` | unit | a spec command of a family with Rust crates |
-| `list notices` | unit | a spec command of a family with Rust crates |
-| `show on-call` | unit | a spec command of a family with Rust crates |
-| `sync acknowledgements` | unit | a spec command of a family with Rust crates |
-| `sync acknowledgements` | integration | the command word sync |
+Every command has every required kind.
 
 ## 4. Called, the result not checked
 
