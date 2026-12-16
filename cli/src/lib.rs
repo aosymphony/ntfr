@@ -1203,6 +1203,22 @@ mod tests {
         assert_eq!((v["config_exists"].as_bool(), v["default"].as_str()), (Some(true), Some("/appl/ao/config/ntfr/notify.toml")));
         assert!(!text.contains("(none)") && text.ends_with(&format!("state     {}", d.path().join("state.json").display())), "{text}");
     }
+    // tests: list notices
+    #[test]
+    fn list_notices_says_the_level_who_was_told_and_who_acknowledged() {
+        use ntfr_lib::rota::{Ack, Notice, Told};
+        let mut n = Notice { policy: "ops".into(), dedup_key: "moni.problem:disk/h1".into(), event: json!({ "event": "moni.problem.opened", "title": "disk full" }), opened: 0, ..Default::default() };
+        n.told.insert(0, Told { at: 60, person: Some("alice".into()), channels: vec!["sms-alice".into()] });
+        n.told.insert(1, Told { at: 120, person: None, channels: vec!["lead".into()] });
+        let v = notice_json(&n);
+        assert_eq!((v["policy"].as_str(), v["dedup_key"].as_str(), v["title"].as_str(), v["level"].as_u64()), (Some("ops"), Some("moni.problem:disk/h1"), Some("disk full"), Some(1)));
+        assert_eq!((v["opened"].as_str(), v["told"][0]["person"].as_str(), v["told"][1]["channels"][0].as_str()), (Some("1970-01-01T00:00:00Z"), Some("alice"), Some("lead")));
+        assert!(v["acknowledged"].is_null() && v["resolved"].is_null());
+        n.acked = Some(Ack { by: "bob".into(), at: 180, via: "cli".into(), comment: "seen".into() });
+        n.resolved = Some(240);
+        let v = notice_json(&n);
+        assert_eq!((v["acknowledged"]["by"].as_str(), v["acknowledged"]["via"].as_str(), v["resolved"].as_str()), (Some("bob"), Some("cli"), Some("1970-01-01T00:04:00Z")));
+    }
     // tests: list tickets
     #[test]
     fn list_tickets_names_the_open_tickets_of_the_service_desks_only() {

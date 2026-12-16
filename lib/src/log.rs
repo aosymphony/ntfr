@@ -160,6 +160,7 @@ mod tests {
         Delivery { channel: ch.into(), kind: "webhook".into(), ok, detail: if ok { "http 200".into() } else { "http 503".into() } }
     }
 
+    // tests: list deliveries
     #[test]
     fn records_are_appended_per_day_read_back_since_and_old_days_pruned() {
         let t = tempfile::tempdir().unwrap();

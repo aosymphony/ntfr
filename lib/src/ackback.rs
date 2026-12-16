@@ -304,6 +304,7 @@ retries = 0
         .unwrap()
     }
 
+    // tests: sync acknowledgements
     #[test]
     fn acknowledgements_are_read_back_from_pagerduty_opsgenie_and_alertmanager_and_stop_the_notices() {
         std::env::set_var("AO_ACKB_PD_TOKEN", "pd-token");
@@ -359,6 +360,7 @@ retries = 0
         assert_eq!(again[0].action, "none", "acknowledged once");
     }
 
+    // tests: sync acknowledgements
     #[test]
     fn without_an_api_token_or_on_jsm_nothing_is_read_and_it_says_why() {
         std::env::set_var("AO_ACKB_OG_KEY2", "k");
@@ -371,6 +373,7 @@ retries = 0
         assert!(rows.iter().any(|r| r.detail.contains("no api_token")) && rows.iter().any(|r| r.detail.contains("no cloud_id, api_user and api_token")));
     }
 
+    // tests: sync acknowledgements
     #[test]
     fn jsm_reads_the_alert_by_alias_over_the_operations_api_with_basic_auth() {
         std::env::set_var("AO_ACKB_JSM_KEY", "integration-key");

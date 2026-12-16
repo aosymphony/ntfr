@@ -246,4 +246,42 @@ mod tests {
         assert!(r.is_ok(), "the window is over");
         assert!(!p.with_extension("lock").exists());
     }
+
+    // tests: acknowledge notice
+    #[test]
+    fn an_acknowledgement_marks_every_open_notice_of_its_key_once() {
+        use crate::rota::{notice_key, Notice};
+        let mut st = State::default();
+        for (policy, key, resolved) in [("ops", "k", None), ("net", "k", None), ("old", "k", Some(5)), ("ops", "other", None)] {
+            st.notices.insert(notice_key(policy, key), Notice { policy: policy.into(), dedup_key: key.into(), opened: 1, resolved, ..Default::default() });
+        }
+        assert!(st.acknowledge("nokey", "alice", "cli", "", 9).is_empty() && !st.dirty, "no notice has the key: nothing to keep");
+        let mut got = st.acknowledge("k", "alice", "cli", "seen", 10);
+        got.sort();
+        let mut want = vec![notice_key("net", "k"), notice_key("ops", "k")];
+        want.sort();
+        assert_eq!(got, want, "every policy's open notice, not the resolved one, not another key's");
+        assert!(st.dirty);
+        let a = st.notices[&notice_key("ops", "k")].acked.clone().unwrap();
+        assert_eq!((a.by.as_str(), a.via.as_str(), a.comment.as_str(), a.at), ("alice", "cli", "seen", 10));
+        assert!(st.notices[&notice_key("ops", "other")].acked.is_none());
+        assert!(st.acknowledge("k", "bob", "cli", "", 20).is_empty());
+        assert_eq!(st.notices[&notice_key("ops", "k")].acked.as_ref().unwrap().by, "alice", "the first one stays");
+    }
+
+    // tests: list failing-channels
+    #[test]
+    fn a_channel_keeps_failing_until_a_delivery_gets_through() {
+        let d = |ok: bool, detail: &str| crate::Delivery { channel: "mail".into(), kind: "smtp".into(), ok, detail: detail.into() };
+        let mut st = State::default();
+        for i in 1..=failing_after() {
+            assert!(!st.keeps_failing("mail"), "{i} failures are not enough yet");
+            st.account(&[d(false, &format!("refused {i}"))], 100 + i as i64);
+        }
+        assert!(st.keeps_failing("mail"));
+        let f = &st.failing["mail"];
+        assert_eq!((f.count, f.since, f.last, f.detail.clone()), (failing_after(), 101, 100 + failing_after() as i64, format!("refused {}", failing_after())));
+        st.account(&[d(true, "250 ok")], 900);
+        assert!(!st.keeps_failing("mail") && !st.failing.contains_key("mail"));
+    }
 }
