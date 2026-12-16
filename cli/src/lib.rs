@@ -19,6 +19,8 @@
 //!   the service desks, and their state read back (ntfr.enterprise);
 //! - `aoex ntfr show config` — where the central file and the state are.
 
+mod people;
+
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
@@ -307,6 +309,16 @@ enum NotifyCmd {
         /// `wfen.run:r7`).
         #[arg(long = "dedup-key", value_name = "DEDUP_KEY")]
         dedup_key: Option<String>,
+        /// The caller's id of this MESSAGE: sent again under the same id it
+        /// goes only where it has not arrived yet, past the window and the
+        /// throttle it has passed already — a caller may try again until exit
+        /// 0 without sending anything twice. Empty = every call sends.
+        #[arg(long = "message-id", value_name = "MESSAGE_ID")]
+        message_id: Option<String>,
+        /// When the event happened (RFC 3339), for a message sent later; a
+        /// route's window is then judged by it (with --message-id). Empty = now.
+        #[arg(long = "at", value_name = "EVENT_TIME")]
+        at: Option<String>,
         /// Send to this channel, past the routes. Repeatable.
         #[arg(long = "channel", value_name = "NOTIFY_CHANNEL")]
         channels: Vec<String>,
@@ -514,7 +526,7 @@ fn run(cli: Cli) -> Result<ExitCode, String> {
                 .dedup(&format!("ntfr.test:{}", ntfr_lib::now_rfc3339()));
             Ok(report(&cfg.deliver(&ev, &names), json))
         }
-        Top::Notify(NotifyCmd::Send { event, title, text, severity, fields, labels, link, action, dedup_key, channels, webhook_urls, mail_to, mail_via, json, dry_run }) => {
+        Top::Notify(NotifyCmd::Send { event, title, text, severity, fields, labels, link, action, dedup_key, message_id, at, channels, webhook_urls, mail_to, mail_via, json, dry_run }) => {
             let (source, kind) = event.split_once('.').filter(|(s, k)| !s.is_empty() && !k.is_empty()).ok_or_else(|| format!("--event {event}: <source>.<kind>, e.g. wfen.run.failed"))?;
             let mut ev = Event::new(source, kind, Severity::parse(&severity)?, &title).text(&text);
             ev = fields_into(ev, &fields)?;
@@ -531,6 +543,11 @@ fn run(cli: Cli) -> Result<ExitCode, String> {
             if let Some(k) = &dedup_key {
                 ev = ev.dedup(k);
             }
+            if let Some(t) = at.as_deref().map(str::trim).filter(|t| !t.is_empty()) {
+                let t = chrono::DateTime::parse_from_rfc3339(t).map_err(|e| format!("--at {t}: an RFC 3339 time, e.g. 2026-01-31T08:00:00Z ({e})"))?;
+                ev.at = t.with_timezone(&chrono::Utc).to_rfc3339_opts(chrono::SecondsFormat::Secs, true);
+            }
+            ev.id = message_id.map(|i| i.trim().to_string()).filter(|i| !i.is_empty());
             let adhoc = !webhook_urls.is_empty() || !mail_to.is_empty();
             // THE DRY RUN: rendered, routed, nothing sent
             if dry_run {
@@ -592,8 +609,17 @@ fn run(cli: Cli) -> Result<ExitCode, String> {
                 }
             };
             if channels.is_empty() && !adhoc {
+                cfg.address_of = Some(people::address_of);
                 let eff = Effective::load(&cfg, &ev.source, ev.fields.get("family").map(String::as_str))?;
                 let d = eff.dispatch(&ev);
+                if d.already {
+                    if json {
+                        println!("{}", json!({ "event": ev.name(), "delivered": [], "routed": true, "already": true, "decisions": [], "problems": d.problems, "ok": true }));
+                    } else {
+                        println!("{}: this message was sent before, nothing sent", ev.name());
+                    }
+                    return Ok(ExitCode::SUCCESS);
+                }
                 if d.deliveries.is_empty() {
                     return Ok(unrouted(&ev, &path, json, &d.decisions, &d.problems));
                 }
@@ -1041,7 +1067,7 @@ fn route_json(r: &EffectiveRoute) -> Value {
         "route": r.label(), "name": x.name, "family": r.family, "file": r.path.as_ref().map(|p| p.display().to_string()),
         "status": r.status.word(), "active": r.status.active(), "events": x.events, "min_severity": x.min_severity.word(),
         "runs": x.runs, "commands": x.commands, "cards": x.cards, "when": x.when.word(), "calendar": x.calendar,
-        "throttle": x.throttle, "throttle_key": x.throttle_key, "forced": x.forced, "channels": x.channels, "channel_kinds": x.channel_kinds,
+        "throttle": x.throttle, "throttle_key": x.throttle_key, "forced": x.forced, "channels": x.channels, "channel_kinds": x.channel_kinds, "to": x.to,
     })
 }
 

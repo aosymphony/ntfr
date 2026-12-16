@@ -57,12 +57,55 @@ pub struct State {
     /// `<policy>|<dedup key>` → the notice under an escalation policy
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub notices: BTreeMap<String, crate::rota::Notice>,
+    /// a message's id → where it is still missing (empty: it arrived everywhere)
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub messages: BTreeMap<String, Told>,
     #[serde(skip)]
     pub dirty: bool,
     /// where the state file lies, when it was read from one
     #[serde(skip)]
     pub dir: Option<PathBuf>,
 }
+
+/// A message sent under an id: the same id is never sent twice to a channel.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+pub struct Told {
+    /// unix seconds of the first attempt
+    pub at: i64,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub left: Vec<Left>,
+}
+
+/// What one route still has to send of a message.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+pub struct Left {
+    pub route: String,
+    pub channels: Vec<String>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub fallback: Vec<String>,
+}
+
+impl Left {
+    pub fn of(d: &crate::routes::Decision) -> Self {
+        Left { route: d.route.clone(), channels: d.channels.clone(), fallback: d.fallback.clone() }
+    }
+    /// The decision of the next attempt.
+    pub fn decision(&self) -> crate::routes::Decision {
+        crate::routes::Decision {
+            route: self.route.clone(),
+            file: None,
+            verdict: "sent again".into(),
+            channels: self.channels.clone(),
+            fallback: self.fallback.clone(),
+            escalation: None,
+            person: None,
+            escalated: Vec::new(),
+        }
+    }
+}
+
+/// How long a message's id is kept: longer than any family keeps an unsent one.
+const MESSAGE_SECS: i64 = 86_400 * 35;
 
 /// A channel's failures in a row.
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
@@ -174,6 +217,9 @@ impl State {
             let oldest = self.sent.iter().min_by_key(|(_, t)| **t).map(|(k, _)| k.clone()).unwrap_or_default();
             self.sent.remove(&oldest);
         }
+        let before = self.messages.len();
+        self.messages.retain(|_, m| now - m.at < MESSAGE_SECS);
+        self.dirty |= before != self.messages.len();
         // a resolved notice is kept a week, to be shown
         let before = self.notices.len();
         self.notices.retain(|_, n| n.resolved.is_none_or(|r| now - r < 86_400 * 7));

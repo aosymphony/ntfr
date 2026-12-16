@@ -149,16 +149,17 @@ pub const RESOLVING: &[&str] = &["resolved", "released", "recovered", "cleared"]
 
 /// The fields that name what an event is about, in order: the first one
 /// present is the event's SUBJECT (its dedup key and default throttle key).
-pub const SUBJECT_FIELDS: &[&str] = &["run", "sla", "case", "asset", "partner", "transfer", "request", "package", "trigger"];
+pub const SUBJECT_FIELDS: &[&str] = &["run", "sla", "case", "asset", "partner", "transfer", "request", "package", "trigger", "incident", "record"];
 
 /// THE STANDARD EVENTS (user-approved 2026-10-31): kinds a route names
 /// without a family (`run.failed` matches `wfen.run.failed`); each with the
 /// kinds the families raise for it (`sla.breach` = wfen's `sla.breached`
-/// and `sla.missed`). A family's own events are routed by their names.
+/// and `sla.missed`). A kind written with its family (`ifsv.problem.raised`)
+/// is that family's only. A family's own events are routed by their names.
 pub const STANDARD_EVENTS: &[(&str, &[&str], &str)] = &[
     ("run.failed", &["run.failed"], "a run ended in failure"),
     ("run.held", &["run.held"], "a run was held by an operator"),
-    ("sla.breach", &["sla.breach", "sla.breached", "sla.missed"], "an SLA deadline was breached or missed"),
+    ("sla.breach", &["sla.breach", "sla.breached", "sla.missed", "ifsv.incident.breached"], "an SLA deadline was breached or missed"),
     ("sla.warning", &["sla.warning", "sla.at-risk"], "an SLA deadline is at risk"),
     ("restore.refused", &["restore.refused"], "a restore was refused (malware, an incomplete scan, a legal hold)"),
     ("legal-hold.placed", &["legal-hold.placed"], "a legal hold was placed"),
@@ -166,6 +167,24 @@ pub const STANDARD_EVENTS: &[(&str, &[&str], &str)] = &[
     ("approval.requested", &["approval.requested"], "a four-eyes approval is waiting for a decision"),
     ("access.refused", &["access.refused"], "a call was refused for missing rights or a missing approval"),
     ("trigger.dead-lettered", &["trigger.dead-lettered"], "a trigger's start was not delivered after its retries (the dead-letter bus holds its event)"),
+    // the service desk's records (family ifsv)
+    ("desk.opened", &["desk.opened", "ifsv.incident.opened", "ifsv.problem.raised", "ifsv.change.drafted", "ifsv.request.submitted"], "a service desk record was opened"),
+    ("desk.assigned", &["desk.assigned", "ifsv.incident.assigned", "ifsv.request.assigned", "ifsv.incident.escalated", "ifsv.request.escalated"], "a service desk record was given to a person or a group"),
+    (
+        "desk.changed",
+        &[
+            "desk.changed", "ifsv.incident.started", "ifsv.incident.reopened", "ifsv.problem.investigating", "ifsv.problem.known-error", "ifsv.change.submitted", "ifsv.change.scheduled",
+            "ifsv.change.started", "ifsv.change.failed", "ifsv.change.rolled-back", "ifsv.request.failed",
+        ],
+        "a service desk record changed its state",
+    ),
+    ("desk.commented", &["desk.commented", "ifsv.incident.commented", "ifsv.problem.commented", "ifsv.change.commented", "ifsv.request.commented"], "a comment was added to a service desk record"),
+    ("desk.asked", &["desk.asked", "ifsv.incident.asked", "ifsv.request.asked"], "the service desk asks the requester; the SLA clocks stand"),
+    ("desk.answered", &["desk.answered", "ifsv.incident.answered", "ifsv.request.answered"], "the requester answered the service desk"),
+    ("desk.resolved", &["desk.resolved", "ifsv.incident.resolved", "ifsv.problem.resolved", "ifsv.change.completed", "ifsv.request.fulfilled"], "a service desk record was resolved"),
+    ("desk.closed", &["desk.closed", "ifsv.incident.closed", "ifsv.problem.closed", "ifsv.request.cancelled"], "a service desk record was closed"),
+    ("desk.approval-asked", &["desk.approval-asked", "ifsv.change.approval-asked", "ifsv.request.approval-asked"], "a change or a request waits for its approvers"),
+    ("desk.approval-decided", &["desk.approval-decided", "ifsv.change.approved", "ifsv.change.rejected", "ifsv.request.approved", "ifsv.request.rejected"], "a change or a request was approved or rejected"),
 ];
 
 /// One thing worth telling somebody: `<source>.<kind>` names it
@@ -196,6 +215,9 @@ pub struct Event {
     /// what a trigger and its resolution carry alike (`job`, `source`,
     /// `target`, `phase`) — never a measured value or a run id
     pub labels: Vec<String>,
+    /// the caller's id of this MESSAGE, the same at every attempt to send
+    /// it: a channel that took it once is not sent it again ([`routes`])
+    pub id: Option<String>,
 }
 
 impl Event {
@@ -214,6 +236,7 @@ impl Event {
             action,
             dedup: None,
             labels: Vec::new(),
+            id: None,
         }
     }
     pub fn text(mut self, t: &str) -> Self {
@@ -319,6 +342,7 @@ impl Event {
             action: Action::parse(&s("action")).unwrap_or_default(),
             dedup: Some(s("dedup_key")).filter(|k| !k.is_empty()),
             labels: labels.to_vec(),
+            id: None,
         })
     }
     /// The plain text a mail or a chat line carries.
@@ -372,7 +396,15 @@ pub struct Config {
     /// the file it was read from
     #[serde(skip)]
     pub path: Option<PathBuf>,
+    /// where an account's mail address comes from (a route's `to`); the
+    /// command sets the account plane, the library knows none
+    #[serde(skip)]
+    pub address_of: Option<AddressOf>,
 }
+
+/// An account's mail address: `Ok(None)` = the account plane knows none,
+/// `Err` = it could not be asked now (the message is sent later).
+pub type AddressOf = fn(&str) -> Result<Option<String>, String>;
 
 /// THE ESTATE'S ROOTS now — `fndn_prim::place`: AO_HOME (default
 /// `/appl/ao`), AO_DATA (the variable, else its line in

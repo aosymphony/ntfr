@@ -402,6 +402,22 @@ commands:
           `wfen.run:r7`)
         type: string
         value: DEDUP_KEY
+      message-id:
+        help: |-
+          The caller's id of this MESSAGE: sent again under the
+          same id it goes only where it has not arrived yet, past
+          the window and the throttle it has passed already — a
+          caller may try again until exit 0 without sending
+          anything twice. Empty = every call sends
+        type: string
+        value: MESSAGE_ID
+      at:
+        help: |-
+          When the event happened (RFC 3339), for a message sent
+          later; a route's window is then judged by it (with
+          --message-id). Empty = now
+        type: string
+        value: EVENT_TIME
       channel:
         help: |-
           Send to this channel, past the routes. Repeatable
@@ -598,6 +614,8 @@ commands:
             - link
             - action
             - dedup-key
+            - message-id
+            - at
             - channel
             - webhook-url
             - mail-to

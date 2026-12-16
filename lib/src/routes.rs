@@ -124,6 +124,14 @@ pub struct Route {
     /// acknowledges
     #[serde(default)]
     pub escalation: Option<String>,
+    /// the PEOPLE a mail goes to: fields of the event that name accounts
+    /// (`requester`, `assignee`, `approvers`; several accounts in one field
+    /// are comma-separated). The route's smtp channels send one mail to each
+    /// account's own address, which the account plane gives, instead of to
+    /// the channel's `to`; its other channels are sent to as ever. An address
+    /// is never kept in the state, the delivery log or an answer.
+    #[serde(default)]
+    pub to: Vec<String>,
 }
 
 /// The channel kinds a route's `channel_kinds` may name.
@@ -218,6 +226,8 @@ pub fn event_matches(pattern: &str, source: &str, kind: &str) -> bool {
         return true;
     }
     let full = format!("{source}.{kind}");
+    // a standard event's kind, of every family or written with its one
+    let standard = |kinds: &[&str]| kinds.contains(&kind) || kinds.contains(&full.as_str());
     if glob(p, &full) || glob(p, kind) {
         return true;
     }
@@ -227,7 +237,7 @@ pub fn event_matches(pattern: &str, source: &str, kind: &str) -> bool {
         _ => (None, p),
     };
     let _ = fam;
-    STANDARD_EVENTS.iter().any(|(n, kinds, _)| *n == bare && kinds.contains(&kind))
+    STANDARD_EVENTS.iter().any(|(n, kinds, _)| *n == bare && standard(kinds))
 }
 
 /// A resolution goes where its trigger went: a pattern of the same stem
@@ -262,12 +272,28 @@ impl Route {
 
     /// `a, b, kind:alertmanager` — what it names, for a listing.
     pub fn targets_text(&self) -> String {
-        self.channels.iter().cloned().chain(self.channel_kinds.iter().map(|k| format!("kind:{k}"))).collect::<Vec<_>>().join(", ")
+        let t = self.channels.iter().cloned().chain(self.channel_kinds.iter().map(|k| format!("kind:{k}"))).collect::<Vec<_>>().join(", ");
+        if self.to.is_empty() {
+            t
+        } else {
+            format!("{t} (mail to its {})", self.to.join(", "))
+        }
     }
 
     /// `name`, else `#<n>` (its place in its file, from 1)
     pub fn label(&self, index: usize) -> String {
         self.name.clone().unwrap_or_else(|| format!("#{}", index + 1))
+    }
+
+    /// The accounts the event's `to` fields name, each once.
+    pub fn accounts_in(&self, ev: &Event) -> Vec<String> {
+        let mut out: Vec<String> = Vec::new();
+        for a in self.to.iter().filter_map(|f| ev.fields.get(f)).flat_map(|v| v.split(',')).map(str::trim).filter(|a| !a.is_empty()) {
+            if !out.iter().any(|x| x.eq_ignore_ascii_case(a)) {
+                out.push(a.to_string());
+            }
+        }
+        out
     }
 
     /// Event, severity and the name globs (the window and the throttle are
@@ -505,6 +531,9 @@ pub(crate) fn route_problems(routes: &[Route], layer: &str, cfg: &Config, is_ao:
             }
             continue;
         }
+        if !r.to.is_empty() && !r.channels_in(cfg).iter().any(|c| matches!(cfg.channel.get(c), Some(crate::Channel::Smtp(_)))) {
+            out.push(format!("{at}: `to` mails people, so the route needs an smtp channel"));
+        }
         if r.forced && !is_ao {
             out.push(format!("{at}: `forced` is family ao's only"));
         }
@@ -653,6 +682,17 @@ pub struct Dispatch {
     pub problems: Vec<String>,
     /// a fallback channel → the failed channel it stood in for
     pub fallback_for: BTreeMap<String, String>,
+    /// the message's id was sent everywhere before: nothing done now
+    pub already: bool,
+    /// the persons' targets without an address
+    pub nobody: Vec<String>,
+}
+
+/// Between a channel and the account its mail goes to.
+const TO: &str = " to ";
+
+fn person_target(channel: &str, account: &str) -> String {
+    format!("{channel}{TO}{account}")
 }
 
 impl<'c> Effective<'c> {
@@ -721,6 +761,9 @@ impl<'c> Effective<'c> {
     /// Which routes take `ev`, and why the others do not (no deliveries).
     pub fn decide(&self, ev: &Event, now: DateTime<Utc>, st: &mut State, apply_throttle: bool) -> Vec<Decision> {
         let routes = self.routes();
+        // a message with an id is judged by when it happened: one that had to
+        // wait for the notifier still reaches the route of its hour
+        let happened = ev.id.as_ref().and_then(|_| DateTime::parse_from_rfc3339(&ev.at).ok()).map_or(now, |t| t.with_timezone(&Utc));
         let matching: Vec<&EffectiveRoute> = routes.iter().filter(|r| r.status.active() && r.route.matches(ev)).collect();
         let top = matching.iter().filter(|r| r.status != Status::Forced).map(|r| r.rank).max();
         let resolve = ev.action == Action::Resolve;
@@ -772,7 +815,7 @@ impl<'c> Effective<'c> {
             }
             if !resolve && r.route.when != When::Always {
                 let name = r.route.calendar.as_deref().unwrap_or(DEFAULT_CALENDAR);
-                let inside = self.cfg.calendar.get(name).ok_or_else(|| format!("no calendar `{name}`")).and_then(|c| c.in_hours(now));
+                let inside = self.cfg.calendar.get(name).ok_or_else(|| format!("no calendar `{name}`")).and_then(|c| c.in_hours(happened));
                 let want = r.route.when == When::InHours;
                 match inside {
                     Ok(i) if i != want => {
@@ -786,6 +829,7 @@ impl<'c> Effective<'c> {
                     }
                 }
             }
+            self.address(&r.route, ev, &mut d);
             if !resolve && apply_throttle && !d.channels.is_empty() {
                 if let Ok(Some(w)) = r.route.throttle_secs() {
                     if let Err(left) = st.throttle(&r.label(), &r.route.throttle_key_of(ev), w, now.timestamp()) {
@@ -797,6 +841,71 @@ impl<'c> Effective<'c> {
             out.push(d);
         }
         out
+    }
+
+    /// A route with `to`: its smtp channels become one target per account
+    /// (`mail to anna`).
+    fn address(&self, r: &Route, ev: &Event, d: &mut Decision) {
+        if r.to.is_empty() || d.channels.is_empty() {
+            return;
+        }
+        let people = r.accounts_in(ev);
+        let mut out = Vec::new();
+        for c in std::mem::take(&mut d.channels) {
+            if matches!(self.cfg.channel.get(&c), Some(crate::Channel::Smtp(_))) {
+                out.extend(people.iter().map(|a| person_target(&c, a)));
+            } else {
+                out.push(c);
+            }
+        }
+        if out.is_empty() {
+            d.verdict = format!("nobody to mail (the event names no {})", r.to.join(", "));
+        }
+        d.channels = out;
+    }
+
+    /// The configuration with a channel for each person's target in `names`,
+    /// its address from the account plane; what cannot be sent to leaves
+    /// `names`: a person without an address for good (a problem, said), one
+    /// the account plane could not be asked about as a failed delivery.
+    fn with_people(&self, names: &mut Vec<String>, out: &mut Dispatch) -> (Config, BTreeMap<String, (String, String)>) {
+        let mut cfg = self.cfg.clone();
+        let mut addresses = BTreeMap::new();
+        names.retain(|n| {
+            let Some((base, account)) = self.person_of(n) else { return true };
+            let Some(crate::Channel::Smtp(m)) = self.cfg.channel.get(&base) else { return true };
+            let found = match self.cfg.address_of {
+                Some(f) => f(&account),
+                None => Ok(None),
+            };
+            match found {
+                Ok(Some(a)) => {
+                    let mut m = m.clone();
+                    m.to = vec![a.clone()];
+                    cfg.channel.insert(n.clone(), crate::Channel::Smtp(m));
+                    addresses.insert(n.clone(), (account, a));
+                    true
+                }
+                Ok(None) => {
+                    out.problems.push(format!("{base}: the account {account} has no mail address, not told"));
+                    out.nobody.push(n.clone());
+                    false
+                }
+                Err(e) => {
+                    out.deliveries.push(Delivery { channel: n.clone(), kind: "smtp".into(), ok: false, detail: format!("the address of the account {account}: {e}") });
+                    false
+                }
+            }
+        });
+        (cfg, addresses)
+    }
+
+    /// The smtp channel and the account of a person's target.
+    fn person_of(&self, name: &str) -> Option<(String, String)> {
+        if self.cfg.channel.contains_key(name) {
+            return None;
+        }
+        name.split_once(TO).map(|(c, a)| (c.to_string(), a.to_string()))
     }
 
     /// THE DRY RUN of a dispatch (`ntfr send --dry-run`): which routes
@@ -818,12 +927,22 @@ impl<'c> Effective<'c> {
         let mut out = Dispatch { problems: self.problems.clone(), ..Default::default() };
         let routes = self.routes();
         let acked = ev.kind.rsplit('.').next() == Some("acknowledged");
-        let needs_state = acked || routes.iter().any(|r| r.route.throttle.is_some() || r.route.escalation.is_some()) || self.cfg.channel.values().any(|c| c.stateful());
+        let needs_state = acked || ev.id.is_some() || routes.iter().any(|r| r.route.throttle.is_some() || r.route.escalation.is_some()) || self.cfg.channel.values().any(|c| c.stateful());
         // phase 1, under the lock: the decisions (and the throttles they
         // take), the notices they open or resolve, an acknowledgement
         let (decisions, snapshot) = if needs_state {
             let ((d, s), p) = state::with(&self.state_path, now.timestamp(), |st| {
+                // a message tried before: only where it is still missing, past
+                // the window and the throttle it has passed already
+                if let Some(left) = ev.id.as_ref().and_then(|i| st.messages.get(i)).map(|m| m.left.clone()) {
+                    return (left.iter().map(|l| l.decision()).collect(), st.clone());
+                }
                 let d = self.decide(ev, now, st, apply_throttle);
+                if let Some(i) = ev.id.as_ref().filter(|_| d.iter().any(|x| !x.channels.is_empty())) {
+                    let left = d.iter().filter(|x| !x.channels.is_empty()).map(state::Left::of).collect();
+                    st.messages.insert(i.clone(), state::Told { at: now.timestamp(), left });
+                    st.dirty = true;
+                }
                 notices_of(ev, &d, st, now);
                 if acked {
                     st.acknowledge(&ev.dedup_key(), ev.fields.get("by").map(String::as_str).unwrap_or("?"), "event", ev.fields.get("comment").map(String::as_str).unwrap_or(""), now.timestamp());
@@ -846,12 +965,21 @@ impl<'c> Effective<'c> {
         }
         out.decisions = decisions;
         if names.is_empty() {
+            out.already = ev.id.as_ref().is_some_and(|i| snapshot.messages.contains_key(i));
             return out;
         }
+        let mut direct = names.clone();
+        let (cfg, addresses) = self.with_people(&mut direct, &mut out);
         // the deliveries, outside the lock
         let mut local = snapshot.clone();
         local.dirty = false;
-        out.deliveries = self.cfg.deliver_with(ev, &names, &mut local);
+        out.deliveries.extend(cfg.deliver_with(ev, &direct, &mut local));
+        // what a mail server says may name the address: the account instead
+        for d in &mut out.deliveries {
+            if let Some((account, a)) = addresses.get(&d.channel) {
+                d.detail = hide(&d.detail, a, account);
+            }
+        }
         // THE FALLBACK: a route whose delivery failed sends to its fallback
         // channels, each once
         let failed: Vec<String> = out.deliveries.iter().filter(|d| !d.ok).map(|d| d.channel.clone()).collect();
@@ -871,7 +999,19 @@ impl<'c> Effective<'c> {
         }
         // phase 2: what the stateful destinations opened or closed, the
         // channels' failure rows
-        let deliveries = out.deliveries.clone();
+        let mut deliveries = out.deliveries.clone();
+        for d in &mut deliveries {
+            if let Some((base, _)) = self.person_of(&d.channel) {
+                d.channel = base;
+            }
+        }
+        // where the message has arrived: the far end took it, a fallback stood
+        // in for it, or the person has no address
+        let arrived: Vec<String> = {
+            let ok: Vec<&str> = out.deliveries.iter().filter(|d| d.ok).map(|d| d.channel.as_str()).collect();
+            let stood_in = out.fallback_for.iter().filter(|(c, _)| ok.contains(&c.as_str())).map(|(_, f)| f.clone());
+            ok.iter().map(|c| c.to_string()).chain(stood_in).chain(out.nobody.iter().cloned()).collect()
+        };
         let opened_changed = needs_state && local.dirty;
         let before = snapshot.open;
         let after = local.open;
@@ -889,6 +1029,13 @@ impl<'c> Effective<'c> {
                 }
             }
             st.account(&deliveries, now.timestamp());
+            if let Some(m) = ev.id.as_ref().and_then(|i| st.messages.get_mut(i)) {
+                for l in &mut m.left {
+                    l.channels.retain(|c| !arrived.contains(c));
+                }
+                m.left.retain(|l| !l.channels.is_empty());
+                st.dirty = true;
+            }
         });
         out.problems.extend(p);
         // THE DELIVERY LOG
@@ -898,6 +1045,20 @@ impl<'c> Effective<'c> {
         }
         out
     }
+}
+
+/// `text` without the address `a` (any case): the account instead.
+fn hide(text: &str, a: &str, account: &str) -> String {
+    let (low, a) = (text.to_ascii_lowercase(), a.to_ascii_lowercase());
+    let mut out = String::new();
+    let mut at = 0;
+    while let Some(i) = low[at..].find(&a).filter(|_| !a.is_empty()) {
+        out.push_str(&text[at..at + i]);
+        out.push_str(&format!("account {account}"));
+        at += i + a.len();
+    }
+    out.push_str(&text[at..]);
+    out
 }
 
 /// The notices a dispatch opens (a trigger through a route with an
@@ -1011,6 +1172,148 @@ forced = true
         let mut v: Vec<String> = e.decide(ev, at, &mut st, true).into_iter().filter(|d| d.verdict == "sent").flat_map(|d| d.channels).collect();
         v.dedup();
         v
+    }
+
+    /// A mail server on the loopback: it keeps whom each mail is for, and
+    /// refuses the addresses holding `refused`, naming them as servers do.
+    fn mail_server(refused: &'static str) -> (u16, std::sync::Arc<std::sync::Mutex<Vec<String>>>) {
+        use std::io::{BufRead, Write};
+        let l = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let port = l.local_addr().unwrap().port();
+        let got = std::sync::Arc::new(std::sync::Mutex::new(Vec::new()));
+        let keep = got.clone();
+        std::thread::spawn(move || {
+            for s in l.incoming().flatten() {
+                let mut w = s.try_clone().unwrap();
+                let mut lines = std::io::BufReader::new(s).lines().map_while(Result::ok);
+                let _ = w.write_all(b"220 test\r\n");
+                while let Some(c) = lines.next() {
+                    let said = if let Some(a) = c.strip_prefix("RCPT TO:") {
+                        if !refused.is_empty() && a.contains(refused) {
+                            format!("550 no mailbox {}", a.to_uppercase())
+                        } else {
+                            keep.lock().unwrap().push(a.trim_matches(['<', '>']).to_string());
+                            "250 ok".into()
+                        }
+                    } else if c == "DATA" {
+                        let _ = w.write_all(b"354 go\r\n");
+                        while lines.next().is_some_and(|x| x != ".") {}
+                        "250 taken".into()
+                    } else {
+                        "250 ok".into()
+                    };
+                    let _ = w.write_all(format!("{said}\r\n").as_bytes());
+                }
+            }
+        });
+        (port, got)
+    }
+
+    fn people(account: &str) -> Result<Option<String>, String> {
+        match account {
+            "anna" | "bob" => Ok(Some(format!("{account}@example.org"))),
+            "cut-off" => Err("the realm answered 503".into()),
+            _ => Ok(None),
+        }
+    }
+
+    fn desk_cfg(port: u16, more: &str) -> Config {
+        let mut c = Config::parse(&format!(
+            "[channel.mail]\nkind = \"smtp\"\nhost = \"127.0.0.1\"\nport = {port}\ntls = \"none\"\nfrom = \"desk@example.org\"\nto = [\"all@example.org\"]\n\n[[route]]\nname = \"people\"\nevents = [\"desk.*\", \"desk.opened\", \"desk.assigned\"]\nchannels = [\"mail\"]\nto = [\"requester\", \"assignee\"]\n{more}"
+        ))
+        .unwrap();
+        c.address_of = Some(people);
+        c
+    }
+
+    fn opened(requester: &str, assignee: &str) -> Event {
+        let mut ev = Event::new("ifsv", "incident.opened", crate::Severity::Info, "INC-1 printer").field("incident", "INC-1").field("requester", requester).field("assignee", assignee);
+        ev.id = Some("m1".into());
+        ev
+    }
+
+    // tests: send, routes
+    #[test]
+    fn a_route_mails_the_accounts_the_event_names_and_never_shows_an_address() {
+        let (port, got) = mail_server("bob");
+        let dir = tempfile::tempdir().unwrap();
+        let c = desk_cfg(port, "");
+        let mut e = eff(&c, vec![]);
+        e.state_path = dir.path().join("state.json");
+        // the same account twice is one mail; bob's server refuses him; carl has no address
+        let d = e.dispatch_at(&opened("anna, carl", "Anna,bob"), Utc::now(), true);
+        assert_eq!(*got.lock().unwrap(), ["anna@example.org"], "the person, not the channel's own list");
+        assert_eq!(d.deliveries.iter().map(|x| (x.channel.as_str(), x.ok)).collect::<Vec<_>>(), [("mail to anna", true), ("mail to bob", false)]);
+        assert!(d.problems.iter().any(|p| p.contains("the account carl has no mail address")), "{:?}", d.problems);
+        // again under the same id: only bob
+        let d = e.dispatch_at(&opened("anna, carl", "Anna,bob"), Utc::now(), true);
+        assert_eq!(d.deliveries.iter().map(|x| x.channel.as_str()).collect::<Vec<_>>(), ["mail to bob"]);
+        assert_eq!(got.lock().unwrap().len(), 1);
+        // nothing kept or answered holds an address
+        let mut kept = format!("{:?} {:?}", d.deliveries, d.problems);
+        for f in std::fs::read_dir(dir.path()).unwrap().flatten() {
+            let mut stack = vec![f.path()];
+            while let Some(p) = stack.pop() {
+                if p.is_dir() {
+                    stack.extend(std::fs::read_dir(p).unwrap().flatten().map(|x| x.path()));
+                } else {
+                    kept.push_str(&std::fs::read_to_string(p).unwrap_or_default());
+                }
+            }
+        }
+        assert!(kept.contains("mail to bob"), "{kept}");
+        assert!(!kept.to_lowercase().contains("@example.org"), "{kept}");
+    }
+
+    // tests: send
+    #[test]
+    fn a_message_is_sent_once_however_often_it_is_tried() {
+        let (port, got) = mail_server("");
+        let dir = tempfile::tempdir().unwrap();
+        let c = desk_cfg(port, "throttle = \"1h\"\n");
+        let mut e = eff(&c, vec![]);
+        e.state_path = dir.path().join("state.json");
+        // the account plane is away: the message is not lost
+        let d = e.dispatch_at(&opened("cut-off", "anna"), Utc::now(), true);
+        assert_eq!(d.deliveries.iter().filter(|x| !x.ok).count(), 1);
+        for _ in 0..2 {
+            let d = e.dispatch_at(&opened("cut-off", "anna"), Utc::now(), true);
+            assert_eq!(d.deliveries.iter().map(|x| (x.channel.as_str(), x.ok)).collect::<Vec<_>>(), [("mail to cut-off", false)], "past the throttle, only the one missing");
+        }
+        assert_eq!(got.lock().unwrap().len(), 1);
+        let mut all = opened("anna", "");
+        all.id = Some("m2".into());
+        all.kind = "incident.assigned".into();
+        assert_eq!(e.dispatch_at(&all, Utc::now(), true).deliveries.len(), 1);
+        let d = e.dispatch_at(&all, Utc::now(), true);
+        assert!(d.already && d.deliveries.is_empty());
+        assert_eq!(got.lock().unwrap().len(), 2);
+        // nobody named: nothing sent, and said
+        let mut none = opened("", "");
+        none.id = None;
+        let d = e.preview(&none, Utc::now());
+        assert_eq!(d[0].verdict, "nobody to mail (the event names no requester, assignee)");
+    }
+
+    #[test]
+    fn a_waiting_message_is_judged_by_the_hour_it_happened() {
+        let c = desk_cfg(1, "when = \"in-hours\"\n[calendar.office]\ntimezone = \"Europe/Berlin\"\n");
+        let e = eff(&c, vec![]);
+        let mut ev = opened("anna", "");
+        ev.at = monday_10().to_rfc3339();
+        let night = monday_10() + chrono::Duration::hours(14);
+        assert_eq!(e.preview(&ev, night)[0].verdict, "sent");
+        ev.id = None;
+        assert!(e.preview(&ev, night)[0].verdict.starts_with("outside its window"));
+    }
+
+    #[test]
+    fn the_desks_standard_events_are_its_own_and_people_need_a_mail_channel() {
+        assert!(event_matches("desk.opened", "ifsv", "problem.raised") && event_matches("desk.approval-decided", "ifsv", "request.approved"));
+        assert!(event_matches("sla.breach", "ifsv", "incident.breached"));
+        assert!(!event_matches("desk.opened", "moni", "incident.opened"), "another family's incident is not the desk's");
+        let e = Config::parse("[channel.chat]\nkind = \"webhook\"\nurl = \"http://x\"\n[[route]]\nevents = [\"desk.opened\"]\nchannels = [\"chat\"]\nto = [\"requester\"]\n").unwrap_err();
+        assert!(e.contains("needs an smtp channel"), "{e}");
     }
 
     fn monday_10() -> DateTime<Utc> {

@@ -56,6 +56,7 @@ when = "out-of-hours"                # always (default) | in-hours | out-of-hour
 calendar = "office"                  # the calendar `when` reads (default office)
 throttle = "5m"                      # at most one message per key per 5 minutes (s | m | h | d)
 throttle_key = ["run"]               # the fields of the key (default: the event and its subject)
+to = ["requester", "assignee"]         # mail the accounts these fields of the event name (see below)
 channels = ["oncall-pd", "ops-mail"]
 channel_kinds = ["alertmanager"]     # and every channel of these kinds the central file has
 ```
@@ -65,7 +66,7 @@ None of them configured is no problem: the route takes the event and sends it no
 A route needs `channels` or `channel_kinds`.
 
 An event pattern is a glob over the event's full name (`wfen.run.failed`) or its kind (`run.failed`): a bare kind selects that kind in every family.
-A standard event stands for the kinds the families raise for it.
+A standard event stands for the kinds the families raise for it; a kind written with its family is that family's only.
 An event no route takes goes nowhere — `send` says so and exits 0.
 An event goes to each channel once, however many routes name it.
 
@@ -73,7 +74,7 @@ An event goes to each channel once, however many routes name it.
 |---|---|---|
 | `run.failed` | `run.failed` | a run ended in failure |
 | `run.held` | `run.held` | a run was held by an operator |
-| `sla.breach` | `sla.breach`, `sla.breached`, `sla.missed` | an SLA deadline was breached or missed |
+| `sla.breach` | `sla.breach`, `sla.breached`, `sla.missed`, `ifsv.incident.breached` | an SLA deadline was breached or missed |
 | `sla.warning` | `sla.warning`, `sla.at-risk` | an SLA deadline is at risk |
 | `restore.refused` | `restore.refused` | a restore was refused (malware, an incomplete scan, a legal hold) |
 | `legal-hold.placed` | `legal-hold.placed` | a legal hold was placed |
@@ -81,9 +82,44 @@ An event goes to each channel once, however many routes name it.
 | `approval.requested` | `approval.requested` | a four-eyes approval is waiting for a decision |
 | `access.refused` | `access.refused` | a call was refused for missing rights or a missing approval |
 | `trigger.dead-lettered` | `trigger.dead-lettered` | a trigger's start was not delivered after its retries (the dead-letter bus holds its event) |
+| `desk.opened` | `ifsv.incident.opened`, `ifsv.problem.raised`, `ifsv.change.drafted`, `ifsv.request.submitted` | a service desk record was opened |
+| `desk.assigned` | `ifsv.incident.assigned`, `ifsv.request.assigned`, `ifsv.incident.escalated`, `ifsv.request.escalated` | a service desk record was given to a person or a group |
+| `desk.changed` | `ifsv.incident.started`, `ifsv.incident.reopened`, `ifsv.problem.investigating`, `ifsv.problem.known-error`, `ifsv.change.submitted`, `ifsv.change.scheduled`, `ifsv.change.started`, `ifsv.change.failed`, `ifsv.change.rolled-back`, `ifsv.request.failed` | a service desk record changed its state |
+| `desk.commented` | `ifsv.{incident,problem,change,request}.commented` | a comment was added to a service desk record |
+| `desk.asked` | `ifsv.incident.asked`, `ifsv.request.asked` | the service desk asks the requester; the SLA clocks stand |
+| `desk.answered` | `ifsv.incident.answered`, `ifsv.request.answered` | the requester answered the service desk |
+| `desk.resolved` | `ifsv.incident.resolved`, `ifsv.problem.resolved`, `ifsv.change.completed`, `ifsv.request.fulfilled` | a service desk record was resolved |
+| `desk.closed` | `ifsv.incident.closed`, `ifsv.problem.closed`, `ifsv.request.cancelled` | a service desk record was closed |
+| `desk.approval-asked` | `ifsv.change.approval-asked`, `ifsv.request.approval-asked` | a change or a request waits for its approvers |
+| `desk.approval-decided` | `ifsv.change.approved`, `ifsv.change.rejected`, `ifsv.request.approved`, `ifsv.request.rejected` | a change or a request was approved or rejected |
 
 `aoex ntfr events` lists them.
 A family's own events are routed by their names (`moni.problem.escalated`, `mftr.partner.error`).
+
+### Mail to the people of an event
+
+`to` names fields of the event that hold accounts (`requester`, `assignee`, `approvers`; several accounts in one field are comma-separated).
+The route's `smtp` channels then send one mail to each account's own address instead of to the channel's `to` list; its other channels are sent to as ever.
+The address is read from the account plane (the realm of the global accounts, `aoex usrm list global-accounts`) at the moment of sending.
+An address is in no log, no state file and no answer: the delivery is shown as `mail to anna`.
+An account without an address is a reported problem, not a failed delivery; a realm that cannot be asked is a failed delivery (exit 1).
+An event that names nobody is sent to nobody (`nobody to mail`).
+
+```toml
+[[route]]
+name = "desk-people"
+events = ["desk.opened", "desk.assigned", "desk.resolved", "desk.approval-asked"]
+channels = ["ops-mail"]
+to = ["requester", "assignee", "approvers"]
+```
+
+### A message sent again
+
+`send --message-id ID` gives the message an id, the same at every attempt.
+A channel that took the message is not sent it again; a second call goes only where the first failed, past the window and the throttle it has passed already.
+`send --at TIME` says when the event happened: with an id, the route's window is judged by it, so a message that had to wait still reaches the route of its hour.
+A fallback that stood in for a failed channel counts as arrived.
+Ids are kept 35 days in the state file.
 
 ### The shipped routes
 

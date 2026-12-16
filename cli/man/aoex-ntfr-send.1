@@ -4,7 +4,7 @@
 .SH NAME
 aoex\-ntfr\-send \- Send a notification: where the effective routes of its family send its event, or to the named channels. Exit 1 when a delivery failed
 .SH SYNOPSIS
-\fBaoex\-ntfr\-send\fR <\fB\-\-event\fR> <\fB\-\-title\fR> [\fB\-\-text\fR] [\fB\-\-severity\fR] [\fB\-\-field\fR] [\fB\-\-label\fR] [\fB\-\-link\fR] [\fB\-\-action\fR] [\fB\-\-dedup\-key\fR] [\fB\-\-channel\fR] [\fB\-\-webhook\-url\fR] [\fB\-\-mail\-to\fR] [\fB\-\-mail\-via\fR] [\fB\-\-json\fR] [\fB\-\-dry\-run\fR] [\fB\-h\fR|\fB\-\-help\fR] 
+\fBaoex\-ntfr\-send\fR <\fB\-\-event\fR> <\fB\-\-title\fR> [\fB\-\-text\fR] [\fB\-\-severity\fR] [\fB\-\-field\fR] [\fB\-\-label\fR] [\fB\-\-link\fR] [\fB\-\-action\fR] [\fB\-\-dedup\-key\fR] [\fB\-\-message\-id\fR] [\fB\-\-at\fR] [\fB\-\-channel\fR] [\fB\-\-webhook\-url\fR] [\fB\-\-mail\-to\fR] [\fB\-\-mail\-via\fR] [\fB\-\-json\fR] [\fB\-\-dry\-run\fR] [\fB\-h\fR|\fB\-\-help\fR] 
 .SH DESCRIPTION
 Send a notification: where the effective routes of its family send its event, or to the named channels. Exit 1 when a delivery failed
 .SH OPTIONS
@@ -35,6 +35,12 @@ trigger | resolve. A resolve closes what the trigger of the same dedup key opene
 .TP
 \fB\-\-dedup\-key\fR \fI<DEDUP_KEY>\fR
 The dedup key (default `<source>.<stem>:<subject>`, e.g. `wfen.run:r7`)
+.TP
+\fB\-\-message\-id\fR \fI<MESSAGE_ID>\fR
+The caller\*(Aqs id of this MESSAGE: sent again under the same id it goes only where it has not arrived yet, past the window and the throttle it has passed already — a caller may try again until exit 0 without sending anything twice. Empty = every call sends
+.TP
+\fB\-\-at\fR \fI<EVENT_TIME>\fR
+When the event happened (RFC 3339), for a message sent later; a route\*(Aqs window is then judged by it (with \-\-message\-id). Empty = now
 .TP
 \fB\-\-channel\fR \fI<NOTIFY_CHANNEL>\fR
 Send to this channel, past the routes. Repeatable
