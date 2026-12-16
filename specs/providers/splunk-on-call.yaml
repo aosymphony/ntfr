@@ -17,7 +17,7 @@ contributes:
     name: splunk-oncall
     load: builtin
     crate: ntfr-lib
-    operations: [send, resolve, test]
+    operations: [send, resolve, sync, test]
     edition: tiny
     state: partial
-    note: "`kind = \"splunk-oncall\"` — the REST endpoint integration: `entity_id` = the dedup key, RECOVERY on resolve; the scenario notify-more-channels posts it to a local HTTP sink; proven against a local mock server in the unit tests only — its real endpoint is not free and local"
+    note: "`kind = \"splunk-oncall\"` — the REST endpoint integration: `entity_id` = the dedup key, RECOVERY on resolve; the acknowledgement and the resolution read back by the public API's incident list; the scenario notify-more-channels posts it to a local HTTP sink, notify-overrides reads it back from a stand-in; proven against a local mock server in the unit tests only — its real endpoint is not free and local"

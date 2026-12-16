@@ -19,6 +19,8 @@
 //!   the service desks, and their state read back (ntfr.enterprise);
 //! - `aoex ntfr show config` — where the central file and the state are.
 
+mod duty;
+
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
@@ -58,10 +60,20 @@ enum Top {
         #[command(subcommand)]
         cmd: ListCmd,
     },
-    /// Sync: tickets (read back what a service desk made of the open alerts), acknowledgements (read back from PagerDuty, Opsgenie, Alertmanager).
+    /// Sync: tickets (read back what a service desk made of the open alerts), acknowledgements (read back from PagerDuty, Opsgenie, Splunk On-Call, Alertmanager).
     Sync {
         #[command(subcommand)]
         cmd: SyncCmd,
+    },
+    /// Add: override (a stand-in in an on-call rota for a while).
+    Add {
+        #[command(subcommand)]
+        cmd: duty::AddCmd,
+    },
+    /// Remove: override (a stand-in taken out of its rota).
+    Remove {
+        #[command(subcommand)]
+        cmd: duty::RemoveCmd,
     },
     /// Acknowledge: notice (stop the escalation of a notification).
     Acknowledge {
@@ -189,6 +201,15 @@ enum ListCmd {
         #[arg(long)]
         json: bool,
     },
+    /// The stand-ins of the on-call rotas: who, for which rota, from when to when.
+    Overrides {
+        /// Only this rota's; empty = every rota.
+        #[arg(long, value_name = "ROTA")]
+        rota: Option<String>,
+        /// JSON instead of text.
+        #[arg(long)]
+        json: bool,
+    },
     /// The notices under an escalation policy: the level told, the person, acknowledged by whom.
     Notices {
         /// The resolved ones too (kept a week).
@@ -237,20 +258,22 @@ enum SyncCmd {
         #[arg(long)]
         json: bool,
     },
-    /// Read back what people did with the alerts in PagerDuty, Opsgenie and Alertmanager.
+    /// Read back what people did with the alerts in PagerDuty, Opsgenie, Splunk On-Call and Alertmanager.
     ///
-    /// For every alert a PagerDuty, Opsgenie or Alertmanager channel holds
-    /// open: its state there is read (PagerDuty: the incident's status, with
-    /// the channel's `api_token`; Opsgenie: the alert's acknowledged and
-    /// status; Alertmanager: a silence over the alert counts as its
+    /// For every alert a PagerDuty, Opsgenie, Splunk On-Call or Alertmanager
+    /// channel holds open: its state there is read (PagerDuty: the incident's
+    /// status, with the channel's `api_token`; Opsgenie: the alert's
+    /// acknowledged and status; Splunk On-Call: the incident's phase, with the
+    /// channel's `api_id` and `api_token`; Alertmanager: a silence over the alert counts as its
     /// acknowledgement) and kept on the alert. Once acknowledged there, the
     /// notices of its dedup key stop escalating and the AO problems it stands
     /// for are acknowledged — once — with the tool and the person as the
     /// comment (`aoex moni acknowledge problem`; AO_MONI_BIN names another
-    /// binary). Run it on a schedule (every minute). Only reads from the far
-    /// end. Exit 1 when an alert could not be read or a problem not acknowledged.
+    /// binary). Resolved there, the problems get — once — a note that says so
+    /// (`aoex moni add note`); moni's own check ends them. Run it on a
+    /// schedule (every minute). Only reads from the far end. Exit 1 when an alert could not be read or a problem not acknowledged.
     Acknowledgements {
-        /// The channel to read back; empty = every PagerDuty, Opsgenie and Alertmanager channel.
+        /// The channel to read back; empty = every PagerDuty, Opsgenie, Splunk On-Call and Alertmanager channel.
         #[arg(long = "channel", value_name = "NOTIFY_CHANNEL")]
         channel: Option<String>,
         /// true = a DRY RUN: the far end is read and what would be
@@ -454,6 +477,9 @@ fn run(cli: Cli) -> Result<ExitCode, String> {
         Top::List { cmd: ListCmd::FailingChannels { json } } => failing_channels(json),
         Top::List { cmd: ListCmd::Notices { all, json } } => list_notices(all, json),
         Top::Show { cmd: ShowCmd::OnCall { rota, at, json } } => on_call(&path, rota.as_deref(), at.as_deref(), json),
+        Top::Add { cmd } => duty::add(&path, cmd, caller),
+        Top::Remove { cmd } => duty::remove(cmd),
+        Top::List { cmd: ListCmd::Overrides { rota, json } } => duty::list(&path, rota.as_deref(), json),
         Top::Acknowledge { cmd: AckCmd::Notice { dedup_key, by, comment, json } } => ack_notice(&dedup_key, by.as_deref(), &comment, json),
         Top::Escalate { cmd: EscalateCmd::Notices { dry_run, json } } => escalate(&path, dry_run, json),
         Top::GenMan { out } => gen_man(&out).map(|_| ExitCode::SUCCESS),
@@ -880,20 +906,20 @@ fn sync_acks(path: &Path, channel: Option<&str>, dry_run: bool, json: bool) -> R
     let cfg = load(path)?;
     if let Some(c) = channel {
         match cfg.channel.get(c) {
-            Some(ntfr_lib::Channel::Pagerduty(_) | ntfr_lib::Channel::Opsgenie(_) | ntfr_lib::Channel::Alertmanager(_)) => {}
-            Some(other) => return Err(format!("--channel {c}: a {} channel — read back are pagerduty, opsgenie and alertmanager", other.kind())),
+            Some(ntfr_lib::Channel::Pagerduty(_) | ntfr_lib::Channel::Opsgenie(_) | ntfr_lib::Channel::SplunkOncall(_) | ntfr_lib::Channel::Alertmanager(_)) => {}
+            Some(other) => return Err(format!("--channel {c}: a {} channel — read back are pagerduty, opsgenie, splunk-oncall and alertmanager", other.kind())),
             None => return Err(format!("--channel {c}: no channel `{c}` in {}", path.display())),
         }
     }
     let st_path = ntfr_lib::state::path();
     let now = chrono::Utc::now().timestamp();
-    let ack = &ntfr_lib::desk::moni_acknowledge;
-    let rows = if dry_run { ntfr_lib::ackback::sync(&cfg, &mut ntfr_lib::State::read(&st_path), channel, true, ack, now) } else { ntfr_lib::state::with(&st_path, now, |st| ntfr_lib::ackback::sync(&cfg, st, channel, false, ack, now)).0 };
+    let (ack, note) = (&ntfr_lib::desk::moni_acknowledge, &ntfr_lib::splunkback::moni_note);
+    let rows = if dry_run { ntfr_lib::ackback::sync(&cfg, &mut ntfr_lib::State::read(&st_path), channel, true, ack, note, now) } else { ntfr_lib::state::with(&st_path, now, |st| ntfr_lib::ackback::sync(&cfg, st, channel, false, ack, note, now)).0 };
     let failed = rows.iter().any(|r| r.action == "error");
     if json {
         println!("{}", json!({ "dry_run": dry_run, "alerts": rows, "ok": !failed }));
     } else if rows.is_empty() {
-        println!("no open alerts in PagerDuty, Opsgenie or Alertmanager channels{}", if dry_run { " (dry run)" } else { "" });
+        println!("no open alerts in PagerDuty, Opsgenie, Splunk On-Call or Alertmanager channels{}", if dry_run { " (dry run)" } else { "" });
     } else {
         if dry_run {
             println!("DRY RUN — nothing acknowledged, nothing kept");

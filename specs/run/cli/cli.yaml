@@ -66,6 +66,64 @@ commands:
             possible_values:
             - 'true'
             - 'false'
+  add:
+    about: 'Add: override (a stand-in in an on-call rota for a while)'
+    compiled: true
+    commands:
+      override:
+        about: Put a stand-in into an on-call rota for a while
+        about_long: |-
+          Put a stand-in into an on-call rota for a while.
+
+          From FROM to TO (local times of the rota's time zone) MEMBER has
+          the duty instead of the person whose turn it is; the newest
+          override wins over older ones and over those written in the
+          configuration. Kept beside the notifier's state, in force at
+          once. Refused: a rota or a person the configuration does not
+          have, a time that is over.
+        parameters:
+          rota:
+            help: |-
+              The rota (`aoex ntfr show on-call`)
+            type: string
+            value: ROTA
+            required: true
+          member:
+            help: |-
+              Who takes the duty: a person of the configuration
+            type: string
+            value: MEMBER
+            required: true
+          from:
+            help: |-
+              The start, local time of the rota: YYYY-MM-DDTHH:MM
+            type: string
+            value: FROM
+            required: true
+          to:
+            help: |-
+              The end, local time of the rota: YYYY-MM-DDTHH:MM
+            type: string
+            value: TO
+            required: true
+          comment:
+            help: |-
+              Why; empty = none
+            type: string
+            value: COMMENT
+            default: ''
+          by:
+            help: |-
+              Who puts it in; empty = the calling account
+            type: string
+            value: BY
+          json:
+            help: |-
+              JSON instead of text
+            value: JSON
+            possible_values:
+            - 'true'
+            - 'false'
   channels:
     about: List the configured channels, calendars and default routes
     about_long: |-
@@ -252,6 +310,23 @@ commands:
             possible_values:
             - 'true'
             - 'false'
+      overrides:
+        about: |-
+          The stand-ins of the on-call rotas: who, for which rota, from
+          when to when
+        parameters:
+          rota:
+            help: |-
+              Only this rota's; empty = every rota
+            type: string
+            value: ROTA
+          json:
+            help: |-
+              JSON instead of text
+            value: JSON
+            possible_values:
+            - 'true'
+            - 'false'
       tickets:
         about: |-
           The open tickets: which alert has which ticket in which service
@@ -268,6 +343,26 @@ commands:
               Only the tickets of this channel; empty = every one
             type: string
             value: NOTIFY_CHANNEL
+          json:
+            help: |-
+              JSON instead of text
+            value: JSON
+            possible_values:
+            - 'true'
+            - 'false'
+  remove:
+    about: 'Remove: override (a stand-in taken out of its rota)'
+    compiled: true
+    commands:
+      override:
+        about: 'Take a stand-in out of its rota: the turns are in force again'
+        parameters:
+          id:
+            help: |-
+              The override's id (`aoex ntfr list overrides`)
+            type: string
+            value: OVERRIDE_ID
+            required: true
           json:
             help: |-
               JSON instead of text
@@ -482,10 +577,13 @@ commands:
             - show on-call
             - list deliveries
             - list failing-channels
+            - list overrides
             - list notices
             - list tickets
             - sync tickets
             - sync acknowledgements
+            - add override
+            - remove override
             - acknowledge notice
             - escalate notices
           name:
@@ -528,6 +626,16 @@ commands:
             - by
             - comment
             - json
+          add override:
+            about: Put a stand-in into an on-call rota for a while
+            parameters:
+            - rota
+            - member
+            - from
+            - to
+            - comment
+            - by
+            - json
           channels:
             about: List the configured channels, calendars and default routes
             parameters:
@@ -566,12 +674,25 @@ commands:
             parameters:
             - all
             - json
+          list overrides:
+            about: |-
+              The stand-ins of the on-call rotas: who, for which rota, from
+              when to when
+            parameters:
+            - rota
+            - json
           list tickets:
             about: |-
               The open tickets: which alert has which ticket in which service
               desk
             parameters:
             - channel
+            - json
+          remove override:
+            about: |-
+              Take a stand-in out of its rota: the turns are in force again
+            parameters:
+            - id
             - json
           routes:
             about: Show the notification routes in force for a family
@@ -617,8 +738,8 @@ commands:
             - json
           sync acknowledgements:
             about: |-
-              Read back what people did with the alerts in PagerDuty, Opsgenie
-              and Alertmanager
+              Read back what people did with the alerts in PagerDuty,
+              Opsgenie, Splunk On-Call and Alertmanager
             parameters:
             - channel
             - json
@@ -679,33 +800,37 @@ commands:
     about: |-
       Sync: tickets (read back what a service desk made of the open
       alerts), acknowledgements (read back from PagerDuty, Opsgenie,
-      Alertmanager)
+      Splunk On-Call, Alertmanager)
     compiled: true
     commands:
       acknowledgements:
         about: |-
-          Read back what people did with the alerts in PagerDuty, Opsgenie
-          and Alertmanager
+          Read back what people did with the alerts in PagerDuty,
+          Opsgenie, Splunk On-Call and Alertmanager
         about_long: |-
-          Read back what people did with the alerts in PagerDuty, Opsgenie
-          and Alertmanager.
+          Read back what people did with the alerts in PagerDuty,
+          Opsgenie, Splunk On-Call and Alertmanager.
 
-          For every alert a PagerDuty, Opsgenie or Alertmanager channel
-          holds open: its state there is read (PagerDuty: the incident's
-          status, with the channel's `api_token`; Opsgenie: the alert's
-          acknowledged and status; Alertmanager: a silence over the alert
+          For every alert a PagerDuty, Opsgenie, Splunk On-Call or
+          Alertmanager channel holds open: its state there is read
+          (PagerDuty: the incident's status, with the channel's
+          `api_token`; Opsgenie: the alert's acknowledged and status;
+          Splunk On-Call: the incident's phase, with the channel's
+          `api_id` and `api_token`; Alertmanager: a silence over the alert
           counts as its acknowledgement) and kept on the alert. Once
           acknowledged there, the notices of its dedup key stop escalating
           and the AO problems it stands for are acknowledged — once —
           with the tool and the person as the comment (`aoex moni
-          acknowledge problem`; AO_MONI_BIN names another binary). Run it
-          on a schedule (every minute). Only reads from the far end. Exit
-          1 when an alert could not be read or a problem not acknowledged.
+          acknowledge problem`; AO_MONI_BIN names another binary).
+          Resolved there, the problems get — once — a note that says
+          so (`aoex moni add note`); moni's own check ends them. Run it on
+          a schedule (every minute). Only reads from the far end. Exit 1
+          when an alert could not be read or a problem not acknowledged.
         parameters:
           channel:
             help: |-
               The channel to read back; empty = every PagerDuty,
-              Opsgenie and Alertmanager channel
+              Opsgenie, Splunk On-Call and Alertmanager channel
             type: string
             value: NOTIFY_CHANNEL
           dry-run:

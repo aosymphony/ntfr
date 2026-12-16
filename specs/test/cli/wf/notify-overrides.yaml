@@ -1,0 +1,65 @@
+# AO workflow — scenario: notify-overrides
+#
+# A STAND-IN BY COMMAND AND THE WAY BACK FROM SPLUNK ON-CALL: an override put
+# into a rota takes the duty at once and gives it back when it is removed; a
+# problem moni's watch opened goes to a Splunk On-Call stand-in
+# (fixtures/notify/splunk-oncall-standin.py), what the person does there is
+# read back onto moni's problem: the acknowledgement once, the resolution as a
+# note, and the problem stays open until moni's own check ends it.
+name: notify-overrides
+description: |-
+  Scenario: aoex ntfr — add, list and remove an on-call override (show on-call follows it, wrong ones refused); an alert taken and resolved in a Splunk On-Call stand-in acknowledges moni's problem once and leaves a note on it.
+runner: shell
+variables:
+  FIXTURES: ''  # the committed fixtures dir (splunk-oncall-standin.py). Required.
+  SCRATCH: ''   # the stand-in's port and state, the configuration, the watch. Required.
+sandbox:
+  env:
+    SCRATCH: $CASE_TMP
+    AO_DATA: $CASE_TMP/data
+    AO_NOTIFY_CONFIG: $CASE_TMP/notify.toml
+    AO_NOTIFY_STATE: $CASE_TMP/state/notify-state.json
+    AO_NOTIFY_TEST_VO: vo-integration
+    AO_NOTIFY_TEST_VO_ID: vo-id
+    AO_NOTIFY_TEST_VO_READ: vo-read
+tier: journey-fake
+audience: quick
+tasks:
+- name: a-stand-in-takes-the-duty
+  command: >-
+    set -e;
+    printf '[channel.hook]\nkind = "webhook"\nurl = "http://127.0.0.1:1/x"\n[person.alice]\nchannels = ["hook"]\n[person.bob]\nchannels = ["hook"]\n[rota.ops]\ntimezone = "Europe/Berlin"\nmembers = ["alice"]\nstart = "2026-12-07"\n' > "${AO_NOTIFY_CONFIG}";
+    aoex ntfr list overrides > "${SCRATCH}/none.out"; grep -q '^no overrides' "${SCRATCH}/none.out";
+    aoex ntfr add override --rota ops --member bob --from 2090-12-24T00:00 --to 2090-12-27T00:00 --by carol --comment holiday --json > "${SCRATCH}/add.json";
+    python3 -c 'import json,sys; d=json.load(open(sys.argv[1])); assert (d["id"],d["member"],d["by"])==("ovr-1","bob","carol"), d' "${SCRATCH}/add.json";
+    aoex ntfr show on-call --rota ops --at 2090-12-25T10:00:00Z > "${SCRATCH}/in.out"; grep -qE '^ops +bob +override until 2090-12-27T00:00' "${SCRATCH}/in.out";
+    aoex ntfr show on-call --rota ops --at 2090-12-28T10:00:00Z > "${SCRATCH}/after.out"; grep -qE '^ops +alice ' "${SCRATCH}/after.out";
+    aoex ntfr list overrides --rota ops > "${SCRATCH}/list.out"; grep -qE '^ovr-1 +ops +bob +2090-12-24T00:00 to 2090-12-27T00:00 +carol +holiday' "${SCRATCH}/list.out";
+    rc=0; aoex ntfr add override --rota ops --member zed --from 2090-12-24T00:00 --to 2090-12-27T00:00 2> "${SCRATCH}/zed.err" || rc=$?; test "$rc" = 2; grep -q 'no person `zed`' "${SCRATCH}/zed.err";
+    rc=0; aoex ntfr add override --rota ops --member bob --from 2020-01-01T00:00 --to 2020-01-02T00:00 2> "${SCRATCH}/over.err" || rc=$?; test "$rc" = 2; grep -q 'over already' "${SCRATCH}/over.err";
+    aoex ntfr remove override --id ovr-1 > "${SCRATCH}/rm.out"; grep -q '^removed ovr-1' "${SCRATCH}/rm.out";
+    aoex ntfr show on-call --rota ops --at 2090-12-25T10:00:00Z > "${SCRATCH}/back.out"; grep -qE '^ops +alice ' "${SCRATCH}/back.out";
+    rc=0; aoex ntfr remove override --id ovr-1 2> "${SCRATCH}/twice.err" || rc=$?; test "$rc" = 2; grep -q 'no such override' "${SCRATCH}/twice.err"
+- name: taken-and-resolved-in-splunk-on-call
+  depends_on: [a-stand-in-takes-the-duty]
+  command: >-
+    set -e;
+    python3 "${FIXTURES}/notify/splunk-oncall-standin.py" "${SCRATCH}/vo.port" "${SCRATCH}/vo.json" & s1=$!;
+    trap 'kill $s1 2>/dev/null' EXIT;
+    for i in $(seq 1 100); do test -s "${SCRATCH}/vo.port" && break; sleep 0.1; done;
+    B="http://127.0.0.1:$(cat "${SCRATCH}/vo.port")";
+    printf '[channel.vo]\nkind = "splunk-oncall"\napi_key = "env:AO_NOTIFY_TEST_VO"\nrouting_key = "ops"\nurl = "%s/integrations/generic/20131114/alert"\napi_id = "env:AO_NOTIFY_TEST_VO_ID"\napi_token = "env:AO_NOTIFY_TEST_VO_READ"\napi_url = "%s"\nretries = 0\n[[route]]\nevents = ["moni.problem.*"]\nchannels = ["vo"]\n' "$B" "$B" > "${AO_NOTIFY_CONFIG}";
+    printf 'checks:\n- {id: cap, asset: h1, kind: static, value: 95, interval_secs: 1}\ntriggers:\n- {id: disk, check_id: cap, cmp: gt, threshold: 90, severity: critical}\n' > "${SCRATCH}/estate.yaml";
+    aoex moni check watch -f "${SCRATCH}/estate.yaml" --iterations 1 --store "${AO_DATA}/moni/watch" 2> "${SCRATCH}/watch.err";
+    aoex ntfr send --event moni.problem.opened --severity critical --title 'disk full on h1' --field trigger=disk --field asset=h1 > "${SCRATCH}/send.out";
+    aoex ntfr sync acknowledgements > "${SCRATCH}/s0.out"; grep -qE ' triggered +— +none' "${SCRATCH}/s0.out";
+    python3 -c 'import sys,urllib.request as u; u.urlopen(u.Request(sys.argv[1]+"/person?phase=ACKED&by=alice&message=looking", data=b"", method="POST"))' "$B";
+    aoex ntfr sync acknowledgements --dry-run > "${SCRATCH}/s1.out"; grep -q 'would acknowledge' "${SCRATCH}/s1.out";
+    aoex ntfr sync acknowledgements > "${SCRATCH}/s2.out"; grep -qE ' acknowledged +alice +acknowledged ' "${SCRATCH}/s2.out";
+    aoex moni list problems --store "${AO_DATA}/moni/watch" --acknowledged yes > "${SCRATCH}/p.out"; grep -q 'acknowledged in Splunk On-Call (vo) by alice: looking' "${SCRATCH}/p.out";
+    python3 -c 'import sys,urllib.request as u; u.urlopen(u.Request(sys.argv[1]+"/person?phase=RESOLVED&by=bob", data=b"", method="POST"))' "$B";
+    aoex ntfr sync acknowledgements > "${SCRATCH}/s3.out"; grep -qE ' resolved +bob +noted ' "${SCRATCH}/s3.out";
+    aoex ntfr sync acknowledgements > "${SCRATCH}/s4.out"; grep -qE ' resolved +bob +none' "${SCRATCH}/s4.out";
+    aoex moni show problem --trigger disk --asset h1 --store "${AO_DATA}/moni/watch" > "${SCRATCH}/show.out";
+    grep -q '^critical disk on h1 — open' "${SCRATCH}/show.out";
+    test "$(grep -c ' noted .*resolved in Splunk On-Call (vo) by bob' "${SCRATCH}/show.out")" = 1
