@@ -52,7 +52,7 @@ A scenario with cases names them; `exit` in the check column means only the exit
 | `channels` | unit | `ntfr-lib` `the_newer_kinds_read_and_say_what_is_missing` | test | the newer kinds read and say what is missing |
 | `channels` | unit | `ntfr-lib` `a_missing_file_is_no_channels` | test | a missing file is no channels |
 | `channels` | unit | `ntfr-lib` `a_node_that_takes_no_work_is_told_on_every_channel` | test | a node that takes no work is told on every channel |
-| `delete policy` | — | — | — | not tested yet |
+| `delete policy` | — | — | — | excluded by the test plan |
 | `escalate notices` | cli | `notify-oncall` | asserted | aoex ntfr — show on-call, a route with escalation and fallback, list deliveries, list notices, escalate notices, sync acknowledgements from a PagerDuty stand-in, list failing-channels, the resolution closes the notice |
 | `escalate notices` | unit | `ntfr-lib` `a_level_reaches_the_person_on_duty_and_a_notice_is_due_after_its_wait` | test | a level reaches the person on duty and a notice is due after its wait |
 | `escalate notices` | unit | `ntfr-lib` `the_tick_tells_the_next_level_once_when_its_wait_is_over` | test | the tick tells the next level once when its wait is over |
@@ -126,12 +126,7 @@ A scenario with cases names them; `exit` in the check column means only the exit
 
 ## 3. Not tested yet
 
-A required kind without a test, and the rule that requires it.
-
-| command | missing | required because |
-|---|---|---|
-| `delete policy` | cli | every command |
-| `delete policy` | unit | a spec command of a family with Rust crates |
+Every command has every required kind.
 
 ## 4. Called, the result not checked
 
@@ -141,6 +136,7 @@ None.
 
 | command | reason |
 |---|---|
+| `delete policy` | the router's own commands (ao-clap, the same code in every family) — tested once, by aoex's scenario policy-router |
 | `get policy` | the router's own commands (ao-clap, the same code in every family) — tested once, by aoex's scenario policy-router |
 | `set policy` | the router's own commands (ao-clap, the same code in every family) — tested once, by aoex's scenario policy-router |
 
