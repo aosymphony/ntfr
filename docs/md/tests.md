@@ -17,7 +17,7 @@ The gate `check-command-tests` reads the same model; the rules are in [`command-
 | CLI scenarios, tier journey | `specs/test/cli/scenarios.tab` | 4 |
 | CLI scenarios, tier journey-fake | `specs/test/cli/scenarios.tab` | 6 |
 | CLI scenarios, tier single | `specs/test/cli/scenarios.tab` | 1 |
-| unit tests | `#[test]` in the crates' `src/` | 100 |
+| unit tests | `#[test]` in the crates' `src/` | 102 |
 | integration tests | `#[test]` in the crates' `tests/` | 3 |
 
 ### Rust tests per crate
@@ -27,7 +27,7 @@ The gate `check-command-tests` reads the same model; the rules are in [`command-
 | `aoex-ntfr` | 5 | 2 | 0 |
 | `aoex-ntfr-enterprise` | 1 | 0 | 0 |
 | `ntfr-dest-itsm` | 22 | 1 | 0 |
-| `ntfr-lib` | 72 | 0 | 0 |
+| `ntfr-lib` | 74 | 0 | 0 |
 
 ## 2. The commands and their tests
 
@@ -59,21 +59,22 @@ A scenario with cases names them; `exit` in the check column means only the exit
 | `escalate notices` | unit | `ntfr-lib` `a_level_reaches_the_person_on_duty_and_a_notice_is_due_after_its_wait` | test | a level reaches the person on duty and a notice is due after its wait |
 | `escalate notices` | unit | `ntfr-lib` `the_tick_tells_the_next_level_once_when_its_wait_is_over` | test | the tick tells the next level once when its wait is over |
 | `events` | cli | `events` | asserted | ntfr events — the standard events with their kinds and meaning, text and JSON alike, without any configuration |
-| `events` | cli | `ifsv:desk-messages` (desk-messages) | asserted | opened, assigned, commented, resolved, closed, an SLA clock at risk and breached, an approval asked and decided — each is a standard event of aoex ntfr events and reaches mail, chat and sms by its routes |
+| `events` | cli | `icsf:desk-messages` (desk-messages) | asserted | opened, assigned, commented, resolved, closed, an SLA clock at risk and breached, an approval asked and decided — each is a standard event of aoex ntfr events and reaches mail, chat and sms by its routes |
 | `events` | unit | `ntfr-lib` `a_webhook_posts_the_event_signed_and_with_its_token` | test | a webhook posts the event signed and with its token |
 | `events` | unit | `ntfr-lib` `splunk_hec_posts_the_event_with_a_splunk_token` | test | splunk hec posts the event with a splunk token |
+| `events` | unit | `ntfr-lib` `an_event_and_a_route_under_the_old_name_meet_those_under_the_new_one` | test | an event and a route under the old name meet those under the new one |
 | `events` | unit | `ntfr-lib` `the_desks_standard_events_are_its_own_and_people_need_a_mail_channel` | test | the desks standard events are its own and people need a mail channel |
 | `events` | unit | `ntfr-lib` `globs_and_standard_events` | test | globs and standard events |
 | `events` | unit | `ntfr-dest-itsm` `events_of_one_alert_at_the_same_moment_open_one_ticket` | test | events of one alert at the same moment open one ticket |
-| `events` | unit | `ntfr-dest-itsm` `event_mode_sends_the_event_and_clears_it_on_the_resolution` | test | event mode sends the event and clears it on the resolution |
+| `events` | unit | 1 more in `ntfr-dest-itsm` | test | |
 | `events` | integration | `hlth:admission-alert` (admission-alert) | exit | hlth serve — a file system nears and crosses the level at which the node takes no new work: hlth.admission.warn, then hlth.admission.fail arrive at a stand-in webhook through the real notifier and its shipped route hlth… |
-| `events` | integration | `ifsv:desk-messages` (desk-messages) | asserted | opened, assigned, commented, resolved, closed, an SLA clock at risk and breached, an approval asked and decided — each is a standard event of aoex ntfr events and reaches mail, chat and sms by its routes |
+| `events` | integration | `icsf:desk-messages` (desk-messages) | asserted | opened, assigned, commented, resolved, closed, an SLA clock at risk and breached, an approval asked and decided — each is a standard event of aoex ntfr events and reaches mail, chat and sms by its routes |
 | `get policy` | — | — | — | excluded by the test plan |
 | `list deliveries` | cli | `notify-oncall` | asserted | aoex ntfr — show on-call, a route with escalation and fallback, list deliveries, list notices, escalate notices, sync acknowledgements from a PagerDuty stand-in, list failing-channels, the resolution closes the notice |
 | `list deliveries` | cli | `notify-people` | asserted | aoex ntfr send — a route with `to` mails the requester and the assignee at their accounts' addresses, which are in no log, state or answer |
 | `list deliveries` | unit | `aoex-ntfr` `the_former_forms_run_with_a_warning_until_their_release` | test | the former forms run with a warning until their release |
 | `list deliveries` | unit | `ntfr-lib` `records_are_appended_per_day_read_back_since_and_old_days_pruned` | test | records are appended per day read back since and old days pruned |
-| `list deliveries` | integration | `ifsv:desk-messages` (desk-messages) | exit | opened, assigned, commented, resolved, closed, an SLA clock at risk and breached, an approval asked and decided — each is a standard event of aoex ntfr events and reaches mail, chat and sms by its routes |
+| `list deliveries` | integration | `icsf:desk-messages` (desk-messages) | exit | opened, assigned, commented, resolved, closed, an SLA clock at risk and breached, an approval asked and decided — each is a standard event of aoex ntfr events and reaches mail, chat and sms by its routes |
 | `list failing-channels` | cli | `notify-oncall` | asserted | aoex ntfr — show on-call, a route with escalation and fallback, list deliveries, list notices, escalate notices, sync acknowledgements from a PagerDuty stand-in, list failing-channels, the resolution closes the notice |
 | `list failing-channels` | unit | `ntfr-lib` `a_channel_keeps_failing_until_a_delivery_gets_through` | test | a channel keeps failing until a delivery gets through |
 | `list notices` | cli | `notify-oncall` | asserted | aoex ntfr — show on-call, a route with escalation and fallback, list deliveries, list notices, escalate notices, sync acknowledgements from a PagerDuty stand-in, list failing-channels, the resolution closes the notice |
@@ -86,15 +87,15 @@ A scenario with cases names them; `exit` in the check column means only the exit
 | `routes` | cli | `notify-people` | asserted | aoex ntfr send — a route with `to` mails the requester and the assignee at their accounts' addresses, which are in no log, state or answer |
 | `routes` | cli | `notify-routes` | asserted | aoex ntfr routes — family routes over ao's defaults (replace, off, forced, product layer), test sends through them, throttling, refused files. |
 | `routes` | cli | `notify-servicenow` | asserted | ntfr's servicenow channel against a fake instance — route moni-servicenow, dry-run payload, incident opened once, sync tickets acknowledges the AO problem with number and state, resolution, event mode |
-| `routes` | cli | `ifsv:moni-incident` (moni-incident) | asserted | moni problems through ntfr's ifsv channel — one incident per correlated group, noted per member, resolved by the last member. |
+| `routes` | cli | `icsf:moni-incident` (moni-incident) | asserted | moni problems through ntfr's icsf channel — one incident per correlated group, noted per member, resolved by the last member. |
 | `routes` | unit | `ntfr-lib` `routes_match_by_name_prefix_and_severity` | test | routes match by name prefix and severity |
 | `routes` | unit | `ntfr-lib` `plain_secrets_and_dangling_routes_are_refused` | test | plain secrets and dangling routes are refused |
 | `routes` | unit | `ntfr-lib` `family_route_files_sit_next_to_the_central_one` | test | family route files sit next to the central one |
+| `routes` | unit | `ntfr-lib` `an_event_and_a_route_under_the_old_name_meet_those_under_the_new_one` | test | an event and a route under the old name meet those under the new one |
 | `routes` | unit | `ntfr-lib` `a_route_mails_the_accounts_the_event_names_and_never_shows_an_address` | test | a route mails the accounts the event names and never shows an address |
 | `routes` | unit | `ntfr-lib` `a_waiting_message_is_judged_by_the_hour_it_happened` | test | a waiting message is judged by the hour it happened |
-| `routes` | unit | `ntfr-lib` `the_desks_standard_events_are_its_own_and_people_need_a_mail_channel` | test | the desks standard events are its own and people need a mail channel |
-| `routes` | unit | 14 more in `ntfr-lib` | test | |
-| `routes` | integration | `ifsv:moni-incident` (moni-incident) | asserted | moni problems through ntfr's ifsv channel — one incident per correlated group, noted per member, resolved by the last member. |
+| `routes` | unit | 15 more in `ntfr-lib` | test | |
+| `routes` | integration | `icsf:moni-incident` (moni-incident) | asserted | moni problems through ntfr's icsf channel — one incident per correlated group, noted per member, resolved by the last member. |
 | `send` | cli | `notify-hlth-route` | asserted | ntfr's shipped route hlth-alertmanager — silent without an alertmanager channel, with one a health check's fail and its recovery arrive at POST /api/v2/alerts with node, component and check as labels |
 | `send` | cli | `notify-migr-route` | asserted | ntfr's shipped route migr-alertmanager — silent without an alertmanager channel, with one a migr event and its resolution arrive at POST /api/v2/alerts with the --label fields as labels |
 | `send` | cli | `notify-more-channels` | asserted | aoex ntfr — google-chat, rocketchat, discord, telegram, splunk-oncall and splunk-hec deliver to a local HTTP sink |
@@ -104,14 +105,14 @@ A scenario with cases names them; `exit` in the check column means only the exit
 | `send` | cli | `notify-service-desks` | exit | one ticket per alert in Jira Service Management and BMC Helix (stand-ins) — five notifications at once, the list, the state read back, resolved at the end of the alert, refused settings |
 | `send` | cli | `notify-servicenow` | asserted | ntfr's servicenow channel against a fake instance — route moni-servicenow, dry-run payload, incident opened once, sync tickets acknowledges the AO problem with number and state, resolution, event mode |
 | `send` | cli | `notify` | asserted | aoex ntfr — mail, webhook and chat channels against local sinks (or mailpit), routes by event and severity, secrets by reference |
-| `send` | cli | `ifsv:moni-incident` (moni-incident) | asserted | moni problems through ntfr's ifsv channel — one incident per correlated group, noted per member, resolved by the last member. |
+| `send` | cli | `icsf:moni-incident` (moni-incident) | asserted | moni problems through ntfr's icsf channel — one incident per correlated group, noted per member, resolved by the last member. |
 | `send` | unit | `aoex-ntfr` `only_the_exact_enabled_account_gives_an_address` | test | only the exact enabled account gives an address |
 | `send` | unit | `ntfr-lib` `telegram_sends_html_with_the_token_by_reference_and_never_says_it` | test | telegram sends html with the token by reference and never says it |
 | `send` | unit | `ntfr-lib` `twilio_sends_a_form_per_number_with_basic_auth` | test | twilio sends a form per number with basic auth |
 | `send` | unit | `ntfr-lib` `a_route_mails_the_accounts_the_event_names_and_never_shows_an_address` | test | a route mails the accounts the event names and never shows an address |
 | `send` | unit | `ntfr-lib` `a_message_is_sent_once_however_often_it_is_tried` | test | a message is sent once however often it is tried |
 | `send` | unit | `ntfr-dest-itsm` `event_mode_sends_the_event_and_clears_it_on_the_resolution` | test | event mode sends the event and clears it on the resolution |
-| `send` | integration | `ifsv:moni-incident` (moni-incident) | asserted | moni problems through ntfr's ifsv channel — one incident per correlated group, noted per member, resolved by the last member. |
+| `send` | integration | `icsf:moni-incident` (moni-incident) | asserted | moni problems through ntfr's icsf channel — one incident per correlated group, noted per member, resolved by the last member. |
 | `send` | integration | `ntfr-dest-itsm` `a_problem_opens_an_incident_comes_back_acknowledged_and_is_resolved` | test | a problem opens an incident comes back acknowledged and is resolved |
 | `set policy` | — | — | — | excluded by the test plan |
 | `show config` | cli | `events` | asserted | ntfr events — the standard events with their kinds and meaning, text and JSON alike, without any configuration |

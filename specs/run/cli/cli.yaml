@@ -832,7 +832,7 @@ commands:
         about_long: |-
           Read the tickets of the open alerts back from the service desks.
 
-          For every ticket a service-desk channel (ifsv, servicenow,
+          For every ticket a service-desk channel (icsf, servicenow,
           jira-sm, bmc) holds open: its number and state are read and
           kept. Once someone works on it there, or it is done there, the
           AO problems it stands for are acknowledged — once — with the

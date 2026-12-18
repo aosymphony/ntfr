@@ -8,7 +8,7 @@ aoex\-ntfr\-sync\-tickets \- Read the tickets of the open alerts back from the s
 .SH DESCRIPTION
 Read the tickets of the open alerts back from the service desks.
 .PP
-For every ticket a service\-desk channel (ifsv, servicenow, jira\-sm, bmc) holds open: its number and state are read and kept. Once someone works on it there, or it is done there, the AO problems it stands for are acknowledged — once — with the number and the state as the comment (`aoex moni acknowledge problem`; AO_MONI_BIN names another binary). Run it on a schedule (every minute). Only reads from the service desk. Exit 1 when a ticket could not be read or a problem not acknowledged. Needs the add\-on ntfr.enterprise (edition Standard).
+For every ticket a service\-desk channel (icsf, servicenow, jira\-sm, bmc) holds open: its number and state are read and kept. Once someone works on it there, or it is done there, the AO problems it stands for are acknowledged — once — with the number and the state as the comment (`aoex moni acknowledge problem`; AO_MONI_BIN names another binary). Run it on a schedule (every minute). Only reads from the service desk. Exit 1 when a ticket could not be read or a problem not acknowledged. Needs the add\-on ntfr.enterprise (edition Standard).
 .SH OPTIONS
 .TP
 \fB\-\-channel\fR \fI<NOTIFY_CHANNEL>\fR
