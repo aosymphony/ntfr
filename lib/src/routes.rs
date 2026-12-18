@@ -225,6 +225,9 @@ pub fn event_matches(pattern: &str, source: &str, kind: &str) -> bool {
     if p == "*" {
         return true;
     }
+    // a family that was renamed: the event's and the pattern's family part are its name of today
+    let source = crate::renamed_families::current(source);
+    let p = &*crate::renamed_families::current_prefix(p);
     let full = format!("{source}.{kind}");
     // a standard event's kind, of every family or written with its one
     let standard = |kinds: &[&str]| kinds.contains(&kind) || kinds.contains(&full.as_str());

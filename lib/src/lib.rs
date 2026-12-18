@@ -68,6 +68,7 @@ mod oncall;
 pub mod ackback;
 mod push;
 pub mod rota;
+pub mod renamed_families;
 pub mod routes;
 mod smtp;
 pub mod state;
@@ -187,6 +188,12 @@ pub const STANDARD_EVENTS: &[(&str, &[&str], &str)] = &[
     ("desk.approval-decided", &["desk.approval-decided", "ifsv.change.approved", "ifsv.change.rejected", "ifsv.request.approved", "ifsv.request.rejected"], "a change or a request was approved or rejected"),
 ];
 
+/// The families [`STANDARD_EVENTS`] names with their own kinds — as this
+/// program names them. An event, a route or a dedup key that carries another
+/// name of one of them (a family that was renamed: [`renamed_families`]) is
+/// read as this name.
+pub const FAMILIES_NAMED_HERE: &[&str] = &["ifsv", "icsv", "icas", "ifas", "iclc"];
+
 /// One thing worth telling somebody: `<source>.<kind>` names it
 /// (`wfen.run.failed`, `wfen.sla.breached`, `moni.problem.opened`).
 #[derive(Debug, Clone, PartialEq)]
@@ -301,7 +308,8 @@ impl Event {
     /// trigger and its resolution share it (`wfen.run:r1`,
     /// `moni.problem:disk/h1`, `prot.legal-hold:case-7`).
     pub fn dedup_key(&self) -> String {
-        self.dedup.clone().unwrap_or_else(|| format!("{}.{}:{}", self.source, self.stem(), self.subject()))
+        // the family part under the family's name of today: an alert opened before a rename is found by its resolution
+        renamed_families::current_prefix(&self.dedup.clone().unwrap_or_else(|| format!("{}.{}:{}", self.source, self.stem(), self.subject()))).into_owned()
     }
     /// The webhook payload.
     pub fn to_json(&self) -> Value {
