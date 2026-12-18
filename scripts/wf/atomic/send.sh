@@ -7,9 +7,9 @@
 # NOTIFY_TITLE
 # Optional (--flag, or environment variable): --workflow, --workload,
 # --notify-text, --notify-severity, --notify-field, --notify-label,
-# --notify-link, --notify-action, --dedup-key, --notify-channel,
-# --webhook-url, --mail-to, --mail-via, --json, --dry-run, --time-
-# limit, --memory-limit
+# --notify-link, --notify-action, --dedup-key, --notify-message-id,
+# --at, --notify-channel, --webhook-url, --mail-to, --mail-via,
+# --json, --dry-run, --time-limit, --memory-limit
 # Generated from the wfen workflow by ao/gen-wf-scripts.py — edit the yaml.
 
 set -euo pipefail
@@ -26,6 +26,8 @@ NOTIFY_LABEL="${NOTIFY_LABEL:-}"
 NOTIFY_LINK="${NOTIFY_LINK:-}"
 NOTIFY_ACTION="${NOTIFY_ACTION:-}"
 DEDUP_KEY="${DEDUP_KEY:-}"
+NOTIFY_MESSAGE_ID="${NOTIFY_MESSAGE_ID:-}"
+AT="${AT:-}"
 NOTIFY_CHANNEL="${NOTIFY_CHANNEL:-}"
 WEBHOOK_URL="${WEBHOOK_URL:-}"
 MAIL_TO="${MAIL_TO:-}"
@@ -46,6 +48,8 @@ while [ $# -gt 0 ]; do
     --notify-link) NOTIFY_LINK="$2"; shift 2 ;;
     --notify-action) NOTIFY_ACTION="$2"; shift 2 ;;
     --dedup-key) DEDUP_KEY="$2"; shift 2 ;;
+    --notify-message-id) NOTIFY_MESSAGE_ID="$2"; shift 2 ;;
+    --at) AT="$2"; shift 2 ;;
     --notify-channel) NOTIFY_CHANNEL="$2"; shift 2 ;;
     --webhook-url) WEBHOOK_URL="$2"; shift 2 ;;
     --mail-to) MAIL_TO="$2"; shift 2 ;;
@@ -62,6 +66,6 @@ done
 log() { printf '[%s] %s\n' "$(date -u +%FT%TZ)" "$*" >&2; }
 
 log "Step 1/1: send"
-${TIME_LIMIT:+timeout ${TIME_LIMIT}} aoex ntfr send --event "${NOTIFY_EVENT}" --title "${NOTIFY_TITLE}" --text "${NOTIFY_TEXT}" --severity "${NOTIFY_SEVERITY}" --field "${NOTIFY_FIELD}" --label "${NOTIFY_LABEL}" --link "${NOTIFY_LINK}" --action "${NOTIFY_ACTION}" --dedup-key "${DEDUP_KEY}" --channel "${NOTIFY_CHANNEL}" --webhook-url "${WEBHOOK_URL}" --mail-to "${MAIL_TO}" --mail-via "${MAIL_VIA}" --json "${JSON}" --dry-run "${DRY_RUN}"
+${TIME_LIMIT:+timeout ${TIME_LIMIT}} aoex ntfr send --event "${NOTIFY_EVENT}" --title "${NOTIFY_TITLE}" --text "${NOTIFY_TEXT}" --severity "${NOTIFY_SEVERITY}" --field "${NOTIFY_FIELD}" --label "${NOTIFY_LABEL}" --link "${NOTIFY_LINK}" --action "${NOTIFY_ACTION}" --dedup-key "${DEDUP_KEY}" --message-id "${NOTIFY_MESSAGE_ID}" --at "${AT}" --channel "${NOTIFY_CHANNEL}" --webhook-url "${WEBHOOK_URL}" --mail-to "${MAIL_TO}" --mail-via "${MAIL_VIA}" --json "${JSON}" --dry-run "${DRY_RUN}"
 
 log "send complete."

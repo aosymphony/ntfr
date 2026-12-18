@@ -23,6 +23,8 @@ variables:
   NOTIFY_LINK: ''  # Where to look (a GUI link); empty = no link
   NOTIFY_ACTION: ''  # trigger | resolve. A resolve closes what the trigger of the same dedup key opened (PagerDuty, Opsgenie, Alertmanager, a service desk); default: resolve for a kind ending in .resolved, .released, .recovered or .cleared, else trigger
   DEDUP_KEY: ''  # The dedup key (default `<source>.<stem>:<subject>`, e.g. `wfen.run:r7`)
+  NOTIFY_MESSAGE_ID: ''  # The caller's id of this MESSAGE: sent again under the same id it goes only where it has not arrived yet, past the window and the throttle it has passed already — a caller may try again until exit 0 without sending anything twice. Empty = every call sends
+  AT: ''  # When the event happened (RFC 3339), for a message sent later; a route's window is then judged by it (with --message-id). Empty = now
   NOTIFY_CHANNEL: ''  # Send to this channel, past the routes. Repeatable
   WEBHOOK_URL: ''  # Also POST the event to this URL (an ad-hoc webhook — an alert rule's own target). Repeatable
   MAIL_TO: ''  # Also mail it to this address, through the mail server of an smtp channel (`--mail-via`, else the first one; no smtp channel = the local mail relay, 127.0.0.1:2525). Repeatable
@@ -34,5 +36,5 @@ variables:
 tasks:
 - name: send
   command: >-
-    aoex ntfr send --event "${NOTIFY_EVENT}" --title "${NOTIFY_TITLE}" --text "${NOTIFY_TEXT}" --severity "${NOTIFY_SEVERITY}" --field "${NOTIFY_FIELD}" --label "${NOTIFY_LABEL}" --link "${NOTIFY_LINK}" --action "${NOTIFY_ACTION}" --dedup-key "${DEDUP_KEY}" --channel "${NOTIFY_CHANNEL}" --webhook-url "${WEBHOOK_URL}" --mail-to "${MAIL_TO}" --mail-via "${MAIL_VIA}" --json "${JSON}" --dry-run "${DRY_RUN}"
+    aoex ntfr send --event "${NOTIFY_EVENT}" --title "${NOTIFY_TITLE}" --text "${NOTIFY_TEXT}" --severity "${NOTIFY_SEVERITY}" --field "${NOTIFY_FIELD}" --label "${NOTIFY_LABEL}" --link "${NOTIFY_LINK}" --action "${NOTIFY_ACTION}" --dedup-key "${DEDUP_KEY}" --message-id "${NOTIFY_MESSAGE_ID}" --at "${AT}" --channel "${NOTIFY_CHANNEL}" --webhook-url "${WEBHOOK_URL}" --mail-to "${MAIL_TO}" --mail-via "${MAIL_VIA}" --json "${JSON}" --dry-run "${DRY_RUN}"
   constraints: {time: '${TIME_LIMIT}', memory: '${MEMORY_LIMIT}'}
