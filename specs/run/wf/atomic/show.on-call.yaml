@@ -13,11 +13,11 @@ variables:
   WORKLOAD: 'wlen'  # wlen | slurm — the workload engine that places its work
   NOTIFY_ROTA: ''  # The rota; empty = every rota
   AT: ''  # The moment asked about (RFC 3339); empty = now
-  JSON: 'false'  # JSON instead of text — true | false
+  OUTPUT: 'text'  # The form of the answer: text or json — text | json
   TIME_LIMIT: ''  # the step's time limit (90s, 30m, 2h); empty = none — wlen ends the step at it
   MEMORY_LIMIT: ''  # the step's memory limit (512MiB, 8GiB); empty = none
 tasks:
 - name: on-call
   command: >-
-    aoex ntfr show on-call --rota "${NOTIFY_ROTA}" --at "${AT}" --json "${JSON}"
+    aoex ntfr show on-call --rota "${NOTIFY_ROTA}" --at "${AT}" --output "${OUTPUT}"
   constraints: {time: '${TIME_LIMIT}', memory: '${MEMORY_LIMIT}'}

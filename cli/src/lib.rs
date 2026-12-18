@@ -93,8 +93,8 @@ enum Top {
 enum ShowCmd {
     /// Where the central file and the state file are read from.
     Config {
-        /// JSON instead of text.
-        #[arg(long)]
+        /// The form of the answer: text or json.
+        #[arg(long = "output", value_name = "OUTPUT", default_value = "text", action = clap::ArgAction::Set, value_parser = crate::output_json())]
         json: bool,
     },
     /// Who is on duty: the person each rota names now (or at --at), and why.
@@ -106,8 +106,8 @@ enum ShowCmd {
         /// The moment asked about (RFC 3339); empty = now.
         #[arg(long, value_name = "AT")]
         at: Option<String>,
-        /// JSON instead of text.
-        #[arg(long)]
+        /// The form of the answer: text or json.
+        #[arg(long = "output", value_name = "OUTPUT", default_value = "text", action = clap::ArgAction::Set, value_parser = crate::output_json())]
         json: bool,
     },
 }
@@ -129,8 +129,8 @@ enum AckCmd {
         /// A comment kept with the acknowledgement; empty = none.
         #[arg(long, value_name = "COMMENT", default_value = "")]
         comment: String,
-        /// JSON instead of text.
-        #[arg(long)]
+        /// The form of the answer: text or json.
+        #[arg(long = "output", value_name = "OUTPUT", default_value = "text", action = clap::ArgAction::Set, value_parser = crate::output_json())]
         json: bool,
     },
 }
@@ -148,8 +148,8 @@ enum EscalateCmd {
         #[arg(long = "dry-run", value_name = "DRY_RUN", num_args = 0..=1, default_missing_value = "true",
               action = clap::ArgAction::Set, default_value_t = false)]
         dry_run: bool,
-        /// JSON instead of text.
-        #[arg(long)]
+        /// The form of the answer: text or json.
+        #[arg(long = "output", value_name = "OUTPUT", default_value = "text", action = clap::ArgAction::Set, value_parser = crate::output_json())]
         json: bool,
     },
 }
@@ -167,8 +167,8 @@ enum ListCmd {
         /// Only this channel's; empty = every channel.
         #[arg(long = "channel", value_name = "NOTIFY_CHANNEL")]
         channel: Option<String>,
-        /// Only the failed deliveries.
-        #[arg(long)]
+        /// true = only the failed deliveries.
+        #[arg(long, value_name = "FAILED", action = clap::ArgAction::Set, default_value_t = false)]
         failed: bool,
         /// How far back (`30m`, `24h`, `7d`).
         #[arg(long, value_name = "SINCE", default_value = "24h")]
@@ -176,8 +176,8 @@ enum ListCmd {
         /// At most this many, the newest.
         #[arg(long, value_name = "LIMIT", default_value_t = 100)]
         limit: usize,
-        /// JSON instead of text.
-        #[arg(long)]
+        /// The form of the answer: text or json.
+        #[arg(long = "output", value_name = "OUTPUT", default_value = "text", action = clap::ArgAction::Set, value_parser = crate::output_json())]
         json: bool,
     },
     /// The channels whose last deliveries failed: since when, how often in a row, why.
@@ -187,17 +187,17 @@ enum ListCmd {
     /// `ntfr-channel-failing@<channel>` for it; its next good delivery ends it.
     #[command(name = "failing-channels")]
     FailingChannels {
-        /// JSON instead of text.
-        #[arg(long)]
+        /// The form of the answer: text or json.
+        #[arg(long = "output", value_name = "OUTPUT", default_value = "text", action = clap::ArgAction::Set, value_parser = crate::output_json())]
         json: bool,
     },
     /// The notices under an escalation policy: the level told, the person, acknowledged by whom.
     Notices {
-        /// The resolved ones too (kept a week).
-        #[arg(long)]
+        /// true = the resolved ones too (kept a week).
+        #[arg(long, value_name = "ALL", action = clap::ArgAction::Set, default_value_t = false)]
         all: bool,
-        /// JSON instead of text.
-        #[arg(long)]
+        /// The form of the answer: text or json.
+        #[arg(long = "output", value_name = "OUTPUT", default_value = "text", action = clap::ArgAction::Set, value_parser = crate::output_json())]
         json: bool,
     },
     /// The open tickets: which alert has which ticket in which service desk.
@@ -208,8 +208,8 @@ enum ListCmd {
         /// Only the tickets of this channel; empty = every one.
         #[arg(long = "channel", value_name = "NOTIFY_CHANNEL")]
         channel: Option<String>,
-        /// JSON instead of text.
-        #[arg(long)]
+        /// The form of the answer: text or json.
+        #[arg(long = "output", value_name = "OUTPUT", default_value = "text", action = clap::ArgAction::Set, value_parser = crate::output_json())]
         json: bool,
     },
 }
@@ -235,8 +235,8 @@ enum SyncCmd {
         #[arg(long = "dry-run", value_name = "DRY_RUN", num_args = 0..=1, default_missing_value = "true",
               action = clap::ArgAction::Set, default_value_t = false)]
         dry_run: bool,
-        /// JSON instead of text.
-        #[arg(long)]
+        /// The form of the answer: text or json.
+        #[arg(long = "output", value_name = "OUTPUT", default_value = "text", action = clap::ArgAction::Set, value_parser = crate::output_json())]
         json: bool,
     },
     /// Read back what people did with the alerts in PagerDuty, Opsgenie and Alertmanager.
@@ -260,8 +260,8 @@ enum SyncCmd {
         #[arg(long = "dry-run", value_name = "DRY_RUN", num_args = 0..=1, default_missing_value = "true",
               action = clap::ArgAction::Set, default_value_t = false)]
         dry_run: bool,
-        /// JSON instead of text.
-        #[arg(long)]
+        /// The form of the answer: text or json.
+        #[arg(long = "output", value_name = "OUTPUT", default_value = "text", action = clap::ArgAction::Set, value_parser = crate::output_json())]
         json: bool,
     },
 }
@@ -334,8 +334,8 @@ enum NotifyCmd {
         /// The smtp channel whose server `--mail-to` uses.
         #[arg(long = "mail-via", value_name = "MAIL_VIA")]
         mail_via: Option<String>,
-        /// JSON instead of text.
-        #[arg(long)]
+        /// The form of the answer: text or json.
+        #[arg(long = "output", value_name = "OUTPUT", default_value = "text", action = clap::ArgAction::Set, value_parser = crate::output_json())]
         json: bool,
         /// true = a DRY RUN: the notification rendered (event, title, text,
         /// severity, fields, action, dedup key) and where it would go — the
@@ -369,8 +369,8 @@ enum NotifyCmd {
         /// A named fact for the route globs, KEY=VALUE. Repeatable.
         #[arg(long = "field", value_name = "NOTIFY_FIELD")]
         fields: Vec<String>,
-        /// JSON instead of text.
-        #[arg(long)]
+        /// The form of the answer: text or json.
+        #[arg(long = "output", value_name = "OUTPUT", default_value = "text", action = clap::ArgAction::Set, value_parser = crate::output_json())]
         json: bool,
     },
     /// Show the notification routes in force for a family.
@@ -402,15 +402,15 @@ enum NotifyCmd {
         /// A named fact of the --event, KEY=VALUE. Repeatable.
         #[arg(long = "field", value_name = "NOTIFY_FIELD")]
         fields: Vec<String>,
-        /// JSON instead of text.
-        #[arg(long)]
+        /// The form of the answer: text or json.
+        #[arg(long = "output", value_name = "OUTPUT", default_value = "text", action = clap::ArgAction::Set, value_parser = crate::output_json())]
         json: bool,
     },
     /// The standard events a route names without a family, and the kinds
     /// the families raise for each.
     Events {
-        /// JSON instead of text.
-        #[arg(long)]
+        /// The form of the answer: text or json.
+        #[arg(long = "output", value_name = "OUTPUT", default_value = "text", action = clap::ArgAction::Set, value_parser = crate::output_json())]
         json: bool,
     },
     /// List the configured channels, calendars and default routes.
@@ -419,14 +419,19 @@ enum NotifyCmd {
     /// the calendars and the default routes, and what is wrong with the
     /// file.
     Channels {
-        /// JSON instead of text.
-        #[arg(long)]
+        /// The form of the answer: text or json.
+        #[arg(long = "output", value_name = "OUTPUT", default_value = "text", action = clap::ArgAction::Set, value_parser = crate::output_json())]
         json: bool,
     },
 }
 
 /// The command, with the service desks an add-on brings ([`ntfr_lib::desk`]);
 /// the open binary has none.
+/// `--output text|json` read as "json wanted" (the former `--json` is its alias, specs/run/cli/former.yaml).
+pub(crate) fn output_json() -> impl clap::builder::TypedValueParser<Value = bool> {
+    clap::builder::TypedValueParser::map(clap::builder::PossibleValuesParser::new(["text", "json"]), |s: String| s == "json")
+}
+
 pub fn main_with(desks: &'static [ntfr_lib::desk::Kind]) -> ExitCode {
     ntfr_lib::desk::register(desks);
     let cli = command_spec::clap_bridge::parse_with_policy::<Cli>();
@@ -1260,5 +1265,46 @@ mod tests {
         assert_eq!(got, [("ITSM-1", "jira-sm", false), ("ITSM-2", "jira-sm", true)]);
         assert!(ticket_rows(&cfg, &st, Some("hook")).is_empty());
         assert_eq!(ticket_rows(&cfg, &st, Some("jira")).len(), 2);
+    }
+}
+
+/// THE FORMER FORMS (specs/run/cli/former.yaml, the shared layer ao-clap
+/// `command_spec::former`): each old call is rewritten to the new form the
+/// parser takes, named in a warning (`--json` stays, silent); from the
+/// table's release on it is refused.
+#[cfg(test)]
+mod former_forms {
+    use clap::{CommandFactory, Parser};
+    use command_spec::former::{rewrite, Table};
+
+    fn table() -> Table {
+        Table::from_yaml(include_str!("../../specs/run/cli/former.yaml")).expect("former.yaml")
+    }
+
+    fn judge(call: &[&str], release: &str) -> Result<(Vec<String>, Vec<String>), String> {
+        let argv: Vec<String> = std::iter::once("aoex-ntfr").chain(call.iter().copied()).map(String::from).collect();
+        let cmd = crate::Cli::command();
+        let r = rewrite(&argv, "ntfr", Some(&table()), &command_spec::command_path::ClapShape(&cmd), Some(release))?;
+        Ok((r.argv, r.warnings))
+    }
+
+    #[test]
+    fn the_former_forms_run_with_a_warning_until_their_release() {
+        let cases: &[(&[&str], &[&str], bool)] = &[
+        (&["list", "notices", "--all", "--json"][..], &["list", "notices", "--all", "true", "--output", "json"][..], true),
+        (&["list", "deliveries", "--failed"][..], &["list", "deliveries", "--failed", "true"][..], true),
+        (&["channels", "--json"][..], &["channels", "--output", "json"][..], false),
+        ];
+        for (old, new, warned) in cases {
+            let (argv, warnings) = judge(old, "1.1.68").unwrap();
+            assert_eq!(&argv[1..], *new, "{old:?}");
+            assert_eq!(!warnings.is_empty(), *warned, "{old:?}: {warnings:?}");
+            assert!(warnings.iter().all(|w| w.contains("is an old form")), "{warnings:?}");
+            crate::Cli::try_parse_from(&argv).unwrap_or_else(|e| panic!("{old:?} -> {argv:?}: {e}"));
+            if *warned {
+                let refused = judge(old, "1.1.69").unwrap_err();
+                assert!(refused.contains("refused since v1.1.69"), "{old:?}: {refused}");
+            }
+        }
     }
 }

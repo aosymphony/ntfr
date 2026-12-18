@@ -16,11 +16,11 @@ variables:
   NOTIFY_EVENT: ''  # The event to test (`run.failed`, or a full `wfen.run.failed`); needs --family. Empty = run.failed
   NOTIFY_SEVERITY: 'error'  # info | warning | error | critical (default error)
   NOTIFY_FIELD: ''  # A named fact for the route globs, KEY=VALUE. Repeatable
-  JSON: 'false'  # JSON instead of text — true | false
+  OUTPUT: 'text'  # The form of the answer: text or json — text | json
   TIME_LIMIT: ''  # the step's time limit (90s, 30m, 2h); empty = none — wlen ends the step at it
   MEMORY_LIMIT: ''  # the step's memory limit (512MiB, 8GiB); empty = none
 tasks:
 - name: test
   command: >-
-    aoex ntfr test --channel "${NOTIFY_CHANNEL}" --family "${FAMILY}" --event "${NOTIFY_EVENT}" --severity "${NOTIFY_SEVERITY}" --field "${NOTIFY_FIELD}" --json "${JSON}"
+    aoex ntfr test --channel "${NOTIFY_CHANNEL}" --family "${FAMILY}" --event "${NOTIFY_EVENT}" --severity "${NOTIFY_SEVERITY}" --field "${NOTIFY_FIELD}" --output "${OUTPUT}"
   constraints: {time: '${TIME_LIMIT}', memory: '${MEMORY_LIMIT}'}

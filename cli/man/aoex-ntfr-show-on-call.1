@@ -4,7 +4,7 @@
 .SH NAME
 aoex\-ntfr\-show\-on\-call \- Who is on duty: the person each rota names now (or at \-\-at), and why
 .SH SYNOPSIS
-\fBaoex\-ntfr\-show\-on\-call\fR [\fB\-\-rota\fR] [\fB\-\-at\fR] [\fB\-\-json\fR] [\fB\-h\fR|\fB\-\-help\fR] 
+\fBaoex\-ntfr\-show\-on\-call\fR [\fB\-\-rota\fR] [\fB\-\-at\fR] [\fB\-\-output\fR] [\fB\-h\fR|\fB\-\-help\fR] 
 .SH DESCRIPTION
 Who is on duty: the person each rota names now (or at \-\-at), and why
 .SH OPTIONS
@@ -15,8 +15,18 @@ The rota; empty = every rota
 \fB\-\-at\fR \fI<AT>\fR
 The moment asked about (RFC 3339); empty = now
 .TP
-\fB\-\-json\fR
-JSON instead of text
+\fB\-\-output\fR \fI<OUTPUT>\fR [default: text]
+The form of the answer: text or json
+.br
+
+.br
+\fIPossible values:\fR
+.RS 14
+.IP \(bu 2
+text
+.IP \(bu 2
+json
+.RE
 .TP
 \fB\-h\fR, \fB\-\-help\fR
 Print help

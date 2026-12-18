@@ -17,14 +17,14 @@ The gate `check-command-tests` reads the same model; the rules are in [`command-
 | CLI scenarios, tier journey | `specs/test/cli/scenarios.tab` | 4 |
 | CLI scenarios, tier journey-fake | `specs/test/cli/scenarios.tab` | 6 |
 | CLI scenarios, tier single | `specs/test/cli/scenarios.tab` | 1 |
-| unit tests | `#[test]` in the crates' `src/` | 99 |
+| unit tests | `#[test]` in the crates' `src/` | 100 |
 | integration tests | `#[test]` in the crates' `tests/` | 3 |
 
 ### Rust tests per crate
 
 | crate | unit | integration | ignored |
 |---|---|---|---|
-| `aoex-ntfr` | 4 | 2 | 0 |
+| `aoex-ntfr` | 5 | 2 | 0 |
 | `aoex-ntfr-enterprise` | 1 | 0 | 0 |
 | `ntfr-dest-itsm` | 22 | 1 | 0 |
 | `ntfr-lib` | 72 | 0 | 0 |
@@ -47,12 +47,13 @@ A scenario with cases names them; `exit` in the check column means only the exit
 | `channels` | cli | `notify-service-desks` | asserted | one ticket per alert in Jira Service Management and BMC Helix (stand-ins) — five notifications at once, the list, the state read back, resolved at the end of the alert, refused settings |
 | `channels` | cli | `notify-servicenow` | asserted | ntfr's servicenow channel against a fake instance — route moni-servicenow, dry-run payload, incident opened once, sync tickets acknowledges the AO problem with number and state, resolution, event mode |
 | `channels` | cli | `notify` | asserted | aoex ntfr — mail, webhook and chat channels against local sinks (or mailpit), routes by event and severity, secrets by reference |
+| `channels` | unit | `aoex-ntfr` `the_former_forms_run_with_a_warning_until_their_release` | test | the former forms run with a warning until their release |
 | `channels` | unit | `ntfr-lib` `an_smtp_channel_without_a_host_submits_to_the_local_relay` | test | an smtp channel without a host submits to the local relay |
 | `channels` | unit | `ntfr-lib` `every_kind_reads_and_says_what_is_missing` | test | every kind reads and says what is missing |
 | `channels` | unit | `ntfr-lib` `the_newer_kinds_read_and_say_what_is_missing` | test | the newer kinds read and say what is missing |
 | `channels` | unit | `ntfr-lib` `a_missing_file_is_no_channels` | test | a missing file is no channels |
 | `channels` | unit | `ntfr-lib` `the_desks_standard_events_are_its_own_and_people_need_a_mail_channel` | test | the desks standard events are its own and people need a mail channel |
-| `channels` | unit | `ntfr-lib` `a_node_that_takes_no_work_is_told_on_every_channel` | test | a node that takes no work is told on every channel |
+| `channels` | unit | 1 more in `ntfr-lib` | test | |
 | `delete policy` | — | — | — | excluded by the test plan |
 | `escalate notices` | cli | `notify-oncall` | asserted | aoex ntfr — show on-call, a route with escalation and fallback, list deliveries, list notices, escalate notices, sync acknowledgements from a PagerDuty stand-in, list failing-channels, the resolution closes the notice |
 | `escalate notices` | unit | `ntfr-lib` `a_level_reaches_the_person_on_duty_and_a_notice_is_due_after_its_wait` | test | a level reaches the person on duty and a notice is due after its wait |
@@ -70,12 +71,14 @@ A scenario with cases names them; `exit` in the check column means only the exit
 | `get policy` | — | — | — | excluded by the test plan |
 | `list deliveries` | cli | `notify-oncall` | asserted | aoex ntfr — show on-call, a route with escalation and fallback, list deliveries, list notices, escalate notices, sync acknowledgements from a PagerDuty stand-in, list failing-channels, the resolution closes the notice |
 | `list deliveries` | cli | `notify-people` | asserted | aoex ntfr send — a route with `to` mails the requester and the assignee at their accounts' addresses, which are in no log, state or answer |
+| `list deliveries` | unit | `aoex-ntfr` `the_former_forms_run_with_a_warning_until_their_release` | test | the former forms run with a warning until their release |
 | `list deliveries` | unit | `ntfr-lib` `records_are_appended_per_day_read_back_since_and_old_days_pruned` | test | records are appended per day read back since and old days pruned |
 | `list deliveries` | integration | `ifsv:desk-messages` (desk-messages) | exit | opened, assigned, commented, resolved, closed, an SLA clock at risk and breached, an approval asked and decided — each is a standard event of aoex ntfr events and reaches mail, chat and sms by its routes |
 | `list failing-channels` | cli | `notify-oncall` | asserted | aoex ntfr — show on-call, a route with escalation and fallback, list deliveries, list notices, escalate notices, sync acknowledgements from a PagerDuty stand-in, list failing-channels, the resolution closes the notice |
 | `list failing-channels` | unit | `ntfr-lib` `a_channel_keeps_failing_until_a_delivery_gets_through` | test | a channel keeps failing until a delivery gets through |
 | `list notices` | cli | `notify-oncall` | asserted | aoex ntfr — show on-call, a route with escalation and fallback, list deliveries, list notices, escalate notices, sync acknowledgements from a PagerDuty stand-in, list failing-channels, the resolution closes the notice |
 | `list notices` | unit | `aoex-ntfr` `list_notices_says_the_level_who_was_told_and_who_acknowledged` | test | list notices says the level who was told and who acknowledged |
+| `list notices` | unit | `aoex-ntfr` `the_former_forms_run_with_a_warning_until_their_release` | test | the former forms run with a warning until their release |
 | `list tickets` | cli | `notify-service-desks` | asserted | one ticket per alert in Jira Service Management and BMC Helix (stand-ins) — five notifications at once, the list, the state read back, resolved at the end of the alert, refused settings |
 | `list tickets` | unit | `aoex-ntfr` `list_tickets_names_the_open_tickets_of_the_service_desks_only` | test | list tickets names the open tickets of the service desks only |
 | `routes` | cli | `notify-hlth-route` | asserted | ntfr's shipped route hlth-alertmanager — silent without an alertmanager channel, with one a health check's fail and its recovery arrive at POST /api/v2/alerts with node, component and check as labels |

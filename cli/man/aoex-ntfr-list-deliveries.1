@@ -4,7 +4,7 @@
 .SH NAME
 aoex\-ntfr\-list\-deliveries \- The delivery log: one line per delivery — when, the event, the route, the channel, ok or why it failed
 .SH SYNOPSIS
-\fBaoex\-ntfr\-list\-deliveries\fR [\fB\-\-channel\fR] [\fB\-\-failed\fR] [\fB\-\-since\fR] [\fB\-\-limit\fR] [\fB\-\-json\fR] [\fB\-h\fR|\fB\-\-help\fR] 
+\fBaoex\-ntfr\-list\-deliveries\fR [\fB\-\-channel\fR] [\fB\-\-failed\fR] [\fB\-\-since\fR] [\fB\-\-limit\fR] [\fB\-\-output\fR] [\fB\-h\fR|\fB\-\-help\fR] 
 .SH DESCRIPTION
 The delivery log: one line per delivery — when, the event, the route, the channel, ok or why it failed.
 .PP
@@ -14,8 +14,18 @@ Read from the log the notifier keeps beside its state (`$AO_DATA/state/ntfr/deli
 \fB\-\-channel\fR \fI<NOTIFY_CHANNEL>\fR
 Only this channel\*(Aqs; empty = every channel
 .TP
-\fB\-\-failed\fR
-Only the failed deliveries
+\fB\-\-failed\fR \fI<FAILED>\fR [default: false]
+true = only the failed deliveries
+.br
+
+.br
+\fIPossible values:\fR
+.RS 14
+.IP \(bu 2
+true
+.IP \(bu 2
+false
+.RE
 .TP
 \fB\-\-since\fR \fI<SINCE>\fR [default: 24h]
 How far back (`30m`, `24h`, `7d`)
@@ -23,8 +33,18 @@ How far back (`30m`, `24h`, `7d`)
 \fB\-\-limit\fR \fI<LIMIT>\fR [default: 100]
 At most this many, the newest
 .TP
-\fB\-\-json\fR
-JSON instead of text
+\fB\-\-output\fR \fI<OUTPUT>\fR [default: text]
+The form of the answer: text or json
+.br
+
+.br
+\fIPossible values:\fR
+.RS 14
+.IP \(bu 2
+text
+.IP \(bu 2
+json
+.RE
 .TP
 \fB\-h\fR, \fB\-\-help\fR
 Print help (see a summary with \*(Aq\-h\*(Aq)

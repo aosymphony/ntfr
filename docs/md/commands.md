@@ -100,19 +100,19 @@ The rule and the table: ao `docs/md/commands.md`, "The command groups".
 
 ```sh
 aoex ntfr send --event wfen.run.failed --title "nightly-orders failed" --severity error --field run=r7
-aoex ntfr send --event prot.restore.refused --title "restore refused" --dry-run
+aoex ntfr send --event prot.restore.refused --title "restore refused" --dry-run true
 aoex ntfr routes --family prot --event run.failed
 aoex ntfr test --channel ops-mail
 aoex ntfr test --family wfen --event run.failed
 aoex ntfr channels
 aoex ntfr show config
 aoex ntfr show on-call --rota ops
-aoex ntfr list deliveries --failed --since 7d
+aoex ntfr list deliveries --failed true --since 7d
 aoex ntfr list failing-channels
 aoex ntfr list notices
 aoex ntfr acknowledge notice --dedup-key moni.problem:disk/h1 --comment "on it"
-aoex ntfr escalate notices --dry-run
-aoex ntfr sync acknowledgements --dry-run
+aoex ntfr escalate notices --dry-run true
+aoex ntfr sync acknowledgements --dry-run true
 ```
 
 ## The callers

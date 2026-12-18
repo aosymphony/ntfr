@@ -29,12 +29,12 @@ variables:
   WEBHOOK_URL: ''  # Also POST the event to this URL (an ad-hoc webhook — an alert rule's own target). Repeatable
   MAIL_TO: ''  # Also mail it to this address, through the mail server of an smtp channel (`--mail-via`, else the first one; no smtp channel = the local mail relay, 127.0.0.1:2525). Repeatable
   MAIL_VIA: ''  # The smtp channel whose server `--mail-to` uses
-  JSON: 'false'  # JSON instead of text — true | false
+  OUTPUT: 'text'  # The form of the answer: text or json — text | json
   DRY_RUN: 'false'  # true = a DRY RUN: the notification rendered (event, title, text, severity, fields, action, dedup key) and where it would go — the routes that would take it and why the others would not, the channels, the ad-hoc webhooks and mail addresses — NOTHING sent, no throttle or incident state stored — true | false
   TIME_LIMIT: ''  # the step's time limit (90s, 30m, 2h); empty = none — wlen ends the step at it
   MEMORY_LIMIT: ''  # the step's memory limit (512MiB, 8GiB); empty = none
 tasks:
 - name: send
   command: >-
-    aoex ntfr send --event "${NOTIFY_EVENT}" --title "${NOTIFY_TITLE}" --text "${NOTIFY_TEXT}" --severity "${NOTIFY_SEVERITY}" --field "${NOTIFY_FIELD}" --label "${NOTIFY_LABEL}" --link "${NOTIFY_LINK}" --action "${NOTIFY_ACTION}" --dedup-key "${DEDUP_KEY}" --message-id "${NOTIFY_MESSAGE_ID}" --at "${NOTIFY_AT}" --channel "${NOTIFY_CHANNEL}" --webhook-url "${WEBHOOK_URL}" --mail-to "${MAIL_TO}" --mail-via "${MAIL_VIA}" --json "${JSON}" --dry-run "${DRY_RUN}"
+    aoex ntfr send --event "${NOTIFY_EVENT}" --title "${NOTIFY_TITLE}" --text "${NOTIFY_TEXT}" --severity "${NOTIFY_SEVERITY}" --field "${NOTIFY_FIELD}" --label "${NOTIFY_LABEL}" --link "${NOTIFY_LINK}" --action "${NOTIFY_ACTION}" --dedup-key "${DEDUP_KEY}" --message-id "${NOTIFY_MESSAGE_ID}" --at "${NOTIFY_AT}" --channel "${NOTIFY_CHANNEL}" --webhook-url "${WEBHOOK_URL}" --mail-to "${MAIL_TO}" --mail-via "${MAIL_VIA}" --output "${OUTPUT}" --dry-run "${DRY_RUN}"
   constraints: {time: '${TIME_LIMIT}', memory: '${MEMORY_LIMIT}'}

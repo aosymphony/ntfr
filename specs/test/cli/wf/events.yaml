@@ -24,7 +24,7 @@ tasks:
 - name: the-standard-events-as-json
   command: >-
     unset AO_NOTIFY_CONFIG AO_NOTIFY_STATE;
-    aoex ntfr events --json > "${SCRATCH}/events.json"
+    aoex ntfr events --output json > "${SCRATCH}/events.json"
     && python3 -c 'import json,sys; v=json.load(open(sys.argv[1])); e={x["event"]: x for x in v["events"]};
     assert {"run.failed", "run.held", "sla.breach", "sla.warning", "restore.refused", "legal-hold.placed", "approval.requested", "access.refused"} <= set(e), sorted(e);
     assert e["sla.breach"]["kinds"]==["sla.breach", "sla.breached", "sla.missed", "ifsv.incident.breached"], e["sla.breach"];
@@ -46,8 +46,8 @@ tasks:
     && printf '[channel.hook]\nkind = "webhook"\nurl = "http://127.0.0.1:9/ntfr"\n\n[[route]]\nevents = ["sla.breach", "wfen.run.failed"]\nchannels = ["hook"]\n' > "$AO_HOME/config/ntfr/notify.toml"
     && aoex ntfr show config > "${SCRATCH}/show.out"
     && grep -q "in force  .*config/ntfr/notify.toml$" "${SCRATCH}/show.out"
-    && aoex ntfr events --json | cmp - "${SCRATCH}/events.json"
-    && aoex ntfr events --notify-config "${SCRATCH}/no-such.toml" --json | cmp - "${SCRATCH}/events.json"
+    && aoex ntfr events --output json | cmp - "${SCRATCH}/events.json"
+    && aoex ntfr events --notify-config "${SCRATCH}/no-such.toml" --output json | cmp - "${SCRATCH}/events.json"
 edges:
 - from: the-standard-events-as-json
   to: the-text-is-the-same-list

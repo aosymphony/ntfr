@@ -13,11 +13,11 @@ variables:
   WORKLOAD: 'wlen'  # wlen | slurm — the workload engine that places its work
   NOTIFY_CHANNEL: ''  # The channel to read back; empty = every PagerDuty, Opsgenie and Alertmanager channel
   DRY_RUN: 'false'  # true = a DRY RUN: the far end is read and what would be acknowledged is shown — nothing acknowledged, nothing kept — true | false
-  JSON: 'false'  # JSON instead of text — true | false
+  OUTPUT: 'text'  # The form of the answer: text or json — text | json
   TIME_LIMIT: ''  # the step's time limit (90s, 30m, 2h); empty = none — wlen ends the step at it
   MEMORY_LIMIT: ''  # the step's memory limit (512MiB, 8GiB); empty = none
 tasks:
 - name: acknowledgements
   command: >-
-    aoex ntfr sync acknowledgements --channel "${NOTIFY_CHANNEL}" --dry-run "${DRY_RUN}" --json "${JSON}"
+    aoex ntfr sync acknowledgements --channel "${NOTIFY_CHANNEL}" --dry-run "${DRY_RUN}" --output "${OUTPUT}"
   constraints: {time: '${TIME_LIMIT}', memory: '${MEMORY_LIMIT}'}

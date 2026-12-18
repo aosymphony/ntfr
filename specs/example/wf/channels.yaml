@@ -42,7 +42,7 @@ tasks:
   # the central file with dead ports: listing reads it, nothing is contacted
   command: >-
     set -e; sed -e 's/@SP@/2525/g' -e 's/@HP@/8080/g' "${FIXTURES}/notify.toml.in" > "${AO_NOTIFY_CONFIG}";
-    aoex ntfr channels --json "${JSON}" > "${WORK}/channels.txt" && aoex util show file --file "${WORK}/channels.txt";
+    aoex ntfr channels --output json "${JSON}" > "${WORK}/channels.txt" && aoex util show file --file "${WORK}/channels.txt";
     aoex util check text --file "${WORK}/channels.txt" --matches '^  ops-mail +smtp +ops@example.org'; aoex util check text --file "${WORK}/channels.txt" --contains 'office';
     aoex util check text --file "${WORK}/channels.txt" --contains 'tok-example' --count 0 || exit 1
 - name: a-plain-secret-is-refused
@@ -53,5 +53,5 @@ tasks:
 - name: as-json
   depends_on: [a-plain-secret-is-refused]
   command: >-
-    set -e; aoex ntfr channels --json true > "${WORK}/channels.json";
+    set -e; aoex ntfr channels --output json > "${WORK}/channels.json";
     aoex util show file --file "${WORK}/channels.json"; aoex util assert --file "${WORK}/channels.json" --path channels --len 4

@@ -4,7 +4,7 @@
 # 1 step(s).
 # Required (export as environment variables): DEDUP_KEY
 # Optional (--flag, or environment variable): --workflow, --workload,
-# --by, --comment, --json, --time-limit, --memory-limit
+# --by, --comment, --output, --time-limit, --memory-limit
 # Generated from the wfen workflow by ao/gen-wf-scripts.py — edit the yaml.
 
 set -euo pipefail
@@ -15,7 +15,7 @@ WORKFLOW="${WORKFLOW:-wfen}"
 WORKLOAD="${WORKLOAD:-wlen}"
 BY="${BY:-}"
 COMMENT="${COMMENT:-}"
-JSON="${JSON:-false}"
+OUTPUT="${OUTPUT:-text}"
 TIME_LIMIT="${TIME_LIMIT:-}"
 MEMORY_LIMIT="${MEMORY_LIMIT:-}"
 
@@ -25,7 +25,7 @@ while [ $# -gt 0 ]; do
     --workload) WORKLOAD="$2"; shift 2 ;;
     --by) BY="$2"; shift 2 ;;
     --comment) COMMENT="$2"; shift 2 ;;
-    --json) JSON="$2"; shift 2 ;;
+    --output) OUTPUT="$2"; shift 2 ;;
     --time-limit) TIME_LIMIT="$2"; shift 2 ;;
     --memory-limit) MEMORY_LIMIT="$2"; shift 2 ;;
     -h | --help) grep "^# " "$0" | sed "s/^# //"; exit 0 ;;
@@ -36,6 +36,6 @@ done
 log() { printf '[%s] %s\n' "$(date -u +%FT%TZ)" "$*" >&2; }
 
 log "Step 1/1: notice"
-${TIME_LIMIT:+timeout ${TIME_LIMIT}} aoex ntfr acknowledge notice --dedup-key "${DEDUP_KEY}" --by "${BY}" --comment "${COMMENT}" --json "${JSON}"
+${TIME_LIMIT:+timeout ${TIME_LIMIT}} aoex ntfr acknowledge notice --dedup-key "${DEDUP_KEY}" --by "${BY}" --comment "${COMMENT}" --output "${OUTPUT}"
 
 log "acknowledge notice complete."

@@ -4,7 +4,7 @@
 .SH NAME
 aoex\-ntfr\-acknowledge\-notice \- Acknowledge the open notices of a dedup key: their escalation stops
 .SH SYNOPSIS
-\fBaoex\-ntfr\-acknowledge\-notice\fR <\fB\-\-dedup\-key\fR> [\fB\-\-by\fR] [\fB\-\-comment\fR] [\fB\-\-json\fR] [\fB\-h\fR|\fB\-\-help\fR] 
+\fBaoex\-ntfr\-acknowledge\-notice\fR <\fB\-\-dedup\-key\fR> [\fB\-\-by\fR] [\fB\-\-comment\fR] [\fB\-\-output\fR] [\fB\-h\fR|\fB\-\-help\fR] 
 .SH DESCRIPTION
 Acknowledge the open notices of a dedup key: their escalation stops.
 .PP
@@ -20,8 +20,18 @@ Who acknowledges; empty = the calling account
 \fB\-\-comment\fR \fI<COMMENT>\fR [default: ]
 A comment kept with the acknowledgement; empty = none
 .TP
-\fB\-\-json\fR
-JSON instead of text
+\fB\-\-output\fR \fI<OUTPUT>\fR [default: text]
+The form of the answer: text or json
+.br
+
+.br
+\fIPossible values:\fR
+.RS 14
+.IP \(bu 2
+text
+.IP \(bu 2
+json
+.RE
 .TP
 \fB\-h\fR, \fB\-\-help\fR
 Print help (see a summary with \*(Aq\-h\*(Aq)

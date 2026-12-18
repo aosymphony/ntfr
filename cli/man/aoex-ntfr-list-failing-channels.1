@@ -4,15 +4,25 @@
 .SH NAME
 aoex\-ntfr\-list\-failing\-channels \- The channels whose last deliveries failed: since when, how often in a row, why
 .SH SYNOPSIS
-\fBaoex\-ntfr\-list\-failing\-channels\fR [\fB\-\-json\fR] [\fB\-h\fR|\fB\-\-help\fR] 
+\fBaoex\-ntfr\-list\-failing\-channels\fR [\fB\-\-output\fR] [\fB\-h\fR|\fB\-\-help\fR] 
 .SH DESCRIPTION
 The channels whose last deliveries failed: since when, how often in a row, why.
 .PP
 A channel that failed AO_NOTIFY_FAILING_AFTER times in a row (default 3) KEEPS FAILING — moni\*(Aqs platform watch opens the problem `ntfr\-channel\-failing@<channel>` for it; its next good delivery ends it.
 .SH OPTIONS
 .TP
-\fB\-\-json\fR
-JSON instead of text
+\fB\-\-output\fR \fI<OUTPUT>\fR [default: text]
+The form of the answer: text or json
+.br
+
+.br
+\fIPossible values:\fR
+.RS 14
+.IP \(bu 2
+text
+.IP \(bu 2
+json
+.RE
 .TP
 \fB\-h\fR, \fB\-\-help\fR
 Print help (see a summary with \*(Aq\-h\*(Aq)

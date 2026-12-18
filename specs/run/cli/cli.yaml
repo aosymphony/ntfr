@@ -59,13 +59,15 @@ commands:
             type: string
             value: COMMENT
             default: ''
-          json:
+          output:
             help: |-
-              JSON instead of text
-            value: JSON
+              The form of the answer: text or json
+            type: enum
+            value: OUTPUT
+            default: text
             possible_values:
-            - 'true'
-            - 'false'
+            - text
+            - json
   channels:
     about: List the configured channels, calendars and default routes
     about_long: |-
@@ -75,13 +77,15 @@ commands:
       secret), the calendars and the default routes, and what is wrong
       with the file.
     parameters:
-      json:
+      output:
         help: |-
-          JSON instead of text
-        value: JSON
+          The form of the answer: text or json
+        type: enum
+        value: OUTPUT
+        default: text
         possible_values:
-        - 'true'
-        - 'false'
+        - text
+        - json
   delete:
     about: Delete a named policy (`delete policy`)
     compiled: true
@@ -151,25 +155,29 @@ commands:
             possible_values:
             - 'true'
             - 'false'
-          json:
+          output:
             help: |-
-              JSON instead of text
-            value: JSON
+              The form of the answer: text or json
+            type: enum
+            value: OUTPUT
+            default: text
             possible_values:
-            - 'true'
-            - 'false'
+            - text
+            - json
   events:
     about: |-
       The standard events a route names without a family, and the
       kinds the families raise for each
     parameters:
-      json:
+      output:
         help: |-
-          JSON instead of text
-        value: JSON
+          The form of the answer: text or json
+        type: enum
+        value: OUTPUT
+        default: text
         possible_values:
-        - 'true'
-        - 'false'
+        - text
+        - json
   get:
     about: Show the stored parameter policies (`get policy`)
     compiled: true
@@ -242,8 +250,10 @@ commands:
             value: NOTIFY_CHANNEL
           failed:
             help: |-
-              Only the failed deliveries
+              true = only the failed deliveries
+            type: enum
             value: FAILED
+            default: 'false'
             possible_values:
             - 'true'
             - 'false'
@@ -259,13 +269,15 @@ commands:
             type: uint
             value: LIMIT
             default: '100'
-          json:
+          output:
             help: |-
-              JSON instead of text
-            value: JSON
+              The form of the answer: text or json
+            type: enum
+            value: OUTPUT
+            default: text
             possible_values:
-            - 'true'
-            - 'false'
+            - text
+            - json
       failing-channels:
         about: |-
           The channels whose last deliveries failed: since when, how often
@@ -279,13 +291,15 @@ commands:
           problem `ntfr-channel-failing@<channel>` for it; its next good
           delivery ends it.
         parameters:
-          json:
+          output:
             help: |-
-              JSON instead of text
-            value: JSON
+              The form of the answer: text or json
+            type: enum
+            value: OUTPUT
+            default: text
             possible_values:
-            - 'true'
-            - 'false'
+            - text
+            - json
       notices:
         about: |-
           The notices under an escalation policy: the level told, the
@@ -293,18 +307,22 @@ commands:
         parameters:
           all:
             help: |-
-              The resolved ones too (kept a week)
+              true = the resolved ones too (kept a week)
+            type: enum
             value: ALL
+            default: 'false'
             possible_values:
             - 'true'
             - 'false'
-          json:
+          output:
             help: |-
-              JSON instead of text
-            value: JSON
+              The form of the answer: text or json
+            type: enum
+            value: OUTPUT
+            default: text
             possible_values:
-            - 'true'
-            - 'false'
+            - text
+            - json
       tickets:
         about: |-
           The open tickets: which alert has which ticket in which service
@@ -321,13 +339,15 @@ commands:
               Only the tickets of this channel; empty = every one
             type: string
             value: NOTIFY_CHANNEL
-          json:
+          output:
             help: |-
-              JSON instead of text
-            value: JSON
+              The form of the answer: text or json
+            type: enum
+            value: OUTPUT
+            default: text
             possible_values:
-            - 'true'
-            - 'false'
+            - text
+            - json
   routes:
     about: Show the notification routes in force for a family
     about_long: |-
@@ -378,13 +398,15 @@ commands:
         type: string
         value: NOTIFY_FIELD
         repeatable: true
-      json:
+      output:
         help: |-
-          JSON instead of text
-        value: JSON
+          The form of the answer: text or json
+        type: enum
+        value: OUTPUT
+        default: text
         possible_values:
-        - 'true'
-        - 'false'
+        - text
+        - json
   send:
     about: |-
       Send a notification: where the effective routes of its family
@@ -498,13 +520,15 @@ commands:
           The smtp channel whose server `--mail-to` uses
         type: string
         value: MAIL_VIA
-      json:
+      output:
         help: |-
-          JSON instead of text
-        value: JSON
+          The form of the answer: text or json
+        type: enum
+        value: OUTPUT
+        default: text
         possible_values:
-        - 'true'
-        - 'false'
+        - text
+        - json
       dry-run:
         help: |-
           true = a DRY RUN: the notification rendered (event,
@@ -596,22 +620,22 @@ commands:
             - dedup-key
             - by
             - comment
-            - json
+            - output
           channels:
             about: List the configured channels, calendars and default routes
             parameters:
-            - json
+            - output
           escalate notices:
             about: |-
               Tell the next level of every notice nobody acknowledged in time
             parameters:
-            - json
+            - output
           events:
             about: |-
               The standard events a route names without a family, and the
               kinds the families raise for each
             parameters:
-            - json
+            - output
           list deliveries:
             about: |-
               The delivery log: one line per delivery — when, the event, the
@@ -621,27 +645,27 @@ commands:
             - failed
             - since
             - limit
-            - json
+            - output
           list failing-channels:
             about: |-
               The channels whose last deliveries failed: since when, how often
               in a row, why
             parameters:
-            - json
+            - output
           list notices:
             about: |-
               The notices under an escalation policy: the level told, the
               person, acknowledged by whom
             parameters:
             - all
-            - json
+            - output
           list tickets:
             about: |-
               The open tickets: which alert has which ticket in which service
               desk
             parameters:
             - channel
-            - json
+            - output
           routes:
             about: Show the notification routes in force for a family
             parameters:
@@ -651,7 +675,7 @@ commands:
             - event
             - severity
             - field
-            - json
+            - output
           send:
             about: |-
               Send a notification: where the effective routes of its family
@@ -673,11 +697,11 @@ commands:
             - webhook-url
             - mail-to
             - mail-via
-            - json
+            - output
           show config:
             about: Where the central file and the state file are read from
             parameters:
-            - json
+            - output
           show on-call:
             about: |-
               Who is on duty: the person each rota names now (or at --at), and
@@ -685,20 +709,20 @@ commands:
             parameters:
             - rota
             - at
-            - json
+            - output
           sync acknowledgements:
             about: |-
               Read back what people did with the alerts in PagerDuty, Opsgenie
               and Alertmanager
             parameters:
             - channel
-            - json
+            - output
           sync tickets:
             about: |-
               Read the tickets of the open alerts back from the service desks
             parameters:
             - channel
-            - json
+            - output
           test:
             about: |-
               Send a test notification to the channels or through a family's
@@ -709,7 +733,7 @@ commands:
             - event
             - severity
             - field
-            - json
+            - output
   show:
     about: 'Show: config (the notifier''s configuration file: its place)'
     compiled: true
@@ -717,13 +741,15 @@ commands:
       config:
         about: Where the central file and the state file are read from
         parameters:
-          json:
+          output:
             help: |-
-              JSON instead of text
-            value: JSON
+              The form of the answer: text or json
+            type: enum
+            value: OUTPUT
+            default: text
             possible_values:
-            - 'true'
-            - 'false'
+            - text
+            - json
       on-call:
         about: |-
           Who is on duty: the person each rota names now (or at --at), and
@@ -739,13 +765,15 @@ commands:
               The moment asked about (RFC 3339); empty = now
             type: string
             value: AT
-          json:
+          output:
             help: |-
-              JSON instead of text
-            value: JSON
+              The form of the answer: text or json
+            type: enum
+            value: OUTPUT
+            default: text
             possible_values:
-            - 'true'
-            - 'false'
+            - text
+            - json
   sync:
     about: |-
       Sync: tickets (read back what a service desk made of the open
@@ -790,13 +818,15 @@ commands:
             possible_values:
             - 'true'
             - 'false'
-          json:
+          output:
             help: |-
-              JSON instead of text
-            value: JSON
+              The form of the answer: text or json
+            type: enum
+            value: OUTPUT
+            default: text
             possible_values:
-            - 'true'
-            - 'false'
+            - text
+            - json
       tickets:
         about: Read the tickets of the open alerts back from the service desks
         about_long: |-
@@ -828,13 +858,15 @@ commands:
             possible_values:
             - 'true'
             - 'false'
-          json:
+          output:
             help: |-
-              JSON instead of text
-            value: JSON
+              The form of the answer: text or json
+            type: enum
+            value: OUTPUT
+            default: text
             possible_values:
-            - 'true'
-            - 'false'
+            - text
+            - json
   test:
     about: |-
       Send a test notification to the channels or through a family's
@@ -877,10 +909,12 @@ commands:
         type: string
         value: NOTIFY_FIELD
         repeatable: true
-      json:
+      output:
         help: |-
-          JSON instead of text
-        value: JSON
+          The form of the answer: text or json
+        type: enum
+        value: OUTPUT
+        default: text
         possible_values:
-        - 'true'
-        - 'false'
+        - text
+        - json

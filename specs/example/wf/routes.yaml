@@ -60,5 +60,5 @@ tasks:
 - name: as-json
   depends_on: [a-candidate-file-checked]
   command: >-
-    set -e; aoex ntfr routes --family "${FAMILY}" --event "${NOTIFY_EVENT}" --field "${NOTIFY_FIELD}" --json > "${WORK}/routes.json";
+    set -e; aoex ntfr routes --family "${FAMILY}" --event "${NOTIFY_EVENT}" --field "${NOTIFY_FIELD}" --output json > "${WORK}/routes.json";
     aoex util show file --file "${WORK}/routes.json"; aoex util assert --file "${WORK}/routes.json" --path decisions.0.route --eq wfen:failures
