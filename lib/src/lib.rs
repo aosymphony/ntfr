@@ -37,7 +37,7 @@
 //! `alertmanager` (POST /api/v2/alerts, resolve by `endsAt`) · `twilio` and
 //! `sns` (SMS) · `ntfy` · `gotify` · `splunk-hec` (HTTP Event Collector) ·
 //! `syslog` (RFC 5424 over UDP, TCP or TLS; CEF payload option) ·
-//! `ifsv` · `servicenow` · `jira-sm` · `bmc` (a ticket per alert in a service
+//! `icsf` · `servicenow` · `jira-sm` · `bmc` (a ticket per alert in a service
 //! desk: the add-on ntfr.enterprise, see [`desk`]).
 //! See [`channels`].
 //!
@@ -119,7 +119,7 @@ impl Severity {
 }
 
 /// Raise an alert or end it. A destination with resolve semantics
-/// (PagerDuty, Opsgenie, Alertmanager, ifsv) closes what the trigger of the
+/// (PagerDuty, Opsgenie, Alertmanager, icsf) closes what the trigger of the
 /// same dedup key opened; the others carry the message.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub enum Action {
@@ -155,12 +155,12 @@ pub const SUBJECT_FIELDS: &[&str] = &["run", "sla", "case", "asset", "partner", 
 /// THE STANDARD EVENTS (user-approved 2026-10-31): kinds a route names
 /// without a family (`run.failed` matches `wfen.run.failed`); each with the
 /// kinds the families raise for it (`sla.breach` = wfen's `sla.breached`
-/// and `sla.missed`). A kind written with its family (`ifsv.problem.raised`)
+/// and `sla.missed`). A kind written with its family (`icsf.problem.raised`)
 /// is that family's only. A family's own events are routed by their names.
 pub const STANDARD_EVENTS: &[(&str, &[&str], &str)] = &[
     ("run.failed", &["run.failed"], "a run ended in failure"),
     ("run.held", &["run.held"], "a run was held by an operator"),
-    ("sla.breach", &["sla.breach", "sla.breached", "sla.missed", "ifsv.incident.breached"], "an SLA deadline was breached or missed"),
+    ("sla.breach", &["sla.breach", "sla.breached", "sla.missed", "icsf.incident.breached"], "an SLA deadline was breached or missed"),
     ("sla.warning", &["sla.warning", "sla.at-risk"], "an SLA deadline is at risk"),
     ("restore.refused", &["restore.refused"], "a restore was refused (malware, an incomplete scan, a legal hold)"),
     ("legal-hold.placed", &["legal-hold.placed"], "a legal hold was placed"),
@@ -168,31 +168,31 @@ pub const STANDARD_EVENTS: &[(&str, &[&str], &str)] = &[
     ("approval.requested", &["approval.requested"], "a four-eyes approval is waiting for a decision"),
     ("access.refused", &["access.refused"], "a call was refused for missing rights or a missing approval"),
     ("trigger.dead-lettered", &["trigger.dead-lettered"], "a trigger's start was not delivered after its retries (the dead-letter bus holds its event)"),
-    // the service desk's records (family ifsv)
-    ("desk.opened", &["desk.opened", "ifsv.incident.opened", "ifsv.problem.raised", "ifsv.change.drafted", "ifsv.request.submitted"], "a service desk record was opened"),
-    ("desk.assigned", &["desk.assigned", "ifsv.incident.assigned", "ifsv.request.assigned", "ifsv.incident.escalated", "ifsv.request.escalated"], "a service desk record was given to a person or a group"),
+    // the service desk's records (family icsf)
+    ("desk.opened", &["desk.opened", "icsf.incident.opened", "icsf.problem.raised", "icsf.change.drafted", "icsf.request.submitted"], "a service desk record was opened"),
+    ("desk.assigned", &["desk.assigned", "icsf.incident.assigned", "icsf.request.assigned", "icsf.incident.escalated", "icsf.request.escalated"], "a service desk record was given to a person or a group"),
     (
         "desk.changed",
         &[
-            "desk.changed", "ifsv.incident.started", "ifsv.incident.reopened", "ifsv.problem.investigating", "ifsv.problem.known-error", "ifsv.change.submitted", "ifsv.change.scheduled",
-            "ifsv.change.started", "ifsv.change.failed", "ifsv.change.rolled-back", "ifsv.request.failed",
+            "desk.changed", "icsf.incident.started", "icsf.incident.reopened", "icsf.problem.investigating", "icsf.problem.known-error", "icsf.change.submitted", "icsf.change.scheduled",
+            "icsf.change.started", "icsf.change.failed", "icsf.change.rolled-back", "icsf.request.failed",
         ],
         "a service desk record changed its state",
     ),
-    ("desk.commented", &["desk.commented", "ifsv.incident.commented", "ifsv.problem.commented", "ifsv.change.commented", "ifsv.request.commented"], "a comment was added to a service desk record"),
-    ("desk.asked", &["desk.asked", "ifsv.incident.asked", "ifsv.request.asked"], "the service desk asks the requester; the SLA clocks stand"),
-    ("desk.answered", &["desk.answered", "ifsv.incident.answered", "ifsv.request.answered"], "the requester answered the service desk"),
-    ("desk.resolved", &["desk.resolved", "ifsv.incident.resolved", "ifsv.problem.resolved", "ifsv.change.completed", "ifsv.request.fulfilled"], "a service desk record was resolved"),
-    ("desk.closed", &["desk.closed", "ifsv.incident.closed", "ifsv.problem.closed", "ifsv.request.cancelled"], "a service desk record was closed"),
-    ("desk.approval-asked", &["desk.approval-asked", "ifsv.change.approval-asked", "ifsv.request.approval-asked"], "a change or a request waits for its approvers"),
-    ("desk.approval-decided", &["desk.approval-decided", "ifsv.change.approved", "ifsv.change.rejected", "ifsv.request.approved", "ifsv.request.rejected"], "a change or a request was approved or rejected"),
+    ("desk.commented", &["desk.commented", "icsf.incident.commented", "icsf.problem.commented", "icsf.change.commented", "icsf.request.commented"], "a comment was added to a service desk record"),
+    ("desk.asked", &["desk.asked", "icsf.incident.asked", "icsf.request.asked"], "the service desk asks the requester; the SLA clocks stand"),
+    ("desk.answered", &["desk.answered", "icsf.incident.answered", "icsf.request.answered"], "the requester answered the service desk"),
+    ("desk.resolved", &["desk.resolved", "icsf.incident.resolved", "icsf.problem.resolved", "icsf.change.completed", "icsf.request.fulfilled"], "a service desk record was resolved"),
+    ("desk.closed", &["desk.closed", "icsf.incident.closed", "icsf.problem.closed", "icsf.request.cancelled"], "a service desk record was closed"),
+    ("desk.approval-asked", &["desk.approval-asked", "icsf.change.approval-asked", "icsf.request.approval-asked"], "a change or a request waits for its approvers"),
+    ("desk.approval-decided", &["desk.approval-decided", "icsf.change.approved", "icsf.change.rejected", "icsf.request.approved", "icsf.request.rejected"], "a change or a request was approved or rejected"),
 ];
 
 /// The families [`STANDARD_EVENTS`] names with their own kinds — as this
 /// program names them. An event, a route or a dedup key that carries another
 /// name of one of them (a family that was renamed: [`renamed_families`]) is
 /// read as this name.
-pub const FAMILIES_NAMED_HERE: &[&str] = &["ifsv", "icsv", "icas", "ifas", "iclc"];
+pub const FAMILIES_NAMED_HERE: &[&str] = &["icsf", "icsm", "icam", "icaf", "iclm"];
 
 /// One thing worth telling somebody: `<source>.<kind>` names it
 /// (`wfen.run.failed`, `wfen.sla.breached`, `moni.problem.opened`).
@@ -546,7 +546,7 @@ impl Config {
     }
 
     /// [`Config::deliver`] with the state a stateful destination keeps (an
-    /// open ifsv incident's id, the severity an alert opened with).
+    /// open icsf incident's id, the severity an alert opened with).
     pub fn deliver_with(&self, ev: &Event, channels: &[String], st: &mut State) -> Vec<Delivery> {
         channels
             .iter()

@@ -34,7 +34,7 @@ topic: providers
 | `gotify` | a Gotify server | `POST /message` |
 | `splunk-hec` | Splunk | HTTP Event Collector `POST /services/collector/event` |
 | `syslog` | a syslog collector or SIEM | RFC 5424 over UDP, TCP or TLS; CEF with `format = "cef"` |
-| `ifsv` | AO's own ICT service management | `via = cli` (`aoex-ifsv incident …`, `AO_IFSV_BIN`) or `via = rest` |
+| `icsf` | AO's own ICT service management | `via = cli` (`aoex-icsf incident …`, `AO_ICSF_BIN`) or `via = rest` |
 
 - `send --webhook-url U` and `send --mail-to A` reach a destination ad hoc, without a channel.
 - Every web destination takes `timeout_secs` (default 10) and `retries` (default 2).
@@ -43,13 +43,13 @@ topic: providers
 ## Open and closed
 
 - `ntfr-lib` with the commodity destinations is open source.
-- The ITSM destinations are the closed extension `ntfr.enterprise`; the `ifsv` destination still lives in `ntfr-lib` until that crate is cut.
+- The ITSM destinations are the closed extension `ntfr.enterprise`; the `icsf` destination still lives in `ntfr-lib` until that crate is cut.
 
 ## How they are checked
 
 | Destinations | Checked against |
 |---|---|
-| smtp, ntfy, Alertmanager, Gotify, Matrix, syslog (UDP, TCP, TLS), ifsv | real servers in containers, `scripts/notify-live.sh` ([`scripts.md`](scripts.md)) |
+| smtp, ntfy, Alertmanager, Gotify, Matrix, syslog (UDP, TCP, TLS), icsf | real servers in containers, `scripts/notify-live.sh` ([`scripts.md`](scripts.md)) |
 | Slack, Teams, Mattermost, webhook, PagerDuty, Opsgenie/JSM, Twilio, SNS | local mock servers in the unit tests: their real endpoints are not free and local |
 | Google Chat, Rocket.Chat, Discord, Telegram, Splunk On-Call, Splunk HEC | local mock servers in the unit tests and a local HTTP sink in the scenario `notify-more-channels`: no run against the real endpoint is on record |
 

@@ -135,7 +135,7 @@ pub struct Route {
 }
 
 /// The channel kinds a route's `channel_kinds` may name.
-pub const CHANNEL_KINDS: &[&str] = &["smtp", "webhook", "chat", "slack", "teams", "mattermost", "matrix", "pagerduty", "opsgenie", "alertmanager", "twilio", "sns", "ntfy", "gotify", "google-chat", "rocketchat", "discord", "telegram", "splunk-oncall", "splunk-hec", "syslog", "ifsv", "servicenow", "jira-sm", "bmc"];
+pub const CHANNEL_KINDS: &[&str] = &["smtp", "webhook", "chat", "slack", "teams", "mattermost", "matrix", "pagerduty", "opsgenie", "alertmanager", "twilio", "sns", "ntfy", "gotify", "google-chat", "rocketchat", "discord", "telegram", "splunk-oncall", "splunk-hec", "syslog", "icsf", "servicenow", "jira-sm", "bmc"];
 
 /// THE ROUTES THE NOTIFIER SHIPS: they join family ao's layer unless the
 /// central file has a route of the same name, and a family's file replaces
@@ -1230,7 +1230,7 @@ forced = true
     }
 
     fn opened(requester: &str, assignee: &str) -> Event {
-        let mut ev = Event::new("ifsv", "incident.opened", crate::Severity::Info, "INC-1 printer").field("incident", "INC-1").field("requester", requester).field("assignee", assignee);
+        let mut ev = Event::new("icsf", "incident.opened", crate::Severity::Info, "INC-1 printer").field("incident", "INC-1").field("requester", requester).field("assignee", assignee);
         ev.id = Some("m1".into());
         ev
     }
@@ -1312,8 +1312,8 @@ forced = true
 
     #[test]
     fn the_desks_standard_events_are_its_own_and_people_need_a_mail_channel() {
-        assert!(event_matches("desk.opened", "ifsv", "problem.raised") && event_matches("desk.approval-decided", "ifsv", "request.approved"));
-        assert!(event_matches("sla.breach", "ifsv", "incident.breached"));
+        assert!(event_matches("desk.opened", "icsf", "problem.raised") && event_matches("desk.approval-decided", "icsf", "request.approved"));
+        assert!(event_matches("sla.breach", "icsf", "incident.breached"));
         assert!(!event_matches("desk.opened", "moni", "incident.opened"), "another family's incident is not the desk's");
         let e = Config::parse("[channel.chat]\nkind = \"webhook\"\nurl = \"http://x\"\n[[route]]\nevents = [\"desk.opened\"]\nchannels = [\"chat\"]\nto = [\"requester\"]\n").unwrap_err();
         assert!(e.contains("needs an smtp channel"), "{e}");

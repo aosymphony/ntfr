@@ -6,7 +6,7 @@ in prot").
 Writes specs/extension-points.yaml (the point ntfr HOSTS) and one manifest
 part per destination product in specs/providers/<provider>.yaml (ao/docs/md/
 provider-concept.md §2.3). A destination is a `[channel.<name>]` of
-notify.toml; its `kind` is the selection key. The destination `ifsv` is AO's
+notify.toml; its `kind` is the selection key. The destination `icsf` is AO's
 own ICT service management, no outside system: it has no part.
 
 `state` is true to the code: `live` only where a run against a real system

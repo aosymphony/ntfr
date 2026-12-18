@@ -218,7 +218,7 @@ enum ListCmd {
 enum SyncCmd {
     /// Read the tickets of the open alerts back from the service desks.
     ///
-    /// For every ticket a service-desk channel (ifsv, servicenow, jira-sm,
+    /// For every ticket a service-desk channel (icsf, servicenow, jira-sm,
     /// bmc) holds open: its number and state are read and kept. Once someone
     /// works on it there, or it is done there, the AO problems it stands for
     /// are acknowledged — once — with the number and the state as the
@@ -1080,7 +1080,7 @@ const EXAMPLE: &str = r#"# $AO_HOME/config/ntfr/notify.toml — secrets by refer
 [channel.ops-mail]
 kind = "smtp"                  # smtp | webhook | slack | teams | mattermost | matrix | pagerduty | opsgenie
 host = "mail.example.com"      #   | alertmanager | twilio | sns | ntfy | gotify | google-chat | rocketchat | discord
-                               #   | telegram | splunk-oncall | splunk-hec | syslog | ifsv | servicenow | jira-sm | bmc
+                               #   | telegram | splunk-oncall | splunk-hec | syslog | icsf | servicenow | jira-sm | bmc
 port = 587
 tls = "starttls"               # none | starttls | tls
 from = "ao@example.com"

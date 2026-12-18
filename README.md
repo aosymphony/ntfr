@@ -1,6 +1,6 @@
 # ao-ntfr — the notifier
 
-**One notifier every family hands what needs somebody's attention to: the channels, the routes per family, the calendars, throttling, secrets by reference.** A family raises an event (`wfen.run.failed`, `moni.problem.opened`, `prot.restore.refused`, `mftr.transfer.failed`, `ctpl.approval.requested`); the notifier decides by the routes in force for that family where it goes — mail, webhook, chat (Slack, Teams, Mattermost, Matrix), on-call (PagerDuty, Opsgenie / Jira Service Management, Alertmanager), SMS (Twilio, AWS SNS), push (ntfy, Gotify), syslog / CEF, and one ticket per alert in a service desk (AO's own ifsv, ServiceNow, Jira Service Management, BMC Helix: the add-on `ntfr.enterprise`) whose number and state come back to the AO problem (`sync tickets`).
+**One notifier every family hands what needs somebody's attention to: the channels, the routes per family, the calendars, throttling, secrets by reference.** A family raises an event (`wfen.run.failed`, `moni.problem.opened`, `prot.restore.refused`, `mftr.transfer.failed`, `ctpl.approval.requested`); the notifier decides by the routes in force for that family where it goes — mail, webhook, chat (Slack, Teams, Mattermost, Matrix), on-call (PagerDuty, Opsgenie / Jira Service Management, Alertmanager), SMS (Twilio, AWS SNS), push (ntfy, Gotify), syslog / CEF, and one ticket per alert in a service desk (AO's own icsf, ServiceNow, Jira Service Management, BMC Helix: the add-on `ntfr.enterprise`) whose number and state come back to the AO problem (`sync tickets`).
 
 > **substrate · service** · surfaces: **CLI** (`aoex-ntfr`) + **library** (`ntfr-lib`)
 
@@ -41,7 +41,7 @@ wfen, moni, prot, mftr and ctpl start `aoex-ntfr send …` (`AO_NOTIFY_BIN` name
 
 ## Open/closed
 
-opn-src, split (`specs/catalogs/open-closed.yaml` of ao-ao): the notifier and its destinations are open; the service desks (`ifsv`, `servicenow`, `jira-sm`, `bmc`) are the closed extension `ntfr.enterprise` (crate `ntfr-dest-itsm` in cl/ntfr), registered in the socket `ntfr_lib::desk`. Without it a service desk channel is shown with the note that it needs the add-on; every other channel works.
+opn-src, split (`specs/catalogs/open-closed.yaml` of ao-ao): the notifier and its destinations are open; the service desks (`icsf`, `servicenow`, `jira-sm`, `bmc`) are the closed extension `ntfr.enterprise` (crate `ntfr-dest-itsm` in cl/ntfr), registered in the socket `ntfr_lib::desk`. Without it a service desk channel is shown with the note that it needs the add-on; every other channel works.
 
 ## Diagrams
 

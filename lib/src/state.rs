@@ -18,7 +18,7 @@ use crate::Severity;
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 pub struct Open {
     pub severity: Severity,
-    /// the far end's id (an ifsv incident `INC-7`)
+    /// the far end's id (an icsf incident `INC-7`)
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub id: Option<String>,
     /// unix seconds

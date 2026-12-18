@@ -74,7 +74,7 @@ An event goes to each channel once, however many routes name it.
 |---|---|---|
 | `run.failed` | `run.failed` | a run ended in failure |
 | `run.held` | `run.held` | a run was held by an operator |
-| `sla.breach` | `sla.breach`, `sla.breached`, `sla.missed`, `ifsv.incident.breached` | an SLA deadline was breached or missed |
+| `sla.breach` | `sla.breach`, `sla.breached`, `sla.missed`, `icsf.incident.breached` | an SLA deadline was breached or missed |
 | `sla.warning` | `sla.warning`, `sla.at-risk` | an SLA deadline is at risk |
 | `restore.refused` | `restore.refused` | a restore was refused (malware, an incomplete scan, a legal hold) |
 | `legal-hold.placed` | `legal-hold.placed` | a legal hold was placed |
@@ -82,16 +82,16 @@ An event goes to each channel once, however many routes name it.
 | `approval.requested` | `approval.requested` | a four-eyes approval is waiting for a decision |
 | `access.refused` | `access.refused` | a call was refused for missing rights or a missing approval |
 | `trigger.dead-lettered` | `trigger.dead-lettered` | a trigger's start was not delivered after its retries (the dead-letter bus holds its event) |
-| `desk.opened` | `ifsv.incident.opened`, `ifsv.problem.raised`, `ifsv.change.drafted`, `ifsv.request.submitted` | a service desk record was opened |
-| `desk.assigned` | `ifsv.incident.assigned`, `ifsv.request.assigned`, `ifsv.incident.escalated`, `ifsv.request.escalated` | a service desk record was given to a person or a group |
-| `desk.changed` | `ifsv.incident.started`, `ifsv.incident.reopened`, `ifsv.problem.investigating`, `ifsv.problem.known-error`, `ifsv.change.submitted`, `ifsv.change.scheduled`, `ifsv.change.started`, `ifsv.change.failed`, `ifsv.change.rolled-back`, `ifsv.request.failed` | a service desk record changed its state |
-| `desk.commented` | `ifsv.{incident,problem,change,request}.commented` | a comment was added to a service desk record |
-| `desk.asked` | `ifsv.incident.asked`, `ifsv.request.asked` | the service desk asks the requester; the SLA clocks stand |
-| `desk.answered` | `ifsv.incident.answered`, `ifsv.request.answered` | the requester answered the service desk |
-| `desk.resolved` | `ifsv.incident.resolved`, `ifsv.problem.resolved`, `ifsv.change.completed`, `ifsv.request.fulfilled` | a service desk record was resolved |
-| `desk.closed` | `ifsv.incident.closed`, `ifsv.problem.closed`, `ifsv.request.cancelled` | a service desk record was closed |
-| `desk.approval-asked` | `ifsv.change.approval-asked`, `ifsv.request.approval-asked` | a change or a request waits for its approvers |
-| `desk.approval-decided` | `ifsv.change.approved`, `ifsv.change.rejected`, `ifsv.request.approved`, `ifsv.request.rejected` | a change or a request was approved or rejected |
+| `desk.opened` | `icsf.incident.opened`, `icsf.problem.raised`, `icsf.change.drafted`, `icsf.request.submitted` | a service desk record was opened |
+| `desk.assigned` | `icsf.incident.assigned`, `icsf.request.assigned`, `icsf.incident.escalated`, `icsf.request.escalated` | a service desk record was given to a person or a group |
+| `desk.changed` | `icsf.incident.started`, `icsf.incident.reopened`, `icsf.problem.investigating`, `icsf.problem.known-error`, `icsf.change.submitted`, `icsf.change.scheduled`, `icsf.change.started`, `icsf.change.failed`, `icsf.change.rolled-back`, `icsf.request.failed` | a service desk record changed its state |
+| `desk.commented` | `icsf.{incident,problem,change,request}.commented` | a comment was added to a service desk record |
+| `desk.asked` | `icsf.incident.asked`, `icsf.request.asked` | the service desk asks the requester; the SLA clocks stand |
+| `desk.answered` | `icsf.incident.answered`, `icsf.request.answered` | the requester answered the service desk |
+| `desk.resolved` | `icsf.incident.resolved`, `icsf.problem.resolved`, `icsf.change.completed`, `icsf.request.fulfilled` | a service desk record was resolved |
+| `desk.closed` | `icsf.incident.closed`, `icsf.problem.closed`, `icsf.request.cancelled` | a service desk record was closed |
+| `desk.approval-asked` | `icsf.change.approval-asked`, `icsf.request.approval-asked` | a change or a request waits for its approvers |
+| `desk.approval-decided` | `icsf.change.approved`, `icsf.change.rejected`, `icsf.request.approved`, `icsf.request.rejected` | a change or a request was approved or rejected |
 
 `aoex ntfr events` lists them.
 A family's own events are routed by their names (`moni.problem.escalated`, `mftr.partner.error`).
@@ -210,7 +210,7 @@ In the open source edition such a channel is shown with that note and sends noth
 
 | kind | transport | a ticket | resolve |
 |---|---|---|---|
-| `ifsv` | AO's own ICT service management: `via = cli` (`aoex-ifsv open \| add note \| resolve incident`, `AO_IFSV_BIN`) or `via = rest` (ifsv's REST API, a service account's session token) | an incident `[AO <event>] <title>` by the channel `alert` (requester: the event's source), impact × urgency high × high critical · high × medium error · medium × medium warning · low × low info, the channel's service, CI (else the event's `ci` field), category (else the event's `category` field) and assignee; one incident per dedup key — a repeat or a new member of a correlated group (moni's `moni.group:<id>`) is a note on it; an `ifsv.*` event is never sent (a loop) | resolves the incident with a note when the last member resolves; before that, a note |
+| `icsf` | AO's own ICT service management: `via = cli` (`aoex-icsf open \| add note \| resolve incident`, `AO_ICSF_BIN`) or `via = rest` (icsf's REST API, a service account's session token) | an incident `[AO <event>] <title>` by the channel `alert` (requester: the event's source), impact × urgency high × high critical · high × medium error · medium × medium warning · low × low info, the channel's service, CI (else the event's `ci` field), category (else the event's `category` field) and assignee; one incident per dedup key — a repeat or a new member of a correlated group (moni's `moni.group:<id>`) is a note on it; an `icsf.*` event is never sent (a loop) | resolves the incident with a note when the last member resolves; before that, a note |
 | `servicenow` | the instance's REST API: `mode = event` (default; Event Management, `POST /api/global/em/jsonv2`) or `mode = incident` (the Table API, `/api/now/table/incident`); `instance` + `username` + `password` (basic) or `token` (OAuth bearer), or `connection` = a prvd connection of type `servicenow` | event: source `AO`, event_class `AO <family>`, node and resource from the `asset` field, metric_name = the trigger, type = the event, message_key = the dedup key, severity 1 critical · 2 error · 4 warning · 5 info (`severity` overrides), the fields, the link and the assignment group in additional_info; incident: `[AO <event>] <title>`, impact/urgency 1/1 critical · 1/2 error · 2/2 warning · 3/3 info (`impact_urgency` overrides), correlation_id = the dedup key, contact type monitoring, the assignment group (`assignment_groups` by family, else `assignment_group`, else the instance's assignment rules), `caller`, `category`, the event's `ci` field as cmdb_ci; one incident per dedup key — a repeat or a new group member is a work note, a lost state finds the open incident by its correlation_id; an acknowledgement in AO is a work note (an alert: `acknowledged`); a `servicenow.*` event or an acknowledgement by `servicenow` is never sent (a loop) | event: severity 0 (Clear) of the same message_key; incident: state 6 with `close_code` (default `Solved (Permanently)`) and close notes — when the last member resolves |
 | `jira-sm` | Jira's REST API v2 (Cloud: `username` + API `token`; Data Center: a personal access `token`) | an issue of the service `project`: `[AO <event>] <title>`, `issue_type` (default `[System] Incident`), the priority of the severity (`priority` overrides), `fields` for what the project demands; notes are internal comments | the transition into a status of the category done (`transition` names one), with `resolution` where it asks for one |
 | `bmc` | the BMC Helix platform's REST API; a token of `username` + `password`, given back after the call | an incident for the person `first_name` `last_name`, impact and urgency of the severity, `values` for what the desk demands (company, support group); notes are work log entries | status Resolved with `status_reason` and a resolution |
@@ -357,11 +357,11 @@ transport = "tls"
 format = "cef"
 facility = "local3"
 
-[channel.icsv]
-kind = "ifsv"
+[channel.icsm]
+kind = "icsf"
 via = "rest"
-url = "https://ifsv.example.com:<port>"
-token = "file:$AO_HOME/config/ntfr/ifsv-notifier.session"
+url = "https://icsf.example.com:<port>"
+token = "file:$AO_HOME/config/ntfr/icsf-notifier.session"
 service = "batch"
 assignee = "ops"
 category = "monitoring"
@@ -566,6 +566,6 @@ The unit tests drive every destination against local mock HTTP servers (payload 
 The scenario `notify` runs mail, webhook and chat against local sinks (`fixtures/notify/sink.py`: an SMTP server and an HTTP receiver on free loopback ports); with `MAILPIT_SMTP=host:port` and `MAILPIT_API=http://…` set, the mail goes to a mailpit and is read back through its API.
 The scenario `notify-more-channels` delivers Google Chat, Rocket.Chat, Discord, Telegram, Splunk On-Call and Splunk HEC to a local HTTP sink standing in for each product's endpoint: payload shape, the thread key, the token in the Telegram path and the HEC `Authorization`, a resolution sent as RECOVERY of the same entity id, and no secret in any output.
 The scenario `notify-routes` resolves routes per family (replace, off, forced, product layer, time windows, a candidate file), sends tests through them and throttles a flapping run.
-The live checks (`scripts/notify-live.sh [aoex-ntfr]`) run against containers on the loopback and remove them at the end: mailpit (`docker.io/axllent/mailpit`) for smtp, ntfy (`docker.io/binwiederhier/ntfy`), Alertmanager (`quay.io/prometheus/alertmanager`, firing and resolved), Gotify (`docker.io/gotify/server`), a Matrix homeserver (`docker.io/matrixconduit/matrix-conduit`, a room alias resolved), syslog listeners for UDP, TCP (CEF) and TLS with a private CA, and ifsv through `aoex-ifsv` on a scratch store (an incident opened and resolved).
+The live checks (`scripts/notify-live.sh [aoex-ntfr]`) run against containers on the loopback and remove them at the end: mailpit (`docker.io/axllent/mailpit`) for smtp, ntfy (`docker.io/binwiederhier/ntfy`), Alertmanager (`quay.io/prometheus/alertmanager`, firing and resolved), Gotify (`docker.io/gotify/server`), a Matrix homeserver (`docker.io/matrixconduit/matrix-conduit`, a room alias resolved), syslog listeners for UDP, TCP (CEF) and TLS with a private CA, and icsf through `aoex-icsf` on a scratch store (an incident opened and resolved).
 The scenarios `notify-servicenow` and `notify-service-desks` run against stand-ins of ServiceNow, Jira Service Management and BMC Helix with the documented answers: five notifications at once open one ticket, its state comes back, the end of the alert closes it. No instance of these three has been reached.
 Slack, Teams, Mattermost, Google Chat, Rocket.Chat, Discord, Telegram, webhook, PagerDuty, Opsgenie/JSM, Splunk On-Call, Splunk HEC, Twilio and SNS are checked against mock servers and sinks only: no run against the real endpoint is on record.

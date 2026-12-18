@@ -2,7 +2,7 @@
 #
 # THE STANDARD EVENTS A ROUTE NAMES WITHOUT A FAMILY: `aoex ntfr events`
 # lists each with the kinds the families raise for it (`sla.breach` is also
-# `sla.breached` and `sla.missed`, and the service desk's `ifsv.incident.breached`) and what it means, as text and as JSON —
+# `sla.breached` and `sla.missed`, and the service desk's `icsf.incident.breached`) and what it means, as text and as JSON —
 # the same list in both; it needs no configuration (an estate without a
 # notify.toml answers) and reads none of the central file's routes. A route
 # written with one of the listed events is accepted by the configuration's
@@ -27,7 +27,7 @@ tasks:
     aoex ntfr events --output json > "${SCRATCH}/events.json"
     && python3 -c 'import json,sys; v=json.load(open(sys.argv[1])); e={x["event"]: x for x in v["events"]};
     assert {"run.failed", "run.held", "sla.breach", "sla.warning", "restore.refused", "legal-hold.placed", "approval.requested", "access.refused"} <= set(e), sorted(e);
-    assert e["sla.breach"]["kinds"]==["sla.breach", "sla.breached", "sla.missed", "ifsv.incident.breached"], e["sla.breach"];
+    assert e["sla.breach"]["kinds"]==["sla.breach", "sla.breached", "sla.missed", "icsf.incident.breached"], e["sla.breach"];
     assert {"desk.opened", "desk.assigned", "desk.changed", "desk.commented", "desk.asked", "desk.answered", "desk.resolved", "desk.closed", "desk.approval-asked", "desk.approval-decided"} <= set(e), sorted(e);
     assert all(x["about"] and x["kinds"] and x["event"] in x["kinds"] for x in v["events"]), v;
     assert len(e)==len(v["events"]), "an event listed twice"' "${SCRATCH}/events.json"
@@ -37,7 +37,7 @@ tasks:
     aoex ntfr events > "${SCRATCH}/events.txt"
     && python3 -c 'import json,sys; v=json.load(open(sys.argv[1]))["events"]; t=[l.split() for l in open(sys.argv[2]) if l.strip() and not l.startswith("A route")];
     assert [l[0] for l in t]==[x["event"] for x in v], ([l[0] for l in t], [x["event"] for x in v]);
-    row=[l for l in open(sys.argv[2]) if l.startswith("sla.breach ")][0]; assert "sla.breach, sla.breached, sla.missed, ifsv.incident.breached" in row and "an SLA deadline was breached or missed" in row, row' "${SCRATCH}/events.json" "${SCRATCH}/events.txt"
+    row=[l for l in open(sys.argv[2]) if l.startswith("sla.breach ")][0]; assert "sla.breach, sla.breached, sla.missed, icsf.incident.breached" in row and "an SLA deadline was breached or missed" in row, row' "${SCRATCH}/events.json" "${SCRATCH}/events.txt"
     && grep -q '^A route names them bare (every family) or with a family' "${SCRATCH}/events.txt"
 - name: a-route-naming-a-listed-event-is-valid
   command: >-
