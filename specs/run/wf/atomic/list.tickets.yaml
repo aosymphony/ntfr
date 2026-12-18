@@ -12,11 +12,11 @@ variables:
   WORKFLOW: 'wfen'  # wfen | queue — the workflow engine that runs this card
   WORKLOAD: 'wlen'  # wlen | slurm — the workload engine that places its work
   NOTIFY_CHANNEL: ''  # Only the tickets of this channel; empty = every one
-  JSON: 'false'  # JSON instead of text — true | false
+  OUTPUT: 'text'  # The form of the answer: text or json — text | json
   TIME_LIMIT: ''  # the step's time limit (90s, 30m, 2h); empty = none — wlen ends the step at it
   MEMORY_LIMIT: ''  # the step's memory limit (512MiB, 8GiB); empty = none
 tasks:
 - name: tickets
   command: >-
-    aoex ntfr list tickets --channel "${NOTIFY_CHANNEL}" --json "${JSON}"
+    aoex ntfr list tickets --channel "${NOTIFY_CHANNEL}" --output "${OUTPUT}"
   constraints: {time: '${TIME_LIMIT}', memory: '${MEMORY_LIMIT}'}

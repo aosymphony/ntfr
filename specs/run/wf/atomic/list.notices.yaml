@@ -11,12 +11,12 @@ runner: shell
 variables:
   WORKFLOW: 'wfen'  # wfen | queue — the workflow engine that runs this card
   WORKLOAD: 'wlen'  # wlen | slurm — the workload engine that places its work
-  ALL: 'false'  # The resolved ones too (kept a week) — true | false
-  JSON: 'false'  # JSON instead of text — true | false
+  ALL: 'false'  # true = the resolved ones too (kept a week)
+  OUTPUT: 'text'  # The form of the answer: text or json — text | json
   TIME_LIMIT: ''  # the step's time limit (90s, 30m, 2h); empty = none — wlen ends the step at it
   MEMORY_LIMIT: ''  # the step's memory limit (512MiB, 8GiB); empty = none
 tasks:
 - name: notices
   command: >-
-    aoex ntfr list notices --all "${ALL}" --json "${JSON}"
+    aoex ntfr list notices --all "${ALL}" --output "${OUTPUT}"
   constraints: {time: '${TIME_LIMIT}', memory: '${MEMORY_LIMIT}'}

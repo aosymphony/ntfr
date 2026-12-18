@@ -4,7 +4,7 @@
 .SH NAME
 aoex\-ntfr\-list\-tickets \- The open tickets: which alert has which ticket in which service desk
 .SH SYNOPSIS
-\fBaoex\-ntfr\-list\-tickets\fR [\fB\-\-channel\fR] [\fB\-\-json\fR] [\fB\-h\fR|\fB\-\-help\fR] 
+\fBaoex\-ntfr\-list\-tickets\fR [\fB\-\-channel\fR] [\fB\-\-output\fR] [\fB\-h\fR|\fB\-\-help\fR] 
 .SH DESCRIPTION
 The open tickets: which alert has which ticket in which service desk.
 .PP
@@ -14,8 +14,18 @@ Read from the notifier\*(Aqs state, as the last delivery or `sync tickets` left 
 \fB\-\-channel\fR \fI<NOTIFY_CHANNEL>\fR
 Only the tickets of this channel; empty = every one
 .TP
-\fB\-\-json\fR
-JSON instead of text
+\fB\-\-output\fR \fI<OUTPUT>\fR [default: text]
+The form of the answer: text or json
+.br
+
+.br
+\fIPossible values:\fR
+.RS 14
+.IP \(bu 2
+text
+.IP \(bu 2
+json
+.RE
 .TP
 \fB\-h\fR, \fB\-\-help\fR
 Print help (see a summary with \*(Aq\-h\*(Aq)

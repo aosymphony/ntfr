@@ -17,11 +17,11 @@ variables:
   NOTIFY_EVENT: ''  # Show which routes take this event (`run.failed` or `wfen.run.failed`) now; empty = no event, the routes alone
   NOTIFY_SEVERITY: 'error'  # The severity of the --event (default error)
   NOTIFY_FIELD: ''  # A named fact of the --event, KEY=VALUE. Repeatable
-  JSON: 'false'  # JSON instead of text — true | false
+  OUTPUT: 'text'  # The form of the answer: text or json — text | json
   TIME_LIMIT: ''  # the step's time limit (90s, 30m, 2h); empty = none — wlen ends the step at it
   MEMORY_LIMIT: ''  # the step's memory limit (512MiB, 8GiB); empty = none
 tasks:
 - name: routes
   command: >-
-    aoex ntfr routes --family "${FAMILY}" --product "${NOTIFY_PRODUCT}" --routes-file "${ROUTES_FILE}" --event "${NOTIFY_EVENT}" --severity "${NOTIFY_SEVERITY}" --field "${NOTIFY_FIELD}" --json "${JSON}"
+    aoex ntfr routes --family "${FAMILY}" --product "${NOTIFY_PRODUCT}" --routes-file "${ROUTES_FILE}" --event "${NOTIFY_EVENT}" --severity "${NOTIFY_SEVERITY}" --field "${NOTIFY_FIELD}" --output "${OUTPUT}"
   constraints: {time: '${TIME_LIMIT}', memory: '${MEMORY_LIMIT}'}

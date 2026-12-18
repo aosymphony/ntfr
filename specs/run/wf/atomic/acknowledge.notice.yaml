@@ -16,11 +16,11 @@ variables:
   DEDUP_KEY: ''  # The notification's dedup key (`moni.problem:disk/h1`; `aoex ntfr list notices` shows them)
   BY: ''  # Who acknowledges; empty = the calling account
   COMMENT: ''  # A comment kept with the acknowledgement; empty = none
-  JSON: 'false'  # JSON instead of text — true | false
+  OUTPUT: 'text'  # The form of the answer: text or json — text | json
   TIME_LIMIT: ''  # the step's time limit (90s, 30m, 2h); empty = none — wlen ends the step at it
   MEMORY_LIMIT: ''  # the step's memory limit (512MiB, 8GiB); empty = none
 tasks:
 - name: notice
   command: >-
-    aoex ntfr acknowledge notice --dedup-key "${DEDUP_KEY}" --by "${BY}" --comment "${COMMENT}" --json "${JSON}"
+    aoex ntfr acknowledge notice --dedup-key "${DEDUP_KEY}" --by "${BY}" --comment "${COMMENT}" --output "${OUTPUT}"
   constraints: {time: '${TIME_LIMIT}', memory: '${MEMORY_LIMIT}'}
