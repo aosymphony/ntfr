@@ -41,7 +41,7 @@ tasks:
     aoex ntfr test > "${WORK}/all.txt" && aoex util show file --file "${WORK}/all.txt"; aoex util check text --file "${WORK}/all.txt" --contains ' ok ' --count 4;
     aoex ntfr test --channel "${NOTIFY_CHANNEL}" > "${WORK}/one.txt" && aoex util show file --file "${WORK}/one.txt"; aoex util check text --file "${WORK}/one.txt" --matches '^ops-hook +webhook +ok';
     aoex util check text --file "${WORK}/http/004.json" --contains 'authorization: Bearer tok-example';
-    aoex ntfr test --family "${FAMILY}" --event "${NOTIFY_EVENT}" --field run=nightly-1 --json > "${WORK}/routes.json";
+    aoex ntfr test --family "${FAMILY}" --event "${NOTIFY_EVENT}" --field run=nightly-1 --output json > "${WORK}/routes.json";
     aoex util assert --file "${WORK}/routes.json" --path delivered --len 1; aoex util assert --file "${WORK}/routes.json" --path delivered.0.channel --eq pager;
     aoex util assert --file "${WORK}/routes.json" --path delivered.0.ok --eq true
 - name: a-dead-channel-fails

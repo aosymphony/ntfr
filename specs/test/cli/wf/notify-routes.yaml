@@ -45,9 +45,9 @@ tasks:
     grep -q '(none)' "${SCRATCH}/moni.out";
     aoex ntfr routes --family wfen --event run.failed --field run=nightly-eu > "${SCRATCH}/probe.out";
     grep -qE '^  wfen:failures +sent +pager' "${SCRATCH}/probe.out";
-    aoex ntfr routes --family wfen --product prot --event run.failed --field card=backup-db --field run=nightly-eu --json > "${SCRATCH}/product.json";
+    aoex ntfr routes --family wfen --product prot --event run.failed --field card=backup-db --field run=nightly-eu --output json > "${SCRATCH}/product.json";
     python3 -c 'import json,sys; v=json.load(open(sys.argv[1])); d={x["route"]: x["verdict"] for x in v["decisions"]}; assert d["wfen:failures"]=="sent", d; assert d["prot:prot-backups"]=="shadowed by wfen", d; assert [l["family"] for l in v["layers"]]==["ao","prot","wfen"], v["layers"]' "${SCRATCH}/product.json";
-    aoex ntfr test --family wfen --event run.failed --field run=nightly-1 --json > "${SCRATCH}/test.json";
+    aoex ntfr test --family wfen --event run.failed --field run=nightly-1 --output json > "${SCRATCH}/test.json";
     python3 -c 'import json,sys; v=json.load(open(sys.argv[1])); assert [(d["channel"], d["ok"]) for d in v["delivered"]]==[("pager", True)], v' "${SCRATCH}/test.json";
     grep -l '"event":"wfen.run.failed"' "${SCRATCH}"/http/*.json | xargs grep -l '^path: /pager' > /dev/null;
     aoex ntfr test --family moni --event problem.opened --severity critical > "${SCRATCH}/moni-test.out";
@@ -55,7 +55,7 @@ tasks:
     grep -qE '^chat +slack +ok' "${SCRATCH}/moni-test.out";
     aoex ntfr send --event wfen.access.refused --severity warning --title 'four eyes: no approval' --field user=bob > "${SCRATCH}/forced.out";
     grep -qE '^audit +webhook +ok' "${SCRATCH}/forced.out";
-    aoex ntfr send --event wfen.run.failed --severity error --title 'run nightly-7 failed' --field run=nightly-7 --json > "${SCRATCH}/flap1.json";
+    aoex ntfr send --event wfen.run.failed --severity error --title 'run nightly-7 failed' --field run=nightly-7 --output json > "${SCRATCH}/flap1.json";
     grep -q '"channel":"pager"' "${SCRATCH}/flap1.json";
     aoex ntfr send --event wfen.run.failed --severity error --title 'run nightly-7 failed again' --field run=nightly-7 > "${SCRATCH}/flap2.out";
     grep -qE '^route wfen:failures +throttled \([0-9]+ s to go\)' "${SCRATCH}/flap2.out";

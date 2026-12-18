@@ -48,7 +48,7 @@ tasks:
     aoex ntfr send --event moni.run.failed --severity "${NOTIFY_SEVERITY}" --title "${NOTIFY_TITLE}" --text "${NOTIFY_TEXT}" --field host=db01.example.org > "${WORK}/send.txt" && aoex util show file --file "${WORK}/send.txt";
     aoex util check text --file "${WORK}/send.txt" --matches '^ops-mail +smtp +ok'; aoex util check text --file "${WORK}/send.txt" --matches '^ops-hook +webhook +ok';
     aoex util check text --file "${WORK}/mail/001.eml" --contains "Subject: [AO] [error] ${NOTIFY_TITLE}";
-    aoex ntfr send --event moni.problem.opened --severity critical --title 'disk full on 192.0.2.41' --json > "${WORK}/crit.json";
+    aoex ntfr send --event moni.problem.opened --severity critical --title 'disk full on 192.0.2.41' --output json > "${WORK}/crit.json";
     aoex util check text --file "${WORK}/crit.json" --contains '"channel":"ops-chat"'; aoex util check text --file "${WORK}/http/002.json" --contains 'disk full on 192.0.2.41'
 - name: unrouted-ad-hoc-and-forced
   depends_on: [routed-mail-webhook-chat]

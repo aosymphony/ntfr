@@ -38,4 +38,4 @@ tasks:
 - name: as-json
   depends_on: [the-standard-events]
   command: >-
-    set -e; aoex ntfr events --json > "${WORK}/events.json"; aoex util assert --file "${WORK}/events.json" --path events.0.event --eq run.failed
+    set -e; aoex ntfr events --output json > "${WORK}/events.json"; aoex util assert --file "${WORK}/events.json" --path events.0.event --eq run.failed

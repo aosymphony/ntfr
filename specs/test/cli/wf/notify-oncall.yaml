@@ -46,16 +46,16 @@ tasks:
     grep -qE '^pd +pagerduty +ok' "${SCRATCH}/send.out";
     grep -qE '^sms-(alice|bob) +webhook +ok' "${SCRATCH}/send.out";
     grep -qE '^lead +webhook +ok' "${SCRATCH}/send.out";
-    aoex ntfr list deliveries --json > "${SCRATCH}/log.json";
+    aoex ntfr list deliveries --output json > "${SCRATCH}/log.json";
     python3 -c 'import json,sys; d=json.load(open(sys.argv[1]))["deliveries"]; assert len(d)==4, d; f=[r for r in d if r["channel"]=="lead"][0]; assert f["fallback_for"]=="dead" and f["route"]=="ao:problems", f; e=[r for r in d if r.get("escalation")][0]; assert e["level"]==0 and e["person"] in ("alice","bob"), e; assert [r for r in d if r["channel"]=="dead"][0]["ok"] is False' "${SCRATCH}/log.json";
-    aoex ntfr list deliveries --failed | grep -qE ' moni.problem.opened +ao:problems +dead +FAILED';
+    aoex ntfr list deliveries --failed true | grep -qE ' moni.problem.opened +ao:problems +dead +FAILED';
     aoex ntfr list notices > "${SCRATCH}/notices.out";
     grep -qE '^ops +level 0 moni.problem:disk/h1 .* NOT ACKNOWLEDGED +disk full on h1' "${SCRATCH}/notices.out";
-    aoex ntfr escalate notices --dry-run | grep -qE '^ops +moni.problem:disk/h1 +level 1 .* would escalate +lead';
+    aoex ntfr escalate notices --dry-run true | grep -qE '^ops +moni.problem:disk/h1 +level 1 .* would escalate +lead';
     aoex ntfr escalate notices > "${SCRATCH}/esc.out";
     grep -qE '^ops +moni.problem:disk/h1 +level 1 .* escalated +lead +lead ok' "${SCRATCH}/esc.out";
     aoex ntfr escalate notices | grep -q 'no notice is due';
-    aoex ntfr sync acknowledgements --dry-run | grep -qE '^pd +moni.problem:disk/h1 +acknowledged +Alice +would acknowledge';
+    aoex ntfr sync acknowledgements --dry-run true | grep -qE '^pd +moni.problem:disk/h1 +acknowledged +Alice +would acknowledge';
     test ! -e "${SCRATCH}/moni-acks.txt";
     aoex ntfr sync acknowledgements > "${SCRATCH}/sync.out";
     grep -qE '^pd +moni.problem:disk/h1 +acknowledged +Alice +acknowledged +acknowledged in PagerDuty \(pd\) by Alice' "${SCRATCH}/sync.out";
@@ -71,7 +71,7 @@ tasks:
     aoex ntfr send --event moni.problem.resolved --title 'disk ok on h1' --field trigger=disk --field asset=h1 > "${SCRATCH}/resolve.out" || true;
     grep -qE '^sms-(alice|bob) +webhook +ok' "${SCRATCH}/resolve.out";
     aoex ntfr list notices | grep -q 'no open notices';
-    aoex ntfr list notices --all | grep -qE '^ops +level 1 moni.problem:disk/h1 .* resolved ';
+    aoex ntfr list notices --all true | grep -qE '^ops +level 1 moni.problem:disk/h1 .* resolved ';
     if grep -rqE 'pd-routing-1|pd-api-token-1' "${SCRATCH}"/*.out; then echo 'a secret is shown' >&2; false; fi
 - name: acknowledged-by-hand
   # acknowledge notice: who and when are kept, the next level is not told;
@@ -80,8 +80,8 @@ tasks:
   command: >-
     set -e; export AO_NOTIFY_STATE="${SCRATCH}/ack/state.json";
     aoex ntfr send --event moni.problem.opened --severity critical --title 'disk full on h2' --field trigger=disk --field asset=h2 > "${SCRATCH}/ack-send.out" || test $? = 1;
-    aoex ntfr escalate notices --dry-run > "${SCRATCH}/ack-due.out"; grep -qE '^ops +moni.problem:disk/h2 +level 1 .* would escalate' "${SCRATCH}/ack-due.out";
-    aoex ntfr acknowledge notice --dedup-key moni.problem:disk/h2 --by carol --comment looking --json > "${SCRATCH}/ack.json";
+    aoex ntfr escalate notices --dry-run true > "${SCRATCH}/ack-due.out"; grep -qE '^ops +moni.problem:disk/h2 +level 1 .* would escalate' "${SCRATCH}/ack-due.out";
+    aoex ntfr acknowledge notice --dedup-key moni.problem:disk/h2 --by carol --comment looking --output json > "${SCRATCH}/ack.json";
     python3 -c 'import json,sys; d=json.load(open(sys.argv[1])); assert d["by"]=="carol" and len(d["acknowledged"])==1, d' "${SCRATCH}/ack.json";
     aoex ntfr list notices > "${SCRATCH}/ack-list.out"; grep -qE 'moni.problem:disk/h2 .* acknowledged by carol via cli' "${SCRATCH}/ack-list.out";
     aoex ntfr escalate notices > "${SCRATCH}/ack-esc.out"; grep -q 'no notice is due' "${SCRATCH}/ack-esc.out";

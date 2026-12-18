@@ -76,7 +76,7 @@ tasks:
       grep -h 'RCPT TO:<ops@scenario.test>' "${SCRATCH}"/mail/*.eml > /dev/null;
       grep -h '^run: r7' "${SCRATCH}"/mail/*.eml > /dev/null;
     fi;
-    aoex ntfr send --event moni.problem.opened --severity critical --title 'disk full on h1' --json > "${SCRATCH}/crit.json";
+    aoex ntfr send --event moni.problem.opened --severity critical --title 'disk full on h1' --output json > "${SCRATCH}/crit.json";
     grep -q '"channel":"ops-chat"' "${SCRATCH}/crit.json";
     grep -l '"text":"\[CRITICAL\] disk full on h1"' "${SCRATCH}"/http/*.json > /dev/null;
     aoex ntfr send --event wfen.schedule.missed --severity warning --title 'quiet' > "${SCRATCH}/unrouted.out";

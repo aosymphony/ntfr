@@ -39,7 +39,7 @@ tasks:
   depends_on: [no-file-yet]
   command: >-
     set -e; unset AO_NOTIFY_CONFIG; aoex util copy file --source "${FIXTURES}/wfen-notify.toml" --target "${AO_HOME}/config/ntfr/notify.toml";
-    aoex ntfr show config --json > "${WORK}/cfg.json"; aoex util show file --file "${WORK}/cfg.json";
+    aoex ntfr show config --output json > "${WORK}/cfg.json"; aoex util show file --file "${WORK}/cfg.json";
     aoex util assert --file "${WORK}/cfg.json" --path config_exists --eq true
 - name: another-file
   depends_on: [the-file-in-force]

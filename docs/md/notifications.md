@@ -543,7 +543,7 @@ migr's events: [migr configs.md §8](../../../../cl/migr/docs/md/configs.md).
 
 ## How a family calls it
 
-Through the command: `aoex ntfr send --json --event … --title … [--severity …] [--text …] [--field K=V]… [--label K=V]… [--action trigger|resolve] [--dedup-key K] [--channel C]…` (`AO_NOTIFY_BIN` names the binary, else `aoex-ntfr` on the PATH or in `$AO_HOME/bin`).
+Through the command: `aoex ntfr send --output json --event … --title … [--severity …] [--text …] [--field K=V]… [--label K=V]… [--action trigger|resolve] [--dedup-key K] [--channel C]…` (`AO_NOTIFY_BIN` names the binary, else `aoex-ntfr` on the PATH or in `$AO_HOME/bin`).
 A `--label` is a field that also identifies the alert — an Alertmanager label of its own, the same on the trigger and its resolution (a job, a source, a phase; never a measured value or a run id).
 The answer on stdout is `{"event", "action", "dedup_key", "delivered": [{"channel", "kind", "ok", "detail"}], "decisions": [{"route", "file", "verdict", "channels"}], "problems", "ok"}`; exit 1 when a delivery failed.
 A host without the notifier notifies nobody — the families stay buildable and runnable without it; the families start it as an optional spawn.
