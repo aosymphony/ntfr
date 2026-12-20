@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # sync acknowledgements.sh — standalone shell form of ../../../specs/run/wf/atomic/sync.acknowledgements.yaml.
-# Read back what people did with the alerts in PagerDuty, Opsgenie and
-# Alertmanager
+# Read back what people did with the alerts in PagerDuty, Opsgenie,
+# Splunk On-Call and Alertmanager
 # 1 step(s).
 # Optional (--flag, or environment variable): --workflow, --workload,
 # --notify-channel, --dry-run, --output, --time-limit, --memory-limit

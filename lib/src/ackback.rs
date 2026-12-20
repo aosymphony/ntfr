@@ -1,8 +1,9 @@
 //! TWO-WAY ACKNOWLEDGEMENT (gap N25): what a person did with an alert in
 //! the on-call tool, read back — `aoex ntfr sync acknowledgements`.
 //!
-//! For every alert the state holds open in a PagerDuty, Opsgenie or
-//! Alertmanager channel the far end is asked how it stands:
+//! For every alert the state holds open in a PagerDuty, Opsgenie, Splunk
+//! On-Call or Alertmanager channel the far end is asked how it stands
+//! (Splunk On-Call: [`crate::splunkback`]):
 //!
 //! - PagerDuty — REST API v2 "List incidents", `GET /incidents?incident_key=<dedup key>&date_range=all`
 //!   with `Authorization: Token token=<api_token>` and `Accept: application/vnd.pagerduty+json;version=2`;
@@ -30,7 +31,9 @@
 //! notification: an acknowledged alert acknowledges the open notices of its
 //! dedup key (their escalation stops) and — once — the AO problems it
 //! stands for (`aoex moni acknowledge problem`, the comment naming the tool
-//! and the person). Only reads from the far end.
+//! and the person). An alert RESOLVED there leaves — once — a note on those
+//! problems (`aoex moni add note`): moni's own check ends them. Only reads
+//! from the far end.
 
 use serde::Serialize;
 use serde_json::Value;
@@ -178,7 +181,7 @@ pub fn open_alerts(cfg: &Config, st: &State, channel: Option<&str>) -> Vec<(Stri
     let mut out = Vec::new();
     for (name, c) in cfg.channel.iter().filter(|(n, _)| channel.is_none_or(|x| x == *n)) {
         let prefix = match c {
-            Channel::Pagerduty(_) | Channel::Opsgenie(_) => format!("{name}|"),
+            Channel::Pagerduty(_) | Channel::Opsgenie(_) | Channel::SplunkOncall(_) => format!("{name}|"),
             Channel::Alertmanager(a) => format!("alertmanager:{}|", a.url),
             _ => continue,
         };
@@ -190,7 +193,7 @@ pub fn open_alerts(cfg: &Config, st: &State, channel: Option<&str>) -> Vec<(Stri
 }
 
 /// Read every open alert back and apply what came back (`dry_run`: read, applied nowhere).
-pub fn sync(cfg: &Config, st: &mut State, channel: Option<&str>, dry_run: bool, ack: Acknowledger<'_>, now: i64) -> Vec<AckRow> {
+pub fn sync(cfg: &Config, st: &mut State, channel: Option<&str>, dry_run: bool, ack: Acknowledger<'_>, note: Acknowledger<'_>, now: i64) -> Vec<AckRow> {
     let mut rows = Vec::new();
     for (name, skey, key) in open_alerts(cfg, st, channel) {
         let c = &cfg.channel[&name];
@@ -205,6 +208,7 @@ pub fn sync(cfg: &Config, st: &mut State, channel: Option<&str>, dry_run: bool, 
             }
             Channel::Pagerduty(p) => pagerduty(p, &key),
             Channel::Opsgenie(o) => opsgenie(o, &key),
+            Channel::SplunkOncall(o) => crate::splunkback::read(o, &key),
             Channel::Alertmanager(a) => alertmanager(a, &key),
             _ => continue,
         };
@@ -235,7 +239,26 @@ pub fn sync(cfg: &Config, st: &mut State, channel: Option<&str>, dry_run: bool, 
                     row.action = "acknowledged".into();
                     row.detail = format!("{comment}; {} notice(s), {} problem(s)", notices.len(), problems.len());
                     if let Some(x) = st.open.get_mut(&skey) {
-                        x.synced = Some("acknowledged".into());
+                        // a resolution's comment says so already
+                        x.synced = Some(r.state.clone());
+                    }
+                } else {
+                    row.action = "error".into();
+                    row.detail = errs.join("; ");
+                }
+            }
+        } else if r.state == "resolved" && o.synced.as_deref() != Some("resolved") {
+            let comment = format!("resolved in {} ({name}){}", title(&kind), r.by.as_deref().map(|b| format!(" by {b}")).unwrap_or_default());
+            if dry_run {
+                row.action = "would note".into();
+                row.detail = comment;
+            } else {
+                let errs: Vec<String> = o.members.iter().filter_map(|m| m.split_once('/')).filter_map(|(t, a)| note(t, a, &comment, &kind).err().map(|e| format!("{t}/{a}: {e}"))).collect();
+                if errs.is_empty() {
+                    row.action = "noted".into();
+                    row.detail = format!("{comment}; moni's check ends the problem");
+                    if let Some(x) = st.open.get_mut(&skey) {
+                        x.synced = Some("resolved".into());
                     }
                 } else {
                     row.action = "error".into();
@@ -253,7 +276,7 @@ pub fn sync(cfg: &Config, st: &mut State, channel: Option<&str>, dry_run: bool, 
                     st.dirty = true;
                 }
             }
-            if row.action == "acknowledged" {
+            if matches!(row.action.as_str(), "acknowledged" | "noted") {
                 st.dirty = true;
             }
         }
@@ -267,6 +290,7 @@ fn title(kind: &str) -> &str {
         "pagerduty" => "PagerDuty",
         "opsgenie" => "Opsgenie",
         "alertmanager" => "Alertmanager",
+        "splunk-oncall" => "Splunk On-Call",
         k => k,
     }
 }
@@ -328,10 +352,10 @@ retries = 0
             Ok("ok".into())
         };
         // a dry run reads and applies nothing
-        let dry = sync(&c, &mut st.clone(), None, true, &ack, 100);
+        let dry = sync(&c, &mut st.clone(), None, true, &ack, &ack, 100);
         assert!(dry.iter().any(|r| r.channel == "pd" && r.action == "would acknowledge"), "{dry:?}");
         assert!(acked.borrow().is_empty());
-        let rows = sync(&c, &mut st, None, false, &ack, 100);
+        let rows = sync(&c, &mut st, None, false, &ack, &ack, 100);
         let by = |ch: &str| rows.iter().find(|r| r.channel == ch).unwrap().clone();
         assert_eq!((by("pd").state.as_deref(), by("pd").by.as_deref(), by("pd").action.as_str()), (Some("acknowledged"), Some("Alice"), "acknowledged"));
         assert_eq!((by("og").state.as_deref(), by("og").action.as_str()), (Some("triggered"), "none"));
@@ -356,8 +380,29 @@ retries = 0
         let has = |w: &str| acked.borrow().iter().any(|a| a.contains(w));
         assert!(has("disk/h1 by pagerduty: acknowledged in PagerDuty (pd) by Alice"), "{:?}", acked.borrow());
         assert!(has("disk/h2 by alertmanager: acknowledged in Alertmanager (am) by bob: looking"), "{:?}", acked.borrow());
-        let again = sync(&c, &mut st, Some("pd"), false, &ack, 200);
+        let again = sync(&c, &mut st, Some("pd"), false, &ack, &ack, 200);
         assert_eq!(again[0].action, "none", "acknowledged once");
+    }
+
+    // tests: sync acknowledgements
+    #[test]
+    fn a_resolution_in_the_tool_is_noted_on_the_problem_once_after_its_acknowledgement() {
+        std::env::set_var("AO_ACKB_VO", "x");
+        let inc = |p: &str, by: &str| (200, format!(r#"{{"incidents":[{{"incidentNumber":"4","currentPhase":"{p}","entityId":"k","transitions":[{{"name":"{p}","by":"{by}"}}]}}]}}"#));
+        let m = Mock::start(vec![inc("ACKED", "alice"), inc("RESOLVED", "bob"), inc("RESOLVED", "bob"), inc("RESOLVED", "bob")]);
+        let c = Config::parse(&format!("[channel.vo]\nkind = \"splunk-oncall\"\napi_key = \"env:AO_ACKB_VO\"\nrouting_key = \"ops\"\napi_id = \"env:AO_ACKB_VO\"\napi_token = \"env:AO_ACKB_VO\"\napi_url = \"{}\"\nretries = 0\n", m.base())).unwrap();
+        let mut st = State::default();
+        st.set_open("vo", "k", crate::state::Open { members: vec!["disk/h1".into()], ..Default::default() });
+        let (acks, notes) = (RefCell::new(Vec::new()), RefCell::new(Vec::new()));
+        let keep = |l: &RefCell<Vec<String>>, c: &str| -> Result<String, String> {
+            l.borrow_mut().push(c.to_string());
+            Ok(String::new())
+        };
+        let (ack, note) = (|_: &str, _: &str, c: &str, _: &str| keep(&acks, c), |_: &str, _: &str, c: &str, _: &str| keep(&notes, c));
+        let mut go = |dry: bool| sync(&c, &mut st, None, dry, &ack, &note, 1)[0].action.clone();
+        assert_eq!([go(false), go(true), go(false), go(false)], ["acknowledged", "would note", "noted", "none"]);
+        assert_eq!(*acks.borrow(), ["acknowledged in Splunk On-Call (vo) by alice"]);
+        assert_eq!(*notes.borrow(), ["resolved in Splunk On-Call (vo) by bob"]);
     }
 
     // tests: sync acknowledgements
@@ -368,7 +413,7 @@ retries = 0
         let mut st = State::default();
         st.set_open("pd", "k1", Default::default());
         st.set_open("j", "k1", Default::default());
-        let rows = sync(&c, &mut st, None, false, &|_, _, _, _| Ok(String::new()), 1);
+        let rows = sync(&c, &mut st, None, false, &|_, _, _, _| Ok(String::new()), &|_, _, _, _| Ok(String::new()), 1);
         assert!(rows.iter().all(|r| r.action == "not read"), "{rows:?}");
         assert!(rows.iter().any(|r| r.detail.contains("no api_token")) && rows.iter().any(|r| r.detail.contains("no cloud_id, api_user and api_token")));
     }

@@ -1,0 +1,36 @@
+.ie \n(.g .ds Aq \(aq
+.el .ds Aq '
+.TH aoex-ntfr-add-override 1  "aoex-ntfr-add-override " 
+.SH NAME
+aoex\-ntfr\-add\-override \- Put a stand\-in into an on\-call rota for a while
+.SH SYNOPSIS
+\fBaoex\-ntfr\-add\-override\fR <\fB\-\-rota\fR> <\fB\-\-member\fR> <\fB\-\-from\fR> <\fB\-\-to\fR> [\fB\-\-comment\fR] [\fB\-\-by\fR] [\fB\-\-json\fR] [\fB\-h\fR|\fB\-\-help\fR] 
+.SH DESCRIPTION
+Put a stand\-in into an on\-call rota for a while.
+.PP
+From FROM to TO (local times of the rota\*(Aqs time zone) MEMBER has the duty instead of the person whose turn it is; the newest override wins over older ones and over those written in the configuration. Kept beside the notifier\*(Aqs state, in force at once. Refused: a rota or a person the configuration does not have, a time that is over.
+.SH OPTIONS
+.TP
+\fB\-\-rota\fR \fI<ROTA>\fR
+The rota (`aoex ntfr show on\-call`)
+.TP
+\fB\-\-member\fR \fI<MEMBER>\fR
+Who takes the duty: a person of the configuration
+.TP
+\fB\-\-from\fR \fI<FROM>\fR
+The start, local time of the rota: YYYY\-MM\-DDTHH:MM
+.TP
+\fB\-\-to\fR \fI<TO>\fR
+The end, local time of the rota: YYYY\-MM\-DDTHH:MM
+.TP
+\fB\-\-comment\fR \fI<COMMENT>\fR [default: ]
+Why; empty = none
+.TP
+\fB\-\-by\fR \fI<BY>\fR
+Who puts it in; empty = the calling account
+.TP
+\fB\-\-json\fR
+JSON instead of text
+.TP
+\fB\-h\fR, \fB\-\-help\fR
+Print help (see a summary with \*(Aq\-h\*(Aq)

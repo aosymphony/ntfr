@@ -519,6 +519,14 @@ pub struct SplunkOncall {
     /// default `https://alert.victorops.com/integrations/generic/20131114/alert`
     #[serde(default)]
     pub url: Option<String>,
+    /// the way back (`sync acknowledgements`): REFERENCES to the API id and a read-only API key
+    #[serde(default)]
+    pub api_id: Option<String>,
+    #[serde(default)]
+    pub api_token: Option<String>,
+    /// default `https://api.victorops.com`
+    #[serde(default)]
+    pub api_url: Option<String>,
     #[serde(default)]
     pub timeout_secs: Option<u64>,
     #[serde(default)]
@@ -687,7 +695,7 @@ impl Channel {
     pub fn stateful(&self) -> bool {
         // PagerDuty and Opsgenie: the open alert is kept, so that `sync
         // acknowledgements` can read its acknowledgement back
-        matches!(self, Channel::Alertmanager(_) | Channel::Desk(_) | Channel::Pagerduty(_) | Channel::Opsgenie(_))
+        matches!(self, Channel::Alertmanager(_) | Channel::Desk(_) | Channel::Pagerduty(_) | Channel::Opsgenie(_) | Channel::SplunkOncall(_))
     }
 
     /// Where it delivers, without a secret (a referenced URL shows its
@@ -764,6 +772,8 @@ impl Channel {
             }
             Channel::SplunkOncall(v) => {
                 secret(&mut out, "api_key", Some(&v.api_key));
+                secret(&mut out, "api_id", v.api_id.as_ref());
+                secret(&mut out, "api_token", v.api_token.as_ref());
                 if v.routing_key.trim().is_empty() || v.routing_key.contains('/') {
                     out.push(format!("routing_key `{}`: the routing key of an escalation policy (no `/`)", v.routing_key));
                 }

@@ -63,9 +63,12 @@ pub mod channels;
 mod chat;
 pub mod desk;
 pub mod http;
+mod held;
 pub mod log;
 mod oncall;
 pub mod ackback;
+pub mod splunkback;
+pub mod standins;
 mod push;
 pub mod rota;
 pub mod renamed_families;
@@ -489,6 +492,7 @@ impl Config {
         };
         let mut c = Self::parse(&text).map_err(|e| format!("{}: {e}", path.display()))?;
         c.path = Some(path.to_path_buf());
+        standins::apply(&mut c);
         Ok(Some(c))
     }
 
@@ -552,21 +556,7 @@ impl Config {
             .iter()
             .map(|name| match self.channel.get(name) {
                 Some(c) => {
-                    let r = send_with(c, name, ev, st);
-                    // the alerts PagerDuty and Opsgenie hold open (read back by `sync acknowledgements`)
-                    if r.is_ok() && matches!(c, Channel::Pagerduty(_) | Channel::Opsgenie(_)) {
-                        let key = ev.dedup_key();
-                        match ev.action {
-                            Action::Trigger if st.open_of(name, &key).is_none() => {
-                                let members = Some(ev.subject()).filter(|s| !s.is_empty()).into_iter().collect();
-                                st.set_open(name, &key, state::Open { severity: ev.severity, at: chrono::Utc::now().timestamp(), members, ..Default::default() })
-                            }
-                            Action::Trigger => {}
-                            Action::Resolve => {
-                                st.close(name, &key);
-                            }
-                        }
-                    }
+                    let r = held::deliver(c, name, ev, st, |st| send_with(c, name, ev, st));
                     Delivery::of(name, c.kind(), r)
                 }
                 None => Delivery { channel: name.clone(), kind: "?".into(), ok: false, detail: format!("no channel `{name}`") },

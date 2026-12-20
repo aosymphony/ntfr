@@ -2,17 +2,17 @@
 .el .ds Aq '
 .TH aoex-ntfr-sync-acknowledgements 1  "aoex-ntfr-sync-acknowledgements " 
 .SH NAME
-aoex\-ntfr\-sync\-acknowledgements \- Read back what people did with the alerts in PagerDuty, Opsgenie and Alertmanager
+aoex\-ntfr\-sync\-acknowledgements \- Read back what people did with the alerts in PagerDuty, Opsgenie, Splunk On\-Call and Alertmanager
 .SH SYNOPSIS
 \fBaoex\-ntfr\-sync\-acknowledgements\fR [\fB\-\-channel\fR] [\fB\-\-dry\-run\fR] [\fB\-\-output\fR] [\fB\-h\fR|\fB\-\-help\fR] 
 .SH DESCRIPTION
-Read back what people did with the alerts in PagerDuty, Opsgenie and Alertmanager.
+Read back what people did with the alerts in PagerDuty, Opsgenie, Splunk On\-Call and Alertmanager.
 .PP
-For every alert a PagerDuty, Opsgenie or Alertmanager channel holds open: its state there is read (PagerDuty: the incident\*(Aqs status, with the channel\*(Aqs `api_token`; Opsgenie: the alert\*(Aqs acknowledged and status; Alertmanager: a silence over the alert counts as its acknowledgement) and kept on the alert. Once acknowledged there, the notices of its dedup key stop escalating and the AO problems it stands for are acknowledged — once — with the tool and the person as the comment (`aoex moni acknowledge problem`; AO_MONI_BIN names another binary). Run it on a schedule (every minute). Only reads from the far end. Exit 1 when an alert could not be read or a problem not acknowledged.
+For every alert a PagerDuty, Opsgenie, Splunk On\-Call or Alertmanager channel holds open: its state there is read (PagerDuty: the incident\*(Aqs status, with the channel\*(Aqs `api_token`; Opsgenie: the alert\*(Aqs acknowledged and status; Splunk On\-Call: the incident\*(Aqs phase, with the channel\*(Aqs `api_id` and `api_token`; Alertmanager: a silence over the alert counts as its acknowledgement) and kept on the alert. Once acknowledged there, the notices of its dedup key stop escalating and the AO problems it stands for are acknowledged — once — with the tool and the person as the comment (`aoex moni acknowledge problem`; AO_MONI_BIN names another binary). Resolved there, the problems get — once — a note that says so (`aoex moni add note`); moni\*(Aqs own check ends them. Run it on a schedule (every minute). Only reads from the far end. Exit 1 when an alert could not be read or a problem not acknowledged.
 .SH OPTIONS
 .TP
 \fB\-\-channel\fR \fI<NOTIFY_CHANNEL>\fR
-The channel to read back; empty = every PagerDuty, Opsgenie and Alertmanager channel
+The channel to read back; empty = every PagerDuty, Opsgenie, Splunk On\-Call and Alertmanager channel
 .TP
 \fB\-\-dry\-run\fR [\fI<DRY_RUN>\fR] [default: false]
 true = a DRY RUN: the far end is read and what would be acknowledged is shown — nothing acknowledged, nothing kept

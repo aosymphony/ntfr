@@ -343,6 +343,9 @@ chat_id = -1001234567890
 kind = "splunk-oncall"
 api_key = "env:AO_NOTIFY_VO_KEY"
 routing_key = "platform"
+# the way back (sync acknowledgements): the public API
+api_id = "env:AO_NOTIFY_VO_API_ID"
+api_token = "env:AO_NOTIFY_VO_API_KEY"
 
 [channel.siem-hec]
 kind = "splunk-hec"
@@ -419,16 +422,19 @@ Check these two against your own instance before you rely on them (`aoex ntfr te
 - `jira-sm`: the property that makes a comment internal (`sd.public.comment`) is not confirmed against an instance.
 - `bmc`: creating, changing and the work log follow BMC's documentation; the login path, the search's syntax and the values of the service type and the reported source are not confirmed against an instance.
 
-### The way back from PagerDuty, Opsgenie, Jira Service Management and Alertmanager
+### The way back from PagerDuty, Opsgenie, Jira Service Management, Splunk On-Call and Alertmanager
 
-`aoex ntfr sync acknowledgements` (on a schedule, every minute) reads back every alert a PagerDuty, Opsgenie (JSM included) or Alertmanager channel holds open.
+`aoex ntfr sync acknowledgements` (on a schedule, every minute) reads back every alert a PagerDuty, Opsgenie (JSM included), Splunk On-Call or Alertmanager channel holds open.
 PagerDuty: REST API v2 "List incidents" (`GET /incidents?incident_key=<dedup key>&date_range=all`) with the channel's `api_token` (a REST API key with read access, by reference; `api_url` default `https://api.pagerduty.com`); no `api_token` = not read back, said so.
 Opsgenie: Alert API "Get alert" (`GET /v2/alerts/<dedup key>?identifierType=alias`) with the channel's `api_key` (the API integration needs read access).
 Jira Service Management (`flavor = "jsm"`): JSM Operations REST API "Get alert by alias" (`GET <api_url>/api/<cloud_id>/v1/alerts/alias?alias=<dedup key>`, `api_url` default `https://api.atlassian.com/jsm/ops`) with basic auth of `api_user` and `api_token` (an Atlassian API token by reference; scope `read:ops-alert:jira-service-management`); the integration key cannot read — without the three the alert is not read back, said so.
 JSM's `status` `acked` (or `acknowledged: true`) is acknowledged, `closed`/`resolved` resolved; the person is the alert's `owner` (the display name of who took it — JSM names no acknowledger in the alert itself).
+Splunk On-Call: the public API's incident list (`GET <api_url>/api-public/v1/incidents`, `api_url` default `https://api.victorops.com`) with the channel's `api_id` and `api_token` (an API id and key by reference); the incident whose `entityId` is the dedup key, its `currentPhase` `ACKED` or `RESOLVED`, the person and the message of its last transition; without the two the alert is not read back, said so.
 Alertmanager: `GET /api/v2/alerts?filter=dedup_key="<key>"`; a silence over the alert is its acknowledgement, by the silence's `createdBy` with its `comment` (`GET /api/v2/silence/<id>`).
 The state read back is kept on the alert; an acknowledgement there acknowledges the open notices of the dedup key (their escalation stops) and — once — the AO problems it stands for, through `aoex moni acknowledge problem` with the tool and the person as the comment (`acknowledged in PagerDuty (pd) by Alice`).
-`--dry-run` reads and shows what would be acknowledged; nothing is acknowledged or kept.
+A resolution made there is noted on the AO problem — once, through `aoex moni add note` (`resolved in Splunk On-Call (vo) by bob`): the problem itself ends when moni's own check recovers.
+A correlated group is one alert there: its members come under one dedup key, and the alert ends with the last of them, not with the first recovery.
+`--dry-run` reads and shows what would be acknowledged or noted; nothing is acknowledged, noted or kept.
 
 ### The way back from the service desks
 
@@ -468,6 +474,8 @@ A policy's levels: each a `rota` (its person on duty at the time it is told) or 
 A route names a policy with `escalation = "<policy>"`: a trigger goes to level 0 at once and opens a NOTICE (one per policy and dedup key); `aoex ntfr escalate notices` (on a schedule, every minute) tells the next level once its wait is over, while nobody acknowledged.
 An acknowledgement stops it: `aoex ntfr acknowledge notice --dedup-key K`, an event of the same dedup key whose kind ends in `.acknowledged` (moni's `moni.problem.acknowledged`), or one read back by `sync acknowledgements`.
 The resolution goes to every level the notice told and closes it; a resolved notice is kept a week.
+A stand-in needs no edit of the file: `aoex ntfr add override --rota ops --member bob --from 2026-12-24T00:00 --to 2026-12-27T00:00` takes the duty at once, `aoex ntfr list overrides` shows every stand-in with who put it in, `aoex ntfr remove override --id ovr-1` gives the duty back.
+The stand-ins put in by command are kept beside the notifier's state (`overrides.json`); where two cover the same time, the one put in last holds, before those of the file.
 `aoex ntfr show on-call` says who is on duty and why; `aoex ntfr list notices` shows each notice's level, person and acknowledgement.
 
 ```toml

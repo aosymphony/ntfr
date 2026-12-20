@@ -575,10 +575,13 @@ commands:
             - show on-call
             - list deliveries
             - list failing-channels
+            - list overrides
             - list notices
             - list tickets
             - sync tickets
             - sync acknowledgements
+            - add override
+            - remove override
             - acknowledge notice
             - escalate notices
           name:
@@ -712,8 +715,8 @@ commands:
             - output
           sync acknowledgements:
             about: |-
-              Read back what people did with the alerts in PagerDuty, Opsgenie
-              and Alertmanager
+              Read back what people did with the alerts in PagerDuty,
+              Opsgenie, Splunk On-Call and Alertmanager
             parameters:
             - channel
             - output
@@ -778,33 +781,37 @@ commands:
     about: |-
       Sync: tickets (read back what a service desk made of the open
       alerts), acknowledgements (read back from PagerDuty, Opsgenie,
-      Alertmanager)
+      Splunk On-Call, Alertmanager)
     compiled: true
     commands:
       acknowledgements:
         about: |-
-          Read back what people did with the alerts in PagerDuty, Opsgenie
-          and Alertmanager
+          Read back what people did with the alerts in PagerDuty,
+          Opsgenie, Splunk On-Call and Alertmanager
         about_long: |-
-          Read back what people did with the alerts in PagerDuty, Opsgenie
-          and Alertmanager.
+          Read back what people did with the alerts in PagerDuty,
+          Opsgenie, Splunk On-Call and Alertmanager.
 
-          For every alert a PagerDuty, Opsgenie or Alertmanager channel
-          holds open: its state there is read (PagerDuty: the incident's
-          status, with the channel's `api_token`; Opsgenie: the alert's
-          acknowledged and status; Alertmanager: a silence over the alert
+          For every alert a PagerDuty, Opsgenie, Splunk On-Call or
+          Alertmanager channel holds open: its state there is read
+          (PagerDuty: the incident's status, with the channel's
+          `api_token`; Opsgenie: the alert's acknowledged and status;
+          Splunk On-Call: the incident's phase, with the channel's
+          `api_id` and `api_token`; Alertmanager: a silence over the alert
           counts as its acknowledgement) and kept on the alert. Once
           acknowledged there, the notices of its dedup key stop escalating
           and the AO problems it stands for are acknowledged — once —
           with the tool and the person as the comment (`aoex moni
-          acknowledge problem`; AO_MONI_BIN names another binary). Run it
-          on a schedule (every minute). Only reads from the far end. Exit
-          1 when an alert could not be read or a problem not acknowledged.
+          acknowledge problem`; AO_MONI_BIN names another binary).
+          Resolved there, the problems get — once — a note that says
+          so (`aoex moni add note`); moni's own check ends them. Run it on
+          a schedule (every minute). Only reads from the far end. Exit 1
+          when an alert could not be read or a problem not acknowledged.
         parameters:
           channel:
             help: |-
               The channel to read back; empty = every PagerDuty,
-              Opsgenie and Alertmanager channel
+              Opsgenie, Splunk On-Call and Alertmanager channel
             type: string
             value: NOTIFY_CHANNEL
           dry-run:

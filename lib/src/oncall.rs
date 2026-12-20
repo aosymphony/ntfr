@@ -320,7 +320,7 @@ mod tests {
     fn splunk_oncall_triggers_and_recovers_by_the_entity_id() {
         let m = Mock::start(vec![(200, r#"{"result":"success","entity_id":"wfen.run:r1"}"#.into())]);
         std::env::set_var("AO_NOTIFY_TEST_VO", "vo-key-1");
-        let o = SplunkOncall { api_key: "env:AO_NOTIFY_TEST_VO".into(), routing_key: "ops".into(), url: Some(m.url("/integrations/generic/20131114/alert")), timeout_secs: Some(5), retries: Some(0) };
+        let o = SplunkOncall { api_key: "env:AO_NOTIFY_TEST_VO".into(), routing_key: "ops".into(), url: Some(m.url("/integrations/generic/20131114/alert")), api_id: None, api_token: None, api_url: None, timeout_secs: Some(5), retries: Some(0) };
         let c = Channel::SplunkOncall(o.clone());
         assert!(c.resolves());
         assert_eq!(send(&c, &ev()).unwrap(), "http 200 triggered wfen.run:r1");
