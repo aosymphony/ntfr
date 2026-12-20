@@ -68,6 +68,64 @@ commands:
             possible_values:
             - text
             - json
+  add:
+    about: 'Add: override (a stand-in in an on-call rota for a while)'
+    compiled: true
+    commands:
+      override:
+        about: Put a stand-in into an on-call rota for a while
+        about_long: |-
+          Put a stand-in into an on-call rota for a while.
+
+          From FROM to TO (local times of the rota's time zone) MEMBER has
+          the duty instead of the person whose turn it is; the newest
+          override wins over older ones and over those written in the
+          configuration. Kept beside the notifier's state, in force at
+          once. Refused: a rota or a person the configuration does not
+          have, a time that is over.
+        parameters:
+          rota:
+            help: |-
+              The rota (`aoex ntfr show on-call`)
+            type: string
+            value: ROTA
+            required: true
+          member:
+            help: |-
+              Who takes the duty: a person of the configuration
+            type: string
+            value: MEMBER
+            required: true
+          from:
+            help: |-
+              The start, local time of the rota: YYYY-MM-DDTHH:MM
+            type: string
+            value: FROM
+            required: true
+          to:
+            help: |-
+              The end, local time of the rota: YYYY-MM-DDTHH:MM
+            type: string
+            value: TO
+            required: true
+          comment:
+            help: |-
+              Why; empty = none
+            type: string
+            value: COMMENT
+            default: ''
+          by:
+            help: |-
+              Who puts it in; empty = the calling account
+            type: string
+            value: BY
+          json:
+            help: |-
+              JSON instead of text
+            value: JSON
+            possible_values:
+            - 'true'
+            - 'false'
   channels:
     about: List the configured channels, calendars and default routes
     about_long: |-
@@ -323,6 +381,23 @@ commands:
             possible_values:
             - text
             - json
+      overrides:
+        about: |-
+          The stand-ins of the on-call rotas: who, for which rota, from
+          when to when
+        parameters:
+          rota:
+            help: |-
+              Only this rota's; empty = every rota
+            type: string
+            value: ROTA
+          json:
+            help: |-
+              JSON instead of text
+            value: JSON
+            possible_values:
+            - 'true'
+            - 'false'
       tickets:
         about: |-
           The open tickets: which alert has which ticket in which service
@@ -348,6 +423,26 @@ commands:
             possible_values:
             - text
             - json
+  remove:
+    about: 'Remove: override (a stand-in taken out of its rota)'
+    compiled: true
+    commands:
+      override:
+        about: 'Take a stand-in out of its rota: the turns are in force again'
+        parameters:
+          id:
+            help: |-
+              The override's id (`aoex ntfr list overrides`)
+            type: string
+            value: OVERRIDE_ID
+            required: true
+          json:
+            help: |-
+              JSON instead of text
+            value: JSON
+            possible_values:
+            - 'true'
+            - 'false'
   routes:
     about: Show the notification routes in force for a family
     about_long: |-
@@ -624,6 +719,16 @@ commands:
             - by
             - comment
             - output
+          add override:
+            about: Put a stand-in into an on-call rota for a while
+            parameters:
+            - rota
+            - member
+            - from
+            - to
+            - comment
+            - by
+            - json
           channels:
             about: List the configured channels, calendars and default routes
             parameters:
@@ -662,6 +767,13 @@ commands:
             parameters:
             - all
             - output
+          list overrides:
+            about: |-
+              The stand-ins of the on-call rotas: who, for which rota, from
+              when to when
+            parameters:
+            - rota
+            - json
           list tickets:
             about: |-
               The open tickets: which alert has which ticket in which service
@@ -669,6 +781,12 @@ commands:
             parameters:
             - channel
             - output
+          remove override:
+            about: |-
+              Take a stand-in out of its rota: the turns are in force again
+            parameters:
+            - id
+            - json
           routes:
             about: Show the notification routes in force for a family
             parameters:
