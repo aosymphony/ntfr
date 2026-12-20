@@ -12,7 +12,7 @@ use serde_json::{json, Value};
 pub enum AddCmd {
     /// Put a stand-in into an on-call rota for a while.
     ///
-    /// From FROM to TO (local times of the rota's time zone) MEMBER has the
+    /// From OVERRIDE_FROM to OVERRIDE_TO (local times of the rota's time zone) MEMBER has the
     /// duty instead of the person whose turn it is; the newest override wins
     /// over older ones and over those written in the configuration. Kept
     /// beside the notifier's state, in force at once. Refused: a rota or a
@@ -25,10 +25,10 @@ pub enum AddCmd {
         #[arg(long, value_name = "MEMBER")]
         member: String,
         /// The start, local time of the rota: YYYY-MM-DDTHH:MM.
-        #[arg(long, value_name = "FROM")]
+        #[arg(long, value_name = "OVERRIDE_FROM")]
         from: String,
         /// The end, local time of the rota: YYYY-MM-DDTHH:MM.
-        #[arg(long, value_name = "TO")]
+        #[arg(long, value_name = "OVERRIDE_TO")]
         to: String,
         /// Why; empty = none.
         #[arg(long, value_name = "COMMENT", default_value = "")]
