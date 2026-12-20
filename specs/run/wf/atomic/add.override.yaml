@@ -11,15 +11,15 @@ runner: shell
 parameters:
   ROTA: {required: true}
   MEMBER: {required: true}
-  FROM: {required: true}
-  TO: {required: true}
+  OVERRIDE_FROM: {required: true}
+  OVERRIDE_TO: {required: true}
 variables:
   WORKFLOW: 'wfen'  # wfen | queue — the workflow engine that runs this card
   WORKLOAD: 'wlen'  # wlen | slurm — the workload engine that places its work
   ROTA: ''  # The rota (`aoex ntfr show on-call`)
   MEMBER: ''  # Who takes the duty: a person of the configuration
-  FROM: ''  # The start, local time of the rota: YYYY-MM-DDTHH:MM
-  TO: ''  # The end, local time of the rota: YYYY-MM-DDTHH:MM
+  OVERRIDE_FROM: ''  # The start, local time of the rota: YYYY-MM-DDTHH:MM
+  OVERRIDE_TO: ''  # The end, local time of the rota: YYYY-MM-DDTHH:MM
   COMMENT: ''  # Why; empty = none
   BY: ''  # Who puts it in; empty = the calling account
   JSON: 'false'  # JSON instead of text — true | false
@@ -28,5 +28,5 @@ variables:
 tasks:
 - name: override
   command: >-
-    aoex ntfr add override --rota "${ROTA}" --member "${MEMBER}" --from "${FROM}" --to "${TO}" --comment "${COMMENT}" --by "${BY}" --json "${JSON}"
+    aoex ntfr add override --rota "${ROTA}" --member "${MEMBER}" --from "${OVERRIDE_FROM}" --to "${OVERRIDE_TO}" --comment "${COMMENT}" --by "${BY}" --json "${JSON}"
   constraints: {time: '${TIME_LIMIT}', memory: '${MEMORY_LIMIT}'}

@@ -8,7 +8,7 @@ aoex\-ntfr\-add\-override \- Put a stand\-in into an on\-call rota for a while
 .SH DESCRIPTION
 Put a stand\-in into an on\-call rota for a while.
 .PP
-From FROM to TO (local times of the rota\*(Aqs time zone) MEMBER has the duty instead of the person whose turn it is; the newest override wins over older ones and over those written in the configuration. Kept beside the notifier\*(Aqs state, in force at once. Refused: a rota or a person the configuration does not have, a time that is over.
+From OVERRIDE_FROM to OVERRIDE_TO (local times of the rota\*(Aqs time zone) MEMBER has the duty instead of the person whose turn it is; the newest override wins over older ones and over those written in the configuration. Kept beside the notifier\*(Aqs state, in force at once. Refused: a rota or a person the configuration does not have, a time that is over.
 .SH OPTIONS
 .TP
 \fB\-\-rota\fR \fI<ROTA>\fR
@@ -17,10 +17,10 @@ The rota (`aoex ntfr show on\-call`)
 \fB\-\-member\fR \fI<MEMBER>\fR
 Who takes the duty: a person of the configuration
 .TP
-\fB\-\-from\fR \fI<FROM>\fR
+\fB\-\-from\fR \fI<OVERRIDE_FROM>\fR
 The start, local time of the rota: YYYY\-MM\-DDTHH:MM
 .TP
-\fB\-\-to\fR \fI<TO>\fR
+\fB\-\-to\fR \fI<OVERRIDE_TO>\fR
 The end, local time of the rota: YYYY\-MM\-DDTHH:MM
 .TP
 \fB\-\-comment\fR \fI<COMMENT>\fR [default: ]

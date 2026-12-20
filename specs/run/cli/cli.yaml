@@ -77,12 +77,12 @@ commands:
         about_long: |-
           Put a stand-in into an on-call rota for a while.
 
-          From FROM to TO (local times of the rota's time zone) MEMBER has
-          the duty instead of the person whose turn it is; the newest
-          override wins over older ones and over those written in the
-          configuration. Kept beside the notifier's state, in force at
-          once. Refused: a rota or a person the configuration does not
-          have, a time that is over.
+          From OVERRIDE_FROM to OVERRIDE_TO (local times of the rota's
+          time zone) MEMBER has the duty instead of the person whose turn
+          it is; the newest override wins over older ones and over those
+          written in the configuration. Kept beside the notifier's state,
+          in force at once. Refused: a rota or a person the configuration
+          does not have, a time that is over.
         parameters:
           rota:
             help: |-
@@ -100,13 +100,13 @@ commands:
             help: |-
               The start, local time of the rota: YYYY-MM-DDTHH:MM
             type: string
-            value: FROM
+            value: OVERRIDE_FROM
             required: true
           to:
             help: |-
               The end, local time of the rota: YYYY-MM-DDTHH:MM
             type: string
-            value: TO
+            value: OVERRIDE_TO
             required: true
           comment:
             help: |-

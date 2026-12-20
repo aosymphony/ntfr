@@ -2,7 +2,8 @@
 # add override.sh — standalone shell form of ../../../specs/run/wf/atomic/add.override.yaml.
 # Put a stand-in into an on-call rota for a while
 # 1 step(s).
-# Required (export as environment variables): ROTA, MEMBER, FROM, TO
+# Required (export as environment variables): ROTA, MEMBER,
+# OVERRIDE_FROM, OVERRIDE_TO
 # Optional (--flag, or environment variable): --workflow, --workload,
 # --comment, --by, --json, --time-limit, --memory-limit
 # Generated from the wfen workflow by ao/gen-wf-scripts.py — edit the yaml.
@@ -11,8 +12,8 @@ set -euo pipefail
 
 : "${ROTA:?required — set the ROTA environment variable}"
 : "${MEMBER:?required — set the MEMBER environment variable}"
-: "${FROM:?required — set the FROM environment variable}"
-: "${TO:?required — set the TO environment variable}"
+: "${OVERRIDE_FROM:?required — set the OVERRIDE_FROM environment variable}"
+: "${OVERRIDE_TO:?required — set the OVERRIDE_TO environment variable}"
 
 WORKFLOW="${WORKFLOW:-wfen}"
 WORKLOAD="${WORKLOAD:-wlen}"
@@ -39,6 +40,6 @@ done
 log() { printf '[%s] %s\n' "$(date -u +%FT%TZ)" "$*" >&2; }
 
 log "Step 1/1: override"
-${TIME_LIMIT:+timeout ${TIME_LIMIT}} aoex ntfr add override --rota "${ROTA}" --member "${MEMBER}" --from "${FROM}" --to "${TO}" --comment "${COMMENT}" --by "${BY}" --json "${JSON}"
+${TIME_LIMIT:+timeout ${TIME_LIMIT}} aoex ntfr add override --rota "${ROTA}" --member "${MEMBER}" --from "${OVERRIDE_FROM}" --to "${OVERRIDE_TO}" --comment "${COMMENT}" --by "${BY}" --json "${JSON}"
 
 log "add override complete."
