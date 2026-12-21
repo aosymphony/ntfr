@@ -195,7 +195,7 @@ pub const STANDARD_EVENTS: &[(&str, &[&str], &str)] = &[
 /// program names them. An event, a route or a dedup key that carries another
 /// name of one of them (a family that was renamed: [`renamed_families`]) is
 /// read as this name.
-pub const FAMILIES_NAMED_HERE: &[&str] = &["icsf", "icsm", "icam", "icaf", "iclm"];
+pub const FAMILIES_NAMED_HERE: &[&str] = &["icsf", "icsm", "asim", "asfm", "iclm"];
 
 /// One thing worth telling somebody: `<source>.<kind>` names it
 /// (`wfen.run.failed`, `wfen.sla.breached`, `moni.problem.opened`).
