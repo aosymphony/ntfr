@@ -13,12 +13,19 @@
 
 /// Old name → the family's name today.
 pub const RENAMED: &[(&str, &str)] = &[
-    // the parts of the suite icts (user 2026-12-16)
-    ("icas", "icam"),
+    // the parts of the suite icts (user 2026-12-16); icas and ifas with their names of today
+    ("icas", "asim"),
     ("icsv", "icsm"),
-    ("ifas", "icaf"),
+    ("ifas", "asfm"),
     ("ifsv", "icsf"),
     ("iclc", "iclm"),
+    // the asset families and the estate inventory (user 2026-12-20)
+    ("pasm", "aspm"),
+    ("uasm", "asum"),
+    ("icam", "asim"),
+    ("icaf", "asfm"),
+    ("sprm", "asrm"),
+    ("invt", "estm"),
 ];
 
 /// The family's name today: of a pair, the name this program is built with
@@ -29,6 +36,8 @@ pub fn current(family: &str) -> &str {
     match RENAMED.iter().find(|(old, new)| *old == family || *new == family) {
         Some((old, new)) if live(new) && !live(old) => new,
         Some((old, new)) if live(old) && !live(new) => old,
+        // a family this program names no kinds for: its old name is its name of today
+        Some((old, new)) if *old == family && !live(old) => new,
         _ => family,
     }
 }
@@ -63,6 +72,9 @@ mod tests {
         assert_eq!(current_prefix("ifsvx.incident"), "ifsvx.incident");
         assert_eq!(current_prefix("moni.problem:disk/h1"), "moni.problem:disk/h1");
         assert_eq!(current_prefix("ifsv"), desk);
+        assert_eq!((current("invt"), current("estm"), current_prefix("invt.class:vm/a").as_ref()), ("estm", "estm", "estm.class:vm/a"), "a family without kinds of its own here");
+        let assets = current("icas");
+        assert_eq!((current("icam"), current("asim")), (assets, assets), "every old name of a family is the family");
         assert_eq!(crate::FAMILIES_NAMED_HERE.iter().filter(|f| **f == desk).count(), 1, "the name of today is the one this program is built with");
         for (old, new) in RENAMED {
             assert!(old != new && !RENAMED.iter().any(|(o, _)| o == new));
