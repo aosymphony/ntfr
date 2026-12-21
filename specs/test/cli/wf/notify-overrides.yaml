@@ -54,7 +54,7 @@ tasks:
     aoex ntfr send --event moni.problem.opened --severity critical --title 'disk full on h1' --field trigger=disk --field asset=h1 > "${SCRATCH}/send.out";
     aoex ntfr sync acknowledgements > "${SCRATCH}/s0.out"; grep -qE ' triggered +— +none' "${SCRATCH}/s0.out";
     python3 -c 'import sys,urllib.request as u; u.urlopen(u.Request(sys.argv[1]+"/person?phase=ACKED&by=alice&message=looking", data=b"", method="POST"))' "$B";
-    aoex ntfr sync acknowledgements --dry-run > "${SCRATCH}/s1.out"; grep -q 'would acknowledge' "${SCRATCH}/s1.out";
+    aoex ntfr sync acknowledgements --dry-run true > "${SCRATCH}/s1.out"; grep -q 'would acknowledge' "${SCRATCH}/s1.out";
     aoex ntfr sync acknowledgements > "${SCRATCH}/s2.out"; grep -qE ' acknowledged +alice +acknowledged ' "${SCRATCH}/s2.out";
     aoex moni list problems --store "${AO_DATA}/moni/watch" --acknowledged yes > "${SCRATCH}/p.out"; grep -q 'acknowledged in Splunk On-Call (vo) by alice: looking' "${SCRATCH}/p.out";
     python3 -c 'import sys,urllib.request as u; u.urlopen(u.Request(sys.argv[1]+"/person?phase=RESOLVED&by=bob", data=b"", method="POST"))' "$B";
