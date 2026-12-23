@@ -345,8 +345,7 @@ mod tests {
         assert!(!s.holds(&ev("db1"), at("2026-12-23T12:00:00Z")), "ended");
         assert!(!s.holds(&Event::new("wfen", "run.failed", Severity::Error, "x").field("asset", "db1"), now), "another event");
         assert_eq!((s.state(now), s.state(at("2026-12-23T09:00:00Z")), s.state(at("2026-12-24T00:00:00Z"))), ("active", "planned", "ended"));
-        let mut cfg = crate::Config::default();
-        cfg.silences = load(&p).unwrap();
+        let cfg = crate::Config { silences: load(&p).unwrap(), ..Default::default() };
         assert_eq!(held_back(&cfg, &State::default(), &ev("db1"), now).as_deref(), Some("silenced by sil-1"));
         assert_eq!(held_back(&cfg, &State::default(), &ev("db1").action(Action::Resolve), now), None, "a resolution passes");
         assert_eq!(remove(&p, "sil-1").unwrap().id, "sil-1");
@@ -360,8 +359,7 @@ mod tests {
         let d = tempfile::tempdir().unwrap();
         let p = d.path().join("maintenance.yaml");
         std::fs::write(&p, "- id: mw-1\n  asset_prefix: stor#fas\n  from: 2026-12-23T09:00:00Z\n  to: 2026-12-23T11:00:00Z\n- id: mw-2\n  asset_prefix: ao03\n  from: 2026-12-01T02:00:00Z\n  to: 2026-12-01T03:00:00Z\n  every: daily\n  comment: patching\n").unwrap();
-        let mut cfg = crate::Config::default();
-        cfg.maintenance = load_windows(&p);
+        let cfg = crate::Config { maintenance: load_windows(&p), ..Default::default() };
         let st = State::default();
         let prot = Event::new("prot", "run.failed", Severity::Error, "backup failed").field("asset", "stor#fas1");
         assert_eq!(held_back(&cfg, &st, &prot, at("2026-12-23T10:00:00Z")).as_deref(), Some("in maintenance (moni window mw-1)"));
