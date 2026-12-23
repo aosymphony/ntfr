@@ -62,7 +62,7 @@ ntfr reads no `AO_NTFR_*` variable.
 - No daemon runs: every `send` is its own process.
 - The listener `aoex ntfr serve` (alert intake, acknowledge links) ships its unit `specs/deploy/systemd/ao-ntfr-serve.service`, which no install installs or enables: it runs only once the USER decides so.
 - Read, never written: moni's maintenance windows (`$AO_HOME/config/moni/maintenance.yaml`, `AO_MONI_WATCH_MAINTENANCE`; `none` = none).
-- The families start it as an optional spawn (ao-ao `specs/deploy/spawn-optional.yaml`).
+- The families start it as an optional spawn (family ao `specs/deploy/spawn-optional.yaml`).
 
 ## Checking a configuration
 

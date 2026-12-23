@@ -304,7 +304,7 @@ from = "AO <noreply@aomation.net>"
 to = ["ops@example.com"]
 ```
 
-- An smtp channel that names no `host` submits to the local mail relay of the node (family mail, `ao-mail`): 127.0.0.1:2525, no TLS, no login; the relay delivers it directly or through the estate's provider.
+- An smtp channel that names no `host` submits to the local mail relay of the node (family mail, `mail`): 127.0.0.1:2525, no TLS, no login; the relay delivers it directly or through the estate's provider.
 - `--mail-to` without any smtp channel uses the relay too, from `AO <noreply@<node>>`.
 - A login (`username`, `password`) needs a `host`: the relay takes none.
 
@@ -664,8 +664,8 @@ The files belong under `$AO_HOME/config/` (never the account's `~/.config`, a fl
 | event | severity | raised by | fields |
 |---|---|---|---|
 | `wfen.run.failed` | error | the workflow engine, at the end of a top-level run that failed | `run`, `card`, `failed_step`, `family`, `user` |
-| `wfen.run.held` | warning | `aoex wfen operate hold` | `run`, `card`, `by` |
-| `wfen.run.released` | info | `aoex wfen operate release` | `run`, `card`, `by` |
+| `wfen.run.held` | warning | `aoex wfen hold run` | `run`, `card`, `by` |
+| `wfen.run.released` | info | `aoex wfen release run` | `run`, `card`, `by` |
 | `wfen.sla.at-risk` | warning | the workflow daemon's schedule tick, once per SLA, day and verdict | `sla`, `for`, `run`, `deadline`, `forecast_end` |
 | `wfen.sla.breached`, `wfen.sla.missed` | error | the same | the same |
 | `wfen.trigger.dead-lettered` | error | the workflow engine, when a trigger's start was not delivered after its retries (the event went to the dead-letter bus) | `trigger`, `event`, `type`, `source`, `reason`, `attempts`, `dead_letter` |
@@ -700,7 +700,7 @@ Through the command: `aoex ntfr send --output json --event … --title … [--se
 A `--label` is a field that also identifies the alert — an Alertmanager label of its own, the same on the trigger and its resolution (a job, a source, a phase; never a measured value or a run id).
 The answer on stdout is `{"event", "action", "dedup_key", "delivered": [{"channel", "kind", "ok", "detail"}], "decisions": [{"route", "file", "verdict", "channels"}], "problems", "ok"}`; exit 1 when a delivery failed.
 A host without the notifier notifies nobody — the families stay buildable and runnable without it; the families start it as an optional spawn.
-The crate `ntfr-lib` is the same implementation as a library; a family links it once ao-ntfr is tagged with a cut.
+The crate `ntfr-lib` is the same implementation as a library; a family links it once ntfr is tagged with a cut.
 
 ## Test sends
 

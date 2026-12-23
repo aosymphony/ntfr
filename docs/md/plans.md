@@ -23,4 +23,4 @@ aoex wfen plan --hours 24      # every planned run, ntfr's stored commands among
 
 ## Projects
 
-- A project with manual steps is planned in `ao-proj` and runs on the workflow engine ([`../../../proj/docs/md/commands.md`](../../../proj/docs/md/commands.md)); a failed or held run of it reaches ntfr as the engine's events (`wfen.run.failed`, `wfen.run.held`).
+- A project with manual steps is planned in `proj` and runs on the workflow engine ([`../../../proj/docs/md/commands.md`](../../../../cl/proj/docs/md/commands.md)); a failed or held run of it reaches ntfr as the engine's events (`wfen.run.failed`, `wfen.run.held`).
