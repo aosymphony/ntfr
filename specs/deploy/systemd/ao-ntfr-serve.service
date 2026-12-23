@@ -1,0 +1,33 @@
+# Native systemd unit — THE NOTIFIER'S LISTENER (family ntfr): `aoex ntfr
+# serve` takes third-party alerts (POST /intake/<name>: Alertmanager webhook,
+# JSON; the intake's key as a Bearer token) into the routes, rotas and
+# escalation, and answers the signed acknowledge links (GET /ack shows,
+# POST /ack acknowledges) — on the loopback, port 7894; the front door
+# proxies /ntfr/ to it.
+#
+# OFF BY DEFAULT: the notifier is daemonless; this unit is shipped, never
+# installed or enabled by an install. It is switched on only on the USER's
+# decision (gap analysis ntfr, decision 1), on one node:
+#   sudo install -m 0644 ao-ntfr-serve.service /etc/systemd/system/
+#   sudo systemctl daemon-reload && sudo systemctl enable --now ao-ntfr-serve.service
+# What it serves: [intake.<name>] and [acklink] of $AO_HOME/config/ntfr/notify.toml.
+[Unit]
+Description=AO ntfr — the notifier's listener (alert intake, acknowledge links)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+User=ao-ntfr
+Group=ao
+Environment=AO_FAMILY=ntfr
+EnvironmentFile=/usr/local/config/ao.env
+Environment=PATH=/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin
+ExecStart=/usr/local/bin/aoex-ntfr serve --listen 127.0.0.1:7894
+Restart=on-failure
+RestartSec=10
+NoNewPrivileges=yes
+ProtectSystem=full
+PrivateTmp=yes
+
+[Install]
+WantedBy=multi-user.target

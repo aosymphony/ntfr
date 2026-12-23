@@ -1,0 +1,71 @@
+# AO workflow — scenario: notify-silence-digest
+#
+# WHAT HOLDS A NOTIFICATION BACK, WHAT GATHERS IT, HOW IT IS WORDED: a
+# template words the title per channel kind (shown by send --dry-run, sent
+# as shown); a silence put in by command holds back the events it matches
+# and lets them go again when it is taken out; moni's maintenance window
+# holds back every family's events about its assets; a critical alert
+# inhibits the warnings of its asset until it resolves; a digest route
+# gathers its events and `deliver digests` sends them as one message; a
+# channel of flavor opsgenie is told of Opsgenie's end of support. Against a
+# local HTTP sink (fixtures/notify/sink.py) only.
+name: notify-silence-digest
+description: |-
+  Scenario: aoex ntfr — message templates (preview and send), add/list/remove silence, moni maintenance windows and inhibition holding events back, a digest gathered and sent by deliver digests, the Opsgenie end-of-support note.
+runner: shell
+variables:
+  FIXTURES: ''  # the committed fixtures dir (sink.py). Required.
+  SCRATCH: ''   # the sink's port and catches, the configuration, the state. Required.
+sandbox:
+  env:
+    SCRATCH: $CASE_TMP
+    AO_DATA: $CASE_TMP/data
+    AO_NOTIFY_CONFIG: $CASE_TMP/notify.toml
+    AO_NOTIFY_STATE: $CASE_TMP/state/notify-state.json
+    AO_MONI_WATCH_MAINTENANCE: $CASE_TMP/maintenance.yaml
+tier: journey
+audience: quick
+tasks:
+- name: worded-silenced-in-maintenance-inhibited-gathered
+  command: >-
+    set -e;
+    python3 "${FIXTURES}/notify/sink.py" http "${SCRATCH}/http.port" "${SCRATCH}/http" & s1=$!;
+    trap 'kill $s1 2>/dev/null' EXIT;
+    for i in $(seq 1 100); do test -s "${SCRATCH}/http.port" && break; sleep 0.1; done;
+    HP=$(cat "${SCRATCH}/http.port");
+    printf '[channel.hook]\nkind = "webhook"\nurl = "http://127.0.0.1:%s/hook"\nretries = 0\n[channel.digest]\nkind = "webhook"\nurl = "http://127.0.0.1:%s/digest"\nretries = 0\n[template.short]\ntitle = "{{ severity_word }}: {{ title }} ({{ fields.run }})"\nkinds = ["webhook"]\nlang = "de"\n[[inhibit]]\nsource = ["moni.problem.*"]\ntarget = ["moni.problem.*"]\nequal = ["asset"]\n[[route]]\nevents = ["wfen.run.*", "moni.problem.*"]\nchannels = ["hook"]\n[[route]]\nname = "night"\nevents = ["prot.run.*"]\nchannels = ["digest"]\ndigest = "1s"\n' "$HP" "$HP" > "${AO_NOTIFY_CONFIG}";
+    aoex ntfr channels > "${SCRATCH}/channels.out";
+    aoex ntfr send --event wfen.run.failed --severity error --title 'nightly failed' --field run=r7 --dry-run true --output json > "${SCRATCH}/dry.json";
+    python3 -c 'import json,sys; d=json.load(open(sys.argv[1])); r=d["rendered"]["hook"]; assert (r["template"], r["title"])==("short","Fehler: nightly failed (r7)"), d' "${SCRATCH}/dry.json";
+    aoex ntfr send --event wfen.run.failed --severity error --title 'nightly failed' --field run=r7 > "${SCRATCH}/send.out"; grep -qE '^hook +webhook +ok' "${SCRATCH}/send.out";
+    grep -l '"title":"Fehler: nightly failed (r7)"' "${SCRATCH}"/http/*.json > /dev/null;
+    aoex ntfr add silence --event run.failed --match 'run=r9' --for 1h --comment test --dry-run true > "${SCRATCH}/sil-dry.out"; grep -q '^DRY RUN' "${SCRATCH}/sil-dry.out";
+    aoex ntfr list silences > "${SCRATCH}/none.out"; grep -q '^no silences' "${SCRATCH}/none.out";
+    aoex ntfr add silence --event run.failed --match 'run=r9' --for 1h --comment test --by carol > "${SCRATCH}/sil.out"; grep -q '^sil-1: run.failed where run=r9 held back' "${SCRATCH}/sil.out";
+    aoex ntfr list silences > "${SCRATCH}/list.out"; grep -qE '^sil-1 +active ' "${SCRATCH}/list.out";
+    aoex ntfr send --event wfen.run.failed --severity error --title 'r9 failed' --field run=r9 > "${SCRATCH}/held.out"; grep -q 'silenced by sil-1' "${SCRATCH}/held.out";
+    aoex ntfr send --event wfen.run.failed --severity error --title 'r8 failed' --field run=r8 > "${SCRATCH}/r8.out"; grep -qE '^hook +webhook +ok' "${SCRATCH}/r8.out";
+    aoex ntfr remove silence --id sil-1 > "${SCRATCH}/rm.out"; grep -q '^removed sil-1' "${SCRATCH}/rm.out";
+    aoex ntfr send --event wfen.run.failed --severity error --title 'r9 failed' --field run=r9 > "${SCRATCH}/r9.out"; grep -qE '^hook +webhook +ok' "${SCRATCH}/r9.out";
+    rc=0; aoex ntfr add silence --for 1h 2> "${SCRATCH}/all.err" || rc=$?; test "$rc" = 2; grep -q 'hold back everything' "${SCRATCH}/all.err";
+    printf -- '- id: mw-1\n  asset_prefix: db\n  from: 2026-01-01T00:00:00Z\n  to: 2090-01-01T00:00:00Z\n' > "${AO_MONI_WATCH_MAINTENANCE}";
+    aoex ntfr send --event wfen.run.failed --severity error --title 'load on db1 failed' --field run=r10 --field asset=db1 > "${SCRATCH}/mw.out"; grep -q 'in maintenance (moni window mw-1)' "${SCRATCH}/mw.out";
+    : > "${AO_MONI_WATCH_MAINTENANCE}";
+    aoex ntfr send --event moni.problem.opened --severity critical --title 'h1 down' --field trigger=down --field asset=h1 > "${SCRATCH}/down.out"; grep -qE '^hook +webhook +ok' "${SCRATCH}/down.out";
+    aoex ntfr send --event moni.problem.opened --severity warning --title 'disk on h1' --field trigger=disk --field asset=h1 > "${SCRATCH}/inh.out"; grep -q 'inhibited by moni.problem:down/h1' "${SCRATCH}/inh.out";
+    aoex ntfr send --event moni.problem.resolved --severity critical --title 'h1 up' --field trigger=down --field asset=h1 > /dev/null;
+    aoex ntfr send --event moni.problem.opened --severity warning --title 'disk on h1' --field trigger=disk --field asset=h1 > "${SCRATCH}/free.out"; grep -qE '^hook +webhook +ok' "${SCRATCH}/free.out";
+    aoex ntfr send --event prot.run.failed --severity error --title 'job a failed' --field run=a > "${SCRATCH}/g1.out"; grep -q 'gathered into its digest (1 so far' "${SCRATCH}/g1.out";
+    aoex ntfr send --event prot.run.failed --severity critical --title 'job b failed' --field run=b > "${SCRATCH}/g2.out"; grep -q '(2 so far' "${SCRATCH}/g2.out";
+    sleep 2;
+    aoex ntfr deliver digests --dry-run true > "${SCRATCH}/dd-dry.out"; grep -q 'due: 2 events (route ao:night)' "${SCRATCH}/dd-dry.out";
+    aoex ntfr deliver digests > "${SCRATCH}/dd.out"; grep -qE '^ao:night +2 events +digest +ok' "${SCRATCH}/dd.out";
+    grep -l '"title":"Kritisch: 2 events (route ao:night) ()"' "${SCRATCH}"/http/*.json > /dev/null;
+    aoex ntfr deliver digests > "${SCRATCH}/dd2.out"; grep -q '^no digest is due' "${SCRATCH}/dd2.out"
+- name: the-opsgenie-end-of-support-is-said
+  depends_on: [worded-silenced-in-maintenance-inhibited-gathered]
+  command: >-
+    printf '[channel.og]\nkind = "opsgenie"\napi_key = "env:AO_NOTIFY_TEST_OG"\n[channel.jsm]\nkind = "opsgenie"\nflavor = "jsm"\napi_key = "env:AO_NOTIFY_TEST_OG"\n' > "${SCRATCH}/og.toml"
+    && AO_NOTIFY_CONFIG="${SCRATCH}/og.toml" aoex ntfr channels > "${SCRATCH}/og.out"
+    && test "$(grep -c 'NOTE: channel .*2027-04-05' "${SCRATCH}/og.out")" = 1
+    && grep -q 'NOTE: channel og: Opsgenie is no longer sold' "${SCRATCH}/og.out"

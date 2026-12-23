@@ -242,7 +242,11 @@ pub const PAGERDUTY_API_URL: &str = "https://api.pagerduty.com";
 /// The JSM Operations REST API (servers of its OpenAPI document).
 pub const JSM_API_URL: &str = "https://api.atlassian.com/jsm/ops";
 
-/// `opsgenie | jsm`
+/// What `channels` says of a channel with `flavor = "opsgenie"` (or none).
+pub const OPSGENIE_END: &str = "Opsgenie is no longer sold and its support ends on 2027-04-05: move the alerts to Jira Service Management Operations and set flavor = \"jsm\" (the same alert API under Atlassian; the way back reads JSM too)";
+
+/// `opsgenie | jsm` — `jsm` is the one to write: Opsgenie's support ends on
+/// 2027-04-05 (`aoex ntfr channels` says so of every `opsgenie` one).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum OpsFlavor {
@@ -846,6 +850,12 @@ impl Channel {
         if let Channel::Desk(d) = self {
             return d.there().err().into_iter().collect();
         }
+        // Opsgenie's end of support (2027-04-05): its alerts live on in Jira Service Management
+        if let Channel::Opsgenie(o) = self {
+            if o.flavor == OpsFlavor::Opsgenie {
+                return vec![OPSGENIE_END.into()];
+            }
+        }
         let url = match self {
             Channel::Teams(t) => Some(&t.url),
             Channel::Chat(c) if c.flavor == Flavor::Teams => Some(&c.url),
@@ -978,6 +988,9 @@ url = "http://m/hooks/x"
         .unwrap();
         assert_eq!(ok.channel["a"].target(), "sms +4915100000000 via sns eu-central-1");
         assert!(ok.notes()[0].contains("retires these connectors"));
+        // Opsgenie's end of support: said of flavor opsgenie (also the default), not of jsm
+        let og = Config::parse("[channel.og]\nkind = \"opsgenie\"\napi_key = \"env:K\"\n[channel.jsm]\nkind = \"opsgenie\"\nflavor = \"jsm\"\napi_key = \"env:K\"\n").unwrap();
+        assert!(og.channel["og"].notes()[0].contains("2027-04-05") && og.channel["jsm"].notes().is_empty());
     }
 
     #[test]

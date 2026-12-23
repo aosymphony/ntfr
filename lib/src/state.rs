@@ -60,6 +60,12 @@ pub struct State {
     /// a message's id → where it is still missing (empty: it arrived everywhere)
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub messages: BTreeMap<String, Told>,
+    /// dedup key → an open alert inhibition reads ([`crate::silence`])
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub active: BTreeMap<String, crate::silence::Active>,
+    /// `<route>[|<group>]` → the digest it gathers ([`crate::digest`])
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub digests: BTreeMap<String, crate::digest::Digest>,
     #[serde(skip)]
     pub dirty: bool,
     /// where the state file lies, when it was read from one

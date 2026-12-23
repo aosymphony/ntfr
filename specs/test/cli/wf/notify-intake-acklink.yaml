@@ -1,0 +1,70 @@
+# AO workflow — scenario: notify-intake-acklink
+#
+# A THIRD PARTY'S ALERTS IN, THE PHONE'S ACKNOWLEDGEMENT BACK: an
+# Alertmanager webhook message and a mail are received into the routes (no
+# daemon: `receive alerts` from a file and from stdin) and open a notice
+# under an escalation policy; the message carries a signed acknowledge
+# link, whose token acknowledges the notice (a forged one never); the
+# listener `serve` — run here on a free loopback port for a few requests
+# only, never as a unit — takes a keyed JSON intake and refuses a wrong
+# key; a person keeps contact rules and quiet hours by command. Against a
+# local HTTP sink (fixtures/notify/sink.py) only.
+name: notify-intake-acklink
+description: |-
+  Scenario: aoex ntfr — receive alerts (Alertmanager webhook, mail from stdin), the signed acknowledge link (acknowledge link, a forged token refused), the listener serve on the loopback for three requests, a person's contact rules and quiet hours by command.
+runner: shell
+variables:
+  FIXTURES: ''  # the committed fixtures dir (sink.py). Required.
+  SCRATCH: ''   # the sink's port and catches, the configuration, the state. Required.
+sandbox:
+  env:
+    SCRATCH: $CASE_TMP
+    AO_DATA: $CASE_TMP/data
+    AO_NOTIFY_CONFIG: $CASE_TMP/notify.toml
+    AO_NOTIFY_STATE: $CASE_TMP/state/notify-state.json
+    AO_MONI_WATCH_MAINTENANCE: none
+    AO_NOTIFY_TEST_INTAKE: intake-key-1
+    AO_NOTIFY_TEST_ACK: 0123456789abcdef0123456789abcdef-scenario
+tier: journey
+audience: quick
+tasks:
+- name: received-linked-acknowledged-served
+  command: >-
+    set -e;
+    python3 "${FIXTURES}/notify/sink.py" http "${SCRATCH}/http.port" "${SCRATCH}/http" & s1=$!;
+    trap 'kill $s1 2>/dev/null' EXIT;
+    for i in $(seq 1 100); do test -s "${SCRATCH}/http.port" && break; sleep 0.1; done;
+    HP=$(cat "${SCRATCH}/http.port");
+    printf '[channel.hook]\nkind = "webhook"\nurl = "http://127.0.0.1:%s/hook"\nretries = 0\n[person.alice]\nchannels = ["hook"]\n[rota.ops]\ntimezone = "UTC"\nmembers = ["alice"]\nstart = "2026-12-07"\n[escalation.ops]\nlevels = [ { rota = "ops" } ]\n[acklink]\nbase_url = "https://ao.example.net/ntfr/ack"\nkey = "env:AO_NOTIFY_TEST_ACK"\n[intake.prom]\nformat = "alertmanager"\nsource = "prom"\nkey = "env:AO_NOTIFY_TEST_INTAKE"\n[intake.zbx]\nformat = "mail"\nsource = "zbx"\n[intake.ext]\nformat = "json"\nsource = "ext"\nkey = "env:AO_NOTIFY_TEST_INTAKE"\n[[route]]\nname = "outside"\nevents = ["prom.*", "zbx.*", "ext.*"]\nescalation = "ops"\n' "$HP" > "${AO_NOTIFY_CONFIG}";
+    aoex ntfr channels > /dev/null;
+    printf '{"version":"4","status":"firing","alerts":[{"status":"firing","labels":{"alertname":"DiskFull","severity":"critical","instance":"h1"},"annotations":{"summary":"disk full on h1"},"fingerprint":"fp1"}]}' > "${SCRATCH}/am.json";
+    aoex ntfr receive alerts --intake prom --file "${SCRATCH}/am.json" --dry-run true > "${SCRATCH}/dry.out"; grep -q '^DRY RUN — 1 event(s) of intake prom' "${SCRATCH}/dry.out";
+    aoex ntfr receive alerts --intake prom --file "${SCRATCH}/am.json" > "${SCRATCH}/am.out"; grep -q '^trigger prom.alert.firing \[critical\] disk full on h1' "${SCRATCH}/am.out"; grep -qE '^  hook +webhook +ok' "${SCRATCH}/am.out";
+    aoex ntfr list notices > "${SCRATCH}/notices.out"; grep -q 'prom.alert:fp1' "${SCRATCH}/notices.out";
+    F=$(grep -l '"title":"disk full on h1"' "${SCRATCH}"/http/*.json | head -1);
+    T=$(python3 -c 'import json,sys; t=open(sys.argv[1]).read(); b=t[t.index("{"):]; d=json.loads(b); print(d["fields"]["acknowledge"].split("t=",1)[1])' "$F");
+    rc=0; aoex ntfr acknowledge link --token "x${T}" 2> "${SCRATCH}/forged.err" || rc=$?; test "$rc" = 2; grep -q 'does not hold\|not an acknowledge token' "${SCRATCH}/forged.err";
+    aoex ntfr acknowledge link --token "$T" --dry-run true > "${SCRATCH}/ack-dry.out"; grep -q '^DRY RUN — would have acknowledged prom.alert:fp1' "${SCRATCH}/ack-dry.out";
+    aoex ntfr acknowledge link --token "$T" > "${SCRATCH}/ack.out"; grep -q '^acknowledged prom.alert:fp1' "${SCRATCH}/ack.out";
+    aoex ntfr list notices --output json > "${SCRATCH}/notices.json";
+    python3 -c 'import json,sys; d=json.load(open(sys.argv[1])); n=[x for x in d["notices"] if x["dedup_key"]=="prom.alert:fp1"][0]; assert n["acknowledged"]["by"]=="alice" and n["acknowledged"]["via"]=="link", n' "${SCRATCH}/notices.json";
+    rc=0; aoex ntfr acknowledge link --token "$T" > /dev/null || rc=$?; test "$rc" = 1;
+    printf 'From: zabbix@example.com\nSubject: [warning] Load high on db1\n\nload 12\n' | aoex ntfr receive alerts --intake zbx > "${SCRATCH}/mail.out"; grep -q '^trigger zbx.mail.received \[warning\] Load high on db1' "${SCRATCH}/mail.out";
+    aoex ntfr serve --listen 127.0.0.1:0 --port-file "${SCRATCH}/serve.port" --max-requests 3 2> "${SCRATCH}/serve.err" & s2=$!;
+    for i in $(seq 1 100); do test -s "${SCRATCH}/serve.port" && break; sleep 0.1; done;
+    SP=$(cat "${SCRATCH}/serve.port");
+    python3 "${FIXTURES}/notify/serve-client.py" "$SP" "${AO_NOTIFY_TEST_INTAKE}";
+    wait $s2;
+    grep -l '"title":"nas backup failed"' "${SCRATCH}"/http/*.json > /dev/null;
+    rc=0; aoex ntfr serve --listen 0.0.0.0:7894 --max-requests 1 2> "${SCRATCH}/public.err" || rc=$?; test "$rc" = 2; grep -q 'the loopback only' "${SCRATCH}/public.err"
+- name: a-person-keeps-contact-rules-and-quiet-hours
+  depends_on: [received-linked-acknowledged-served]
+  command: >-
+    set -e;
+    aoex ntfr add contact-rule --person alice --channel hook --min-severity critical --after 5m --dry-run true > "${SCRATCH}/cr-dry.out"; grep -q '^DRY RUN' "${SCRATCH}/cr-dry.out";
+    aoex ntfr add contact-rule --person alice --channel hook --min-severity critical --after 5m > "${SCRATCH}/cr.out"; grep -q '^cr-1: alice gets hook from critical on, 5m later' "${SCRATCH}/cr.out";
+    rc=0; aoex ntfr add contact-rule --person zed --channel hook 2> "${SCRATCH}/zed.err" || rc=$?; test "$rc" = 2; grep -q 'no person `zed`' "${SCRATCH}/zed.err";
+    aoex ntfr add quiet-hours --person alice --from 22:00 --to 07:00 --timezone Europe/Berlin > "${SCRATCH}/q.out"; grep -q '^quiet hours of alice: 22:00 to 07:00 (Europe/Berlin)' "${SCRATCH}/q.out";
+    aoex ntfr list contact-rules --person alice > "${SCRATCH}/list.out"; grep -qE '^alice +cr-1 +hook +from critical +5m later' "${SCRATCH}/list.out"; grep -qE '^alice +quiet +22:00 to 07:00' "${SCRATCH}/list.out";
+    aoex ntfr remove contact-rule --id cr-1 > "${SCRATCH}/rm.out"; grep -q '^removed cr-1' "${SCRATCH}/rm.out";
+    aoex ntfr remove quiet-hours --person alice > "${SCRATCH}/rmq.out"; grep -q '^removed the quiet hours of alice' "${SCRATCH}/rmq.out"

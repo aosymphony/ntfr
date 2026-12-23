@@ -35,7 +35,19 @@ The rule and the table: ao `docs/md/commands.md`, "The command groups".
 
 | Object | Commands |
 |---|---|
-| acknowledgements (1) | `sync acknowledgements` |
+| acknowledgements (1) | `add silence` | events held back for a while, every route, every family: the `--event` globs whose fields match every `--match` ([`notifications.md`](notifications.md) "Silences, maintenance windows and inhibition") | `--event GLOB`…, `--match FIELD=GLOB`…, `--from` (empty = now), `--to` or `--for`, `--comment`, `--by`, `--dry-run`, `--output` |
+| `remove silence` | a silence taken out: its events are sent again | `--id` (required), `--dry-run`, `--output` |
+| `list silences` | the silences: what they hold back, from when to when, active, planned or ended | `--all` (the ended ones too), `--output` |
+| `deliver digests` | every digest and group whose window is over sent as one message each; run every minute ([`notifications.md`](notifications.md) "Digests and groups") | `--dry-run`, `--output` |
+| `receive alerts` | a third party's alerts (Alertmanager webhook, JSON, a mail) from a file or stdin into the routes ([`notifications.md`](notifications.md) "Alert intake") | `--intake` (required), `--file` (default `-` = stdin), `--dry-run`, `--output` |
+| `serve` | the listener for alert intake and acknowledge links, on the loopback — switched on only on the USER's decision | `--listen` (default `127.0.0.1:7894`), `--max-requests`, `--port-file` |
+| `acknowledge link` | what a signed acknowledge link names acknowledged: its escalation stops | `--token` (required), `--by`, `--comment`, `--dry-run`, `--output` |
+| `add contact-rule` | a person's own rule: channels from a severity on, at once or after a delay ([`notifications.md`](notifications.md) "A person's own rules") | `--person`, `--channel`… (required), `--min-severity`, `--after`, `--by`, `--dry-run`, `--output` |
+| `remove contact-rule` | a person's kept rule taken out | `--id` (required), `--dry-run`, `--output` |
+| `list contact-rules` | every person's rules and quiet hours, from the file and kept by command | `--person`, `--output` |
+| `add quiet-hours` | a person's quiet hours: below a severity nothing reaches the person then | `--person`, `--from`, `--to` (required; local HH:MM), `--timezone`, `--min-severity` (default critical), `--dry-run`, `--output` |
+| `remove quiet-hours` | a person's kept quiet hours ended | `--person` (required), `--dry-run`, `--output` |
+| `sync acknowledgements` |
 | tickets (1) | `sync tickets` |
 
 ### Make & delete (1) — AO makes something new, or deletes it
@@ -104,7 +116,7 @@ The rule and the table: ao `docs/md/commands.md`, "The command groups".
 | Code | When |
 |---|---|
 | 0 | done; also when no route takes an event (`send` says so) |
-| 1 | a delivery failed (`send`, `test`, `escalate notices`); a route file is wrong (`routes`); the central file is wrong (`channels`); no open notice has the key (`acknowledge notice`); an alert could not be read back (`sync acknowledgements`) |
+| 1 | a delivery failed (`send`, `test`, `escalate notices`, `deliver digests`); a route file is wrong (`routes`); the central file is wrong (`channels`); no open notice has the key (`acknowledge notice`, `acknowledge link`); a delivery of a received alert failed (`receive alerts`); an alert could not be read back (`sync acknowledgements`) |
 | 2 | an error before any delivery: usage, an unreadable configuration, a malformed event name |
 
 ## Examples
@@ -127,6 +139,15 @@ aoex ntfr list notices
 aoex ntfr acknowledge notice --dedup-key moni.problem:disk/h1 --comment "on it"
 aoex ntfr escalate notices --dry-run true
 aoex ntfr sync acknowledgements --dry-run true
+aoex ntfr add silence --event 'moni.problem.*' --match 'asset=db*' --for 2h --comment 'db patching'
+aoex ntfr list silences
+aoex ntfr remove silence --id sil-1
+aoex ntfr deliver digests --dry-run true
+aoex ntfr receive alerts --intake prom --file alertmanager.json --dry-run true
+aoex ntfr acknowledge link --token "$T" --dry-run true
+aoex ntfr add contact-rule --person alice --channel alice-sms --min-severity critical --after 5m
+aoex ntfr add quiet-hours --person alice --from 22:00 --to 07:00 --timezone Europe/Berlin
+aoex ntfr list contact-rules --person alice
 ```
 
 ## The callers

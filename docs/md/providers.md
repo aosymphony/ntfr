@@ -55,5 +55,5 @@ topic: providers
 
 ## Where it runs
 
-- On the host of the family that calls it: every `send` is its own process; there is no daemon.
+- On the host of the family that calls it: every `send` is its own process; no daemon runs (the listener `aoex ntfr serve` is shipped off, for the USER's decision).
 - Installed by `specs/deploy/host/repo.conf` (`BINS="aoex-ntfr"`); no container or cluster form.

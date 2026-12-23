@@ -174,6 +174,78 @@ A kind ending in `.resolved`, `.released`, `.recovered` or `.cleared` is a resol
 A resolve goes where its trigger went: a route's pattern of the same stem takes it (`run.failed` takes `run.recovered`), its severity floor does not hold it back, and it passes the time window and the throttle.
 PagerDuty, Opsgenie/JSM, Splunk On-Call, Alertmanager and the service desks close what the trigger of the same dedup key opened; the other destinations carry it as a message headed `[RESOLVED]`.
 
+### Message templates
+
+A **template** words what a channel gets: its title (the mail's subject after the `[AO] [<severity>]` mark, the chat message's head) and its text (the body above the fields), in MiniJinja.
+The layout of a destination (Block Kit, an Adaptive Card, a PagerDuty summary) stays the destination's.
+
+```toml
+[template.short]
+title = "{{ severity_word }}: {{ title }} ({{ fields.run }})"
+text  = "{{ text }}{% for k, v in fields | items %}\n{{ k }}: {{ v }}{% endfor %}"
+kinds = ["twilio", "sns", "ntfy"]      # the default of these channel kinds
+lang  = "de"                           # en (default) | de: the words of severity_word and action_word
+
+[[route]]
+events = ["run.failed"]
+channels = ["ops-chat"]
+template = "short"                     # everything this route sends
+```
+
+- Which template a delivery uses: the route's `template`, else the template whose `kinds` names the channel's kind, else none (the event as the family wrote it).
+- What a template reads: `event`, `source`, `kind`, `severity`, `severity_word`, `action`, `action_word`, `title`, `text`, `fields`, `labels`, `link`, `host`, `at`, `dedup_key`, `channel`, `channel_kind`.
+- A part a template leaves out (`title` or `text`) stays as it was.
+- A template that cannot be compiled, a `lang` other than `en` or `de`, a `kinds` entry that is no channel kind and a route naming a template that is not there are refused when the file is read (`aoex ntfr channels` names them).
+- A template that fails on one event (a missing field, its step limit) leaves that event as it was; the delivery's detail says why.
+- `aoex ntfr send … --dry-run true` shows what each channel would get (`rendered`: the template, the title, the text).
+
+### Silences, maintenance windows and inhibition
+
+Three things hold an event back before any route sends it, for every family's events; a resolution is never held back.
+
+| what | how it is kept | what it holds back |
+|---|---|---|
+| a **silence** | `aoex ntfr add silence --event GLOB --match FIELD=GLOB --from T --to T \| --for 2h`, `list silences`, `remove silence --id sil-<n>`; kept beside the state (`$AO_DATA/state/ntfr/silences.json`), an ended one 30 days | the events of its `--event` globs whose fields match every `--match`, from … to |
+| a **maintenance window** of moni | `aoex moni create maintenance-window` — moni's `$AO_HOME/config/moni/maintenance.yaml` (setting `moni.watch.maintenance`, `AO_MONI_WATCH_MAINTENANCE`); read only by ntfr | every event about an asset it covers while an occurrence lasts: the event's `asset` field, else its `host`, `node` or `target` field, else the host that raised it, starts with the window's asset prefix |
+| **inhibition** | `[[inhibit]]` in the central file | while an alert of the `source` events with at least `source_min_severity` (default critical) is open, the `target` events with the same values of the `equal` fields |
+
+```toml
+[[inhibit]]
+source = ["moni.problem.*"]
+source_min_severity = "critical"
+target = ["moni.problem.*", "run.failed"]
+equal = ["asset"]
+```
+
+- A held-back event is sent nowhere; `send` and `routes --event` say why: `silenced by sil-3`, `in maintenance (moni window mw-1)`, `inhibited by moni.problem:down/h1`.
+- Inhibition reads the alerts open in the notifier's state (kept while `[[inhibit]]` rules exist; an alert without its resolution is forgotten after a day).
+- A silence that matches everything (no `--event`, no `--match`) and one whose end is over are refused.
+
+### Digests and groups
+
+A route with `digest` or `group_by` sends nothing at once: it gathers its events, and `aoex ntfr deliver digests` (scheduled every minute, like `escalate notices`) sends each gathering whose window is over as **one** message.
+
+```toml
+[[route]]
+name = "night-digest"
+events = ["run.failed", "sla.warning"]
+channels = ["ops-mail"]
+digest = "15m"                         # every event of 15 minutes in one message
+
+[[route]]
+name = "by-asset"
+events = ["moni.problem.*"]
+channels = ["ops-chat"]
+group_by = ["asset"]                   # one message per asset
+group_wait = "1m"                      # gathered for a minute (default 30s)
+```
+
+- The message: the title says how many events and of which group (`3 events for asset=h1 (route by-asset)`), the text lists them (time, severity, event, title; at most 200, the rest counted), the severity is the highest of them; a group's message carries the group's fields; the route's `template` words it.
+- A resolution is gathered like a trigger (its line says `resolved`).
+- Silences, the time window and the throttle are judged when an event arrives; `send` says `gathered into its digest (2 so far, due …)`.
+- A digest whose every delivery failed is kept and tried at the next run; `deliver digests --dry-run true` shows the ones due.
+- `digest` and `group_by` exclude each other; a gathering route cannot escalate.
+
 ## Destinations
 
 Every destination is a `[channel.<name>]` with a `kind`.
@@ -193,7 +265,7 @@ A missing key is named when the file is read (`missing field routing_key`, `` `f
 | `telegram` | the Bot API: `POST <url>/bot<bot_token>/sendMessage` (`url` default `https://api.telegram.org`); `bot_token` by reference (never shown: an error names `<bot_token>`), `chat_id` a number or `@channelname`, optional `message_thread_id` | HTML: the head bold, the text, up to 20 fields, the event line, an *Open* link; info events come silently | a silent message |
 | `matrix` | client-server API: `PUT /_matrix/client/v3/rooms/<room>/send/m.room.message/<txn>`, Bearer access token; an alias `#name:server` is resolved first | `m.text` with an HTML `formatted_body` | a message |
 | `pagerduty` | Events API v2 (`url` default `https://events.pagerduty.com/v2/enqueue`) | `trigger` with summary, severity, source, component = family, the fields as custom details, `dedup_key` | `resolve` of the dedup key |
-| `opsgenie` | Alerts API, `Authorization: GenieKey`; `flavor = opsgenie` (default `https://api.opsgenie.com`, EU `https://api.eu.opsgenie.com`) or `jsm` (Jira Service Management, `https://api.atlassian.com/jsm/ops/integration`) | an alert: message, alias = dedup key, description, details, entity = subject, priority P1 critical · P2 error · P3 warning · P5 info, team responders, tags | close by alias |
+| `opsgenie` | Alerts API, `Authorization: GenieKey`; `flavor = jsm` (Jira Service Management Operations, `https://api.atlassian.com/jsm/ops/integration` — the one to write) or `opsgenie` (default `https://api.opsgenie.com`, EU `https://api.eu.opsgenie.com`; Opsgenie's support ends on 2027-04-05 and `aoex ntfr channels` says so of every such channel) | an alert: message, alias = dedup key, description, details, entity = subject, priority P1 critical · P2 error · P3 warning · P5 info, team responders, tags | close by alias |
 | `splunk-oncall` (also `victorops`) | the REST endpoint integration: `POST <url>/<api_key>/<routing_key>` (`url` default `https://alert.victorops.com/integrations/generic/20131114/alert`); `api_key` by reference (never shown), `routing_key` plain | `message_type` CRITICAL critical and error · WARNING warning · INFO info, `entity_id` = the dedup key, `entity_display_name` = the title, `state_message` = the body, `state_start_time`, `host_name`, `monitoring_tool` AO, `alert_url` = the link, the fields as `ao_field_<name>` | `message_type` RECOVERY of the same `entity_id` |
 | `alertmanager` | `POST <url>/api/v2/alerts`; Bearer `token` or `username` + `password` | one alert: labels `alertname` = `<family>.<stem>`, `family`, `severity`, `dedup_key`, `instance`, the event's label fields (`--label`; without them `subject`) and the channel's `labels`; annotations summary, description, event, fields; `endsAt` now + `active_hours` (default 24) | the same labels with `endsAt` = now (the opening severity kept in the state) |
 | `twilio` | Programmable Messaging, `POST /2010-04-01/Accounts/<sid>/Messages.json`, basic auth | an SMS per number (≤ 300 characters: head, subject, family, host) | an SMS `[RESOLVED] …` |
@@ -505,6 +577,79 @@ events = ["moni.problem.*"]
 min_severity = "error"
 escalation = "ops"
 ```
+
+### A person's own rules: urgency, delay, quiet hours
+
+Without rules a person is told through `channels`, at once.
+With rules, each rule names channels, a `min_severity` and optionally `after`: a rota's escalation level tells the person through the rules the event's severity reaches — those without `after` at once, the others through `aoex ntfr escalate notices` once `after` has passed since the level reached the person, while nobody acknowledged (each once).
+Quiet hours (`from`, `to` local `HH:MM`, over midnight when `to` is before `from`; `timezone`; `min_severity`, default critical): an event below it is not sent to the person then; the route's own channels still get it.
+
+```toml
+[[person.alice.rule]]
+channels = ["alice-push"]
+min_severity = "warning"
+[[person.alice.rule]]
+channels = ["alice-sms"]
+min_severity = "critical"
+after = "5m"
+
+[person.alice.quiet]
+from = "22:00"
+to = "07:00"
+timezone = "Europe/Berlin"
+min_severity = "critical"
+```
+
+The person keeps them by command too, without the file: `aoex ntfr add contact-rule --person alice --channel alice-sms --min-severity critical --after 5m`, `remove contact-rule --id cr-1`, `list contact-rules [--person alice]`, `add quiet-hours --person alice --from 22:00 --to 07:00 --timezone Europe/Berlin`, `remove quiet-hours --person alice`.
+They lie beside the notifier's state (`contact-rules.json`): kept rules stand beside the file's, kept quiet hours replace the file's.
+Editing them in the GUI's person view is not built (a GUI click change: it waits for the USER's OK).
+
+### Acknowledge from the phone: the signed link
+
+With `[acklink]` in the central file, a trigger that opens a notice carries the field `acknowledge`: a link `<base_url>?t=<token>`.
+Mail, chat and SMS show it among the fields; an ntfy message gets an *Acknowledge* button.
+An escalation level told later gets a link of its own, for its person.
+
+```toml
+[acklink]
+base_url = "https://ao.example.net/ntfr/ack"   # https (plain http only on the loopback)
+key = "file:$AO_HOME/config/ntfr/ack.key"       # by reference; at least 32 bytes
+ttl = "4h"                                      # how long a link works (default 4h)
+```
+
+- The token is `<payload>.<signature>` in base64url: the payload names the dedup key, the person told and the end of its life; the signature is HMAC-SHA256 with the key.
+- A token whose signature does not hold, or whose time is over, acknowledges nothing.
+- `aoex ntfr acknowledge link --token T` acknowledges every open notice of the token's dedup key, by the person the link names (or `--by`); `--dry-run true` checks it and shows the notices.
+- The listener (`aoex ntfr serve`) answers the link: `GET /ack?t=…` shows a page that asks, its `POST` acknowledges — a chat's link preview never acknowledges.
+- Answering the link in the GUI daemon (`/api/v1/notify/ack`) is not built: it is a change of the GUI daemon, requested of MAIN.
+
+## Alert intake: third-party alerts into the routes
+
+An `[intake.<name>]` lets another tool hand its alerts to the same routes, rotas, escalation, silences and templates as AO's own events.
+
+```toml
+[intake.prom]
+format = "alertmanager"                 # alertmanager | json | mail
+source = "prom"                         # the name its events carry (routes: "prom.*")
+key = "env:AO_NOTIFY_INTAKE_PROM"       # by reference: the listener's shared secret
+
+[intake.zabbix-mail]
+format = "mail"
+source = "zbx"
+```
+
+| format | what one message holds | the events |
+|---|---|---|
+| `alertmanager` | Alertmanager's webhook (version 4) | one per alert: `<source>.alert.firing` or `.alert.resolved`; severity from the `severity` label (else warning); title = the `summary` annotation (else the alertname); text = `description`; the labels as label fields; the link = `generatorURL`; dedup key `<source>.alert:<fingerprint>` |
+| `json` | one event or a list: `title` (required), `kind` (default `alert.firing`), `severity`, `text`, `fields`, `labels`, `link`, `action`, `dedup_key` | the source is always the intake's — a sender cannot speak for an AO family; a `dedup_key` stays under the intake's name |
+| `mail` | an RFC 5322 mail, plain text | `<source>.mail.received` (a subject starting `RESOLVED` or `[RESOLVED]`: `.mail.resolved`); the subject is the title, `[critical]`, `[error]`, `[warning]`, `[info]` in it the severity; the body the text; `from` a field; dedup key = the subject without its marks |
+
+Two ways in:
+
+- `aoex ntfr receive alerts --intake NAME --file F` (`-` = stdin): no daemon — a mail server's pipe (`| aoex ntfr receive alerts --intake zabbix-mail`), a cron job, a test; `--dry-run true` shows the events and where they would go.
+- The listener `aoex ntfr serve` (loopback, default `127.0.0.1:7894`; the front door proxies to it): `POST /intake/<name>` with `Authorization: Bearer <key>` (Alertmanager: `http_config.authorization.credentials`), `GET /healthz`. A wrong key is 401, an unknown intake 404, a message over `max_bytes` (default 1 MiB) 413.
+
+The listener is OFF: the notifier stays daemonless until the USER decides to run it; `specs/deploy/systemd/ao-ntfr-serve.service` is shipped and enabled by no install.
 
 ## Secrets by reference
 

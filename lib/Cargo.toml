@@ -35,8 +35,12 @@ webpki-roots = "0.26"
 # HMAC-SHA256 (webhook signatures) and SHA-256 (AWS SigV4: fndn_prim::sigv4): the aws-lc-rs the TLS provider already links
 aws-lc-rs = "1"
 # the routes' business-hours calendars: a time zone with its daylight-saving rules
-chrono = { version = "0.4", default-features = false, features = ["clock", "std"] }
+chrono = { version = "0.4", default-features = false, features = ["clock", "std", "serde"] }
 chrono-tz = "0.10"
+# the message templates (plain text, fuel-limited)
+minijinja = { version = "2", default-features = false, features = ["builtins", "serde", "std_collections", "fuel"] }
+# moni's maintenance windows, read as moni keeps them (YAML)
+serde_yaml = "0.9"
 
 [dev-dependencies]
 fndn-prim = { git = "https://github.com/aosymphony/fndn.git", tag = "v1.1.72", features = ["fixtures"] }
