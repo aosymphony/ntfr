@@ -232,7 +232,7 @@ from = "AO <noreply@aomation.net>"
 to = ["ops@example.com"]
 ```
 
-- An smtp channel that names no `host` submits to the local mail relay of the node (family mail, `ao-mail`): 127.0.0.1:2525, no TLS, no login; the relay delivers it directly or through the estate's provider.
+- An smtp channel that names no `host` submits to the local mail relay of the node (family mail, `mail`): 127.0.0.1:2525, no TLS, no login; the relay delivers it directly or through the estate's provider.
 - `--mail-to` without any smtp channel uses the relay too, from `AO <noreply@<node>>`.
 - A login (`username`, `password`) needs a `host`: the relay takes none.
 
