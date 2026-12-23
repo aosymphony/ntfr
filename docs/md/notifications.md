@@ -519,8 +519,8 @@ The files belong under `$AO_HOME/config/` (never the account's `~/.config`, a fl
 | event | severity | raised by | fields |
 |---|---|---|---|
 | `wfen.run.failed` | error | the workflow engine, at the end of a top-level run that failed | `run`, `card`, `failed_step`, `family`, `user` |
-| `wfen.run.held` | warning | `aoex wfen operate hold` | `run`, `card`, `by` |
-| `wfen.run.released` | info | `aoex wfen operate release` | `run`, `card`, `by` |
+| `wfen.run.held` | warning | `aoex wfen hold run` | `run`, `card`, `by` |
+| `wfen.run.released` | info | `aoex wfen release run` | `run`, `card`, `by` |
 | `wfen.sla.at-risk` | warning | the workflow daemon's schedule tick, once per SLA, day and verdict | `sla`, `for`, `run`, `deadline`, `forecast_end` |
 | `wfen.sla.breached`, `wfen.sla.missed` | error | the same | the same |
 | `wfen.trigger.dead-lettered` | error | the workflow engine, when a trigger's start was not delivered after its retries (the event went to the dead-letter bus) | `trigger`, `event`, `type`, `source`, `reason`, `attempts`, `dead_letter` |
