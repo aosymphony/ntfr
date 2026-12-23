@@ -555,7 +555,7 @@ Through the command: `aoex ntfr send --output json --event … --title … [--se
 A `--label` is a field that also identifies the alert — an Alertmanager label of its own, the same on the trigger and its resolution (a job, a source, a phase; never a measured value or a run id).
 The answer on stdout is `{"event", "action", "dedup_key", "delivered": [{"channel", "kind", "ok", "detail"}], "decisions": [{"route", "file", "verdict", "channels"}], "problems", "ok"}`; exit 1 when a delivery failed.
 A host without the notifier notifies nobody — the families stay buildable and runnable without it; the families start it as an optional spawn.
-The crate `ntfr-lib` is the same implementation as a library; a family links it once ao-ntfr is tagged with a cut.
+The crate `ntfr-lib` is the same implementation as a library; a family links it once ntfr is tagged with a cut.
 
 ## Test sends
 

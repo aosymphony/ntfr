@@ -58,7 +58,7 @@ ntfr reads no `AO_NTFR_*` variable.
 
 - `specs/deploy/host/repo.conf`: `BINS="aoex-ntfr"`, `INSTALL_STEPS="bin man specs docs"`, `CLASS=substrate`.
 - No unit and no daemon: every `send` is its own process.
-- The families start it as an optional spawn (ao-ao `specs/deploy/spawn-optional.yaml`).
+- The families start it as an optional spawn (family ao `specs/deploy/spawn-optional.yaml`).
 
 ## Checking a configuration
 
