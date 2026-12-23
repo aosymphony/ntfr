@@ -6,15 +6,17 @@
 # Columns:  NAME  TIER  SCRIPT-OR-WORKFLOW [KEY=VALUE…]
 # TIER ∈ single | journey | subcommand, + `-fake` when the scenario runs
 # against a stand-in rather than the real component.
-events                single        wf/events.yaml
-notify-config-place   journey       wf/notify-config-place.yaml
-notify-hlth-route     journey-fake  wf/notify-hlth-route.yaml
-notify-migr-route     journey-fake  wf/notify-migr-route.yaml
-notify-more-channels  journey-fake  wf/notify-more-channels.yaml
-notify-oncall         journey-fake  wf/notify-oncall.yaml
-notify-overrides      journey-fake  wf/notify-overrides.yaml
-notify-people         journey       wf/notify-people.yaml
-notify-routes         journey       wf/notify-routes.yaml
-notify-service-desks  journey-fake  wf/notify-service-desks.yaml
-notify-servicenow     journey-fake  wf/notify-servicenow.yaml
-notify                journey       wf/notify.yaml
+events                 single        wf/events.yaml
+notify-config-place    journey       wf/notify-config-place.yaml
+notify-hlth-route      journey-fake  wf/notify-hlth-route.yaml
+notify-intake-acklink  journey       wf/notify-intake-acklink.yaml
+notify-migr-route      journey-fake  wf/notify-migr-route.yaml
+notify-more-channels   journey-fake  wf/notify-more-channels.yaml
+notify-oncall          journey-fake  wf/notify-oncall.yaml
+notify-overrides       journey-fake  wf/notify-overrides.yaml
+notify-people          journey       wf/notify-people.yaml
+notify-routes          journey       wf/notify-routes.yaml
+notify-service-desks   journey-fake  wf/notify-service-desks.yaml
+notify-servicenow      journey-fake  wf/notify-servicenow.yaml
+notify-silence-digest  journey       wf/notify-silence-digest.yaml
+notify                 journey       wf/notify.yaml
