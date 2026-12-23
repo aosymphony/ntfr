@@ -1,0 +1,29 @@
+.ie \n(.g .ds Aq \(aq
+.el .ds Aq '
+.TH aoex-ntfr-list-contact-rules 1  "aoex-ntfr-list-contact-rules " 
+.SH NAME
+aoex\-ntfr\-list\-contact\-rules \- The people\*(Aqs contact rules and quiet hours, from the file and kept by command
+.SH SYNOPSIS
+\fBaoex\-ntfr\-list\-contact\-rules\fR [\fB\-\-person\fR] [\fB\-\-output\fR] [\fB\-h\fR|\fB\-\-help\fR] 
+.SH DESCRIPTION
+The people\*(Aqs contact rules and quiet hours, from the file and kept by command
+.SH OPTIONS
+.TP
+\fB\-\-person\fR \fI<PERSON>\fR
+Only this person\*(Aqs; empty = everyone\*(Aqs
+.TP
+\fB\-\-output\fR \fI<OUTPUT>\fR [default: text]
+The form of the answer: text or json
+.br
+
+.br
+\fIPossible values:\fR
+.RS 14
+.IP \(bu 2
+text
+.IP \(bu 2
+json
+.RE
+.TP
+\fB\-h\fR, \fB\-\-help\fR
+Print help

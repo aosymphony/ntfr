@@ -1,0 +1,41 @@
+.ie \n(.g .ds Aq \(aq
+.el .ds Aq '
+.TH aoex-ntfr-deliver-digests 1  "aoex-ntfr-deliver-digests " 
+.SH NAME
+aoex\-ntfr\-deliver\-digests \- Send every digest and group whose window is over, as one message each
+.SH SYNOPSIS
+\fBaoex\-ntfr\-deliver\-digests\fR [\fB\-\-dry\-run\fR] [\fB\-\-output\fR] [\fB\-h\fR|\fB\-\-help\fR] 
+.SH DESCRIPTION
+Send every digest and group whose window is over, as one message each.
+.PP
+A route with `digest` or `group_by` gathers its events in the notifier\*(Aqs state; this sends each gathering whose window is over as ONE message to the route\*(Aqs channels (how many events, the list, the highest severity) and forgets it — one whose every delivery failed is kept and tried again. Run it on a schedule (every minute). Exit 1 when a digest could not be delivered.
+.SH OPTIONS
+.TP
+\fB\-\-dry\-run\fR [\fI<DRY_RUN>\fR] [default: false]
+true = a DRY RUN: the digests due are shown — nothing sent, nothing forgotten
+.br
+
+.br
+\fIPossible values:\fR
+.RS 14
+.IP \(bu 2
+true
+.IP \(bu 2
+false
+.RE
+.TP
+\fB\-\-output\fR \fI<OUTPUT>\fR [default: text]
+The form of the answer: text or json
+.br
+
+.br
+\fIPossible values:\fR
+.RS 14
+.IP \(bu 2
+text
+.IP \(bu 2
+json
+.RE
+.TP
+\fB\-h\fR, \fB\-\-help\fR
+Print help (see a summary with \*(Aq\-h\*(Aq)

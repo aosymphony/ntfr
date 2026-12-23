@@ -1,0 +1,42 @@
+.ie \n(.g .ds Aq \(aq
+.el .ds Aq '
+.TH aoex-ntfr-remove-silence 1  "aoex-ntfr-remove-silence " 
+.SH NAME
+aoex\-ntfr\-remove\-silence \- Take a silence out: the events it held back are sent again
+.SH SYNOPSIS
+\fBaoex\-ntfr\-remove\-silence\fR <\fB\-\-id\fR> [\fB\-\-dry\-run\fR] [\fB\-\-output\fR] [\fB\-h\fR|\fB\-\-help\fR] 
+.SH DESCRIPTION
+Take a silence out: the events it held back are sent again
+.SH OPTIONS
+.TP
+\fB\-\-id\fR \fI<SILENCE_ID>\fR
+The silence\*(Aqs id (`aoex ntfr list silences`)
+.TP
+\fB\-\-dry\-run\fR [\fI<DRY_RUN>\fR] [default: false]
+true = a DRY RUN: the silence shown — nothing removed
+.br
+
+.br
+\fIPossible values:\fR
+.RS 14
+.IP \(bu 2
+true
+.IP \(bu 2
+false
+.RE
+.TP
+\fB\-\-output\fR \fI<OUTPUT>\fR [default: text]
+The form of the answer: text or json
+.br
+
+.br
+\fIPossible values:\fR
+.RS 14
+.IP \(bu 2
+text
+.IP \(bu 2
+json
+.RE
+.TP
+\fB\-h\fR, \fB\-\-help\fR
+Print help

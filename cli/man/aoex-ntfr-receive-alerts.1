@@ -1,0 +1,47 @@
+.ie \n(.g .ds Aq \(aq
+.el .ds Aq '
+.TH aoex-ntfr-receive-alerts 1  "aoex-ntfr-receive-alerts " 
+.SH NAME
+aoex\-ntfr\-receive\-alerts \- Take a third party\*(Aqs alerts into the routes: Alertmanager webhook, JSON, a mail
+.SH SYNOPSIS
+\fBaoex\-ntfr\-receive\-alerts\fR <\fB\-\-intake\fR> [\fB\-\-file\fR] [\fB\-\-dry\-run\fR] [\fB\-\-output\fR] [\fB\-h\fR|\fB\-\-help\fR] 
+.SH DESCRIPTION
+Take a third party\*(Aqs alerts into the routes: Alertmanager webhook, JSON, a mail.
+.PP
+Reads one message of the intake\*(Aqs format (`[intake.<name>]`: alertmanager | json | mail) from \-\-file (`\-` = stdin: a mail server\*(Aqs pipe) and sends each event it holds where the routes of the intake\*(Aqs source send it — the same routes, rotas, escalation, silences and templates as AO\*(Aqs own events. Exit 1 when a delivery failed, 2 when the message cannot be read.
+.SH OPTIONS
+.TP
+\fB\-\-intake\fR \fI<NOTIFY_INTAKE>\fR
+The intake (`[intake.<name>]` of the configuration)
+.TP
+\fB\-\-file\fR \fI<FILE>\fR [default: \-]
+The message; `\-` = stdin
+.TP
+\fB\-\-dry\-run\fR [\fI<DRY_RUN>\fR] [default: false]
+true = a DRY RUN: the events read and where they would go — nothing sent, nothing kept
+.br
+
+.br
+\fIPossible values:\fR
+.RS 14
+.IP \(bu 2
+true
+.IP \(bu 2
+false
+.RE
+.TP
+\fB\-\-output\fR \fI<OUTPUT>\fR [default: text]
+The form of the answer: text or json
+.br
+
+.br
+\fIPossible values:\fR
+.RS 14
+.IP \(bu 2
+text
+.IP \(bu 2
+json
+.RE
+.TP
+\fB\-h\fR, \fB\-\-help\fR
+Print help (see a summary with \*(Aq\-h\*(Aq)

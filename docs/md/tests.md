@@ -13,25 +13,25 @@ The gate `check-command-tests` reads the same model; the rules are in [`command-
 
 | suite | where | tests |
 |---|---|---|
-| CLI scenarios | `specs/test/cli/scenarios.tab` | 12 cases in 12 scenario files |
-| CLI scenarios, tier journey | `specs/test/cli/scenarios.tab` | 4 |
+| CLI scenarios | `specs/test/cli/scenarios.tab` | 14 cases in 14 scenario files |
+| CLI scenarios, tier journey | `specs/test/cli/scenarios.tab` | 6 |
 | CLI scenarios, tier journey-fake | `specs/test/cli/scenarios.tab` | 7 |
 | CLI scenarios, tier single | `specs/test/cli/scenarios.tab` | 1 |
-| unit tests | `#[test]` in the crates' `src/` | 107 |
+| unit tests | `#[test]` in the crates' `src/` | 123 |
 | integration tests | `#[test]` in the crates' `tests/` | 3 |
 
 ### Rust tests per crate
 
 | crate | unit | integration | ignored |
 |---|---|---|---|
-| `aoex-ntfr` | 6 | 2 | 0 |
+| `aoex-ntfr` | 8 | 2 | 0 |
 | `aoex-ntfr-enterprise` | 1 | 0 | 0 |
 | `ntfr-dest-itsm` | 22 | 1 | 0 |
-| `ntfr-lib` | 78 | 0 | 0 |
+| `ntfr-lib` | 92 | 0 | 0 |
 
 ## 2. The commands and their tests
 
-21 commands; 18 have every test kind their class requires.
+33 commands; 29 have every test kind their class requires.
 One row per command and test: the kind, the test, what it proves.
 A scenario with cases names them; `exit` in the check column means only the exit code is checked, `asserted` that the outcome is.
 `<family>:<scenario>` is a scenario of another family that calls the command.
@@ -39,15 +39,28 @@ A scenario with cases names them; `exit` in the check column means only the exit
 
 | command | kind | test | check | what it proves |
 |---|---|---|---|---|
+| `acknowledge link` | cli | `notify-intake-acklink` | asserted | aoex ntfr — receive alerts (Alertmanager webhook, mail from stdin), the signed acknowledge link (acknowledge link, a forged token refused), the listener serve on the loopback for three requests, a person's contact rules… |
+| `acknowledge link` | unit | `ntfr-lib` `a_token_holds_for_its_time_and_a_changed_one_never` | test | a token holds for its time and a changed one never |
+| `acknowledge link` | unit | `ntfr-lib` `a_plain_key_a_short_key_and_plain_http_are_refused` | test | a plain key a short key and plain http are refused |
 | `acknowledge notice` | cli | `notify-oncall` | asserted | aoex ntfr — show on-call, a route with escalation and fallback, list deliveries, list notices, escalate notices, sync acknowledgements from a PagerDuty stand-in, list failing-channels, the resolution closes the notice |
 | `acknowledge notice` | unit | `ntfr-lib` `an_acknowledgement_marks_every_open_notice_of_its_key_once` | test | an acknowledgement marks every open notice of its key once |
+| `add contact-rule` | cli | `notify-intake-acklink` | asserted | aoex ntfr — receive alerts (Alertmanager webhook, mail from stdin), the signed acknowledge link (acknowledge link, a forged token refused), the listener serve on the loopback for three requests, a person's contact rules… |
+| `add contact-rule` | unit | `ntfr-lib` `a_persons_rules_choose_by_urgency_and_quiet_hours_hold_back_the_rest` | test | a persons rules choose by urgency and quiet hours hold back the rest |
+| `add contact-rule` | unit | `ntfr-lib` `kept_rules_stand_beside_the_files_and_are_taken_out_by_id` | test | kept rules stand beside the files and are taken out by id |
 | `add override` | cli | `notify-overrides` | asserted | aoex ntfr — add, list and remove an on-call override (show on-call follows it, wrong ones refused) |
 | `add override` | unit | `ntfr-lib` `a_stand_in_takes_the_duty_for_its_time_the_newest_first_and_gives_it_back` | test | a stand in takes the duty for its time the newest first and gives it back |
+| `add quiet-hours` | cli | `notify-intake-acklink` | asserted | aoex ntfr — receive alerts (Alertmanager webhook, mail from stdin), the signed acknowledge link (acknowledge link, a forged token refused), the listener serve on the loopback for three requests, a person's contact rules… |
+| `add quiet-hours` | unit | `ntfr-lib` `a_persons_rules_choose_by_urgency_and_quiet_hours_hold_back_the_rest` | test | a persons rules choose by urgency and quiet hours hold back the rest |
+| `add silence` | cli | `notify-silence-digest` | asserted | aoex ntfr — message templates (preview and send), add/list/remove silence, moni maintenance windows and inhibition holding events back, a digest gathered and sent by deliver digests, the Opsgenie end-of-support note. |
+| `add silence` | unit | `aoex-ntfr` `a_silence_is_given_by_its_end_or_its_length` | test | a silence is given by its end or its length |
+| `add silence` | unit | `ntfr-lib` `a_silence_holds_back_what_it_matches_for_its_time_and_is_taken_out` | test | a silence holds back what it matches for its time and is taken out |
 | `channels` | cli | `notify-config-place` | asserted | aoex ntfr show config — the central file and the state are ntfr's |
+| `channels` | cli | `notify-intake-acklink` | exit | aoex ntfr — receive alerts (Alertmanager webhook, mail from stdin), the signed acknowledge link (acknowledge link, a forged token refused), the listener serve on the loopback for three requests, a person's contact rules… |
 | `channels` | cli | `notify-more-channels` | asserted | aoex ntfr — google-chat, rocketchat, discord, telegram, splunk-oncall and splunk-hec deliver to a local HTTP sink |
 | `channels` | cli | `notify-oncall` | asserted | aoex ntfr — show on-call, a route with escalation and fallback, list deliveries, list notices, escalate notices, sync acknowledgements from a PagerDuty stand-in, list failing-channels, the resolution closes the notice |
 | `channels` | cli | `notify-service-desks` | asserted | one ticket per alert in Jira Service Management and BMC Helix (stand-ins) — five notifications at once, the list, the state read back, resolved at the end of the alert, refused settings |
 | `channels` | cli | `notify-servicenow` | asserted | ntfr's servicenow channel against a fake instance — route moni-servicenow, dry-run payload, incident opened once, sync tickets acknowledges the AO problem with number and state, resolution, event mode |
+| `channels` | cli | `notify-silence-digest` | asserted | aoex ntfr — message templates (preview and send), add/list/remove silence, moni maintenance windows and inhibition holding events back, a digest gathered and sent by deliver digests, the Opsgenie end-of-support note. |
 | `channels` | cli | `notify` | asserted | aoex ntfr — mail, webhook and chat channels against local sinks (or mailpit), routes by event and severity, secrets by reference |
 | `channels` | unit | `aoex-ntfr` `the_former_forms_run_with_a_warning_until_their_release` | test | the former forms run with a warning until their release |
 | `channels` | unit | `ntfr-lib` `an_smtp_channel_without_a_host_submits_to_the_local_relay` | test | an smtp channel without a host submits to the local relay |
@@ -55,8 +68,11 @@ A scenario with cases names them; `exit` in the check column means only the exit
 | `channels` | unit | `ntfr-lib` `the_newer_kinds_read_and_say_what_is_missing` | test | the newer kinds read and say what is missing |
 | `channels` | unit | `ntfr-lib` `a_missing_file_is_no_channels` | test | a missing file is no channels |
 | `channels` | unit | `ntfr-lib` `the_desks_standard_events_are_its_own_and_people_need_a_mail_channel` | test | the desks standard events are its own and people need a mail channel |
-| `channels` | unit | 1 more in `ntfr-lib` | test | |
+| `channels` | unit | 2 more in `ntfr-lib` | test | |
 | `delete policy` | — | — | — | excluded by the test plan |
+| `deliver digests` | cli | `notify-silence-digest` | asserted | aoex ntfr — message templates (preview and send), add/list/remove silence, moni maintenance windows and inhibition holding events back, a digest gathered and sent by deliver digests, the Opsgenie end-of-support note. |
+| `deliver digests` | unit | `ntfr-lib` `a_digest_gathers_a_window_and_a_group_gathers_per_label` | test | a digest gathers a window and a group gathers per label |
+| `deliver digests` | unit | `ntfr-lib` `deliver_digests_sends_the_due_ones_once_and_keeps_the_failed` | test | deliver digests sends the due ones once and keeps the failed |
 | `escalate notices` | cli | `notify-oncall` | asserted | aoex ntfr — show on-call, a route with escalation and fallback, list deliveries, list notices, escalate notices, sync acknowledgements from a PagerDuty stand-in, list failing-channels, the resolution closes the notice |
 | `escalate notices` | unit | `ntfr-lib` `a_level_reaches_the_person_on_duty_and_a_notice_is_due_after_its_wait` | test | a level reaches the person on duty and a notice is due after its wait |
 | `escalate notices` | unit | `ntfr-lib` `the_tick_tells_the_next_level_once_when_its_wait_is_over` | test | the tick tells the next level once when its wait is over |
@@ -72,6 +88,8 @@ A scenario with cases names them; `exit` in the check column means only the exit
 | `events` | integration | `hlth:admission-alert` (admission-alert) | exit | hlth serve — a file system nears and crosses the level at which the node takes no new work: hlth.admission.warn, then hlth.admission.fail arrive at a stand-in webhook through the real notifier and its shipped route hlth… |
 | `events` | integration | `icsf:desk-messages` (desk-messages) | asserted | opened, assigned, commented, resolved, closed, an SLA clock at risk and breached, an approval asked and decided — each is a standard event of aoex ntfr events and reaches mail, chat and sms by its routes |
 | `get policy` | — | — | — | excluded by the test plan |
+| `list contact-rules` | cli | `notify-intake-acklink` | asserted | aoex ntfr — receive alerts (Alertmanager webhook, mail from stdin), the signed acknowledge link (acknowledge link, a forged token refused), the listener serve on the loopback for three requests, a person's contact rules… |
+| `list contact-rules` | unit | `ntfr-lib` `kept_rules_stand_beside_the_files_and_are_taken_out_by_id` | test | kept rules stand beside the files and are taken out by id |
 | `list deliveries` | cli | `notify-oncall` | asserted | aoex ntfr — show on-call, a route with escalation and fallback, list deliveries, list notices, escalate notices, sync acknowledgements from a PagerDuty stand-in, list failing-channels, the resolution closes the notice |
 | `list deliveries` | cli | `notify-people` | asserted | aoex ntfr send — a route with `to` mails the requester and the assignee at their accounts' addresses, which are in no log, state or answer |
 | `list deliveries` | unit | `aoex-ntfr` `the_former_forms_run_with_a_warning_until_their_release` | test | the former forms run with a warning until their release |
@@ -79,16 +97,28 @@ A scenario with cases names them; `exit` in the check column means only the exit
 | `list deliveries` | integration | `icsf:desk-messages` (desk-messages) | exit | opened, assigned, commented, resolved, closed, an SLA clock at risk and breached, an approval asked and decided — each is a standard event of aoex ntfr events and reaches mail, chat and sms by its routes |
 | `list failing-channels` | cli | `notify-oncall` | asserted | aoex ntfr — show on-call, a route with escalation and fallback, list deliveries, list notices, escalate notices, sync acknowledgements from a PagerDuty stand-in, list failing-channels, the resolution closes the notice |
 | `list failing-channels` | unit | `ntfr-lib` `a_channel_keeps_failing_until_a_delivery_gets_through` | test | a channel keeps failing until a delivery gets through |
+| `list notices` | cli | `notify-intake-acklink` | asserted | aoex ntfr — receive alerts (Alertmanager webhook, mail from stdin), the signed acknowledge link (acknowledge link, a forged token refused), the listener serve on the loopback for three requests, a person's contact rules… |
 | `list notices` | cli | `notify-oncall` | asserted | aoex ntfr — show on-call, a route with escalation and fallback, list deliveries, list notices, escalate notices, sync acknowledgements from a PagerDuty stand-in, list failing-channels, the resolution closes the notice |
 | `list notices` | unit | `aoex-ntfr` `list_notices_says_the_level_who_was_told_and_who_acknowledged` | test | list notices says the level who was told and who acknowledged |
 | `list notices` | unit | `aoex-ntfr` `the_former_forms_run_with_a_warning_until_their_release` | test | the former forms run with a warning until their release |
 | `list overrides` | cli | `notify-overrides` | asserted | aoex ntfr — add, list and remove an on-call override (show on-call follows it, wrong ones refused) |
 | `list overrides` | unit | `aoex-ntfr` `the_list_names_the_kept_ones_by_id_and_those_of_the_file_once` | test | the list names the kept ones by id and those of the file once |
 | `list overrides` | unit | `ntfr-lib` `a_stand_in_takes_the_duty_for_its_time_the_newest_first_and_gives_it_back` | test | a stand in takes the duty for its time the newest first and gives it back |
+| `list silences` | cli | `notify-silence-digest` | asserted | aoex ntfr — message templates (preview and send), add/list/remove silence, moni maintenance windows and inhibition holding events back, a digest gathered and sent by deliver digests, the Opsgenie end-of-support note. |
+| `list silences` | unit | `ntfr-lib` `a_silence_holds_back_what_it_matches_for_its_time_and_is_taken_out` | test | a silence holds back what it matches for its time and is taken out |
 | `list tickets` | cli | `notify-service-desks` | asserted | one ticket per alert in Jira Service Management and BMC Helix (stand-ins) — five notifications at once, the list, the state read back, resolved at the end of the alert, refused settings |
 | `list tickets` | unit | `aoex-ntfr` `list_tickets_names_the_open_tickets_of_the_service_desks_only` | test | list tickets names the open tickets of the service desks only |
+| `receive alerts` | cli | `notify-intake-acklink` | asserted | aoex ntfr — receive alerts (Alertmanager webhook, mail from stdin), the signed acknowledge link (acknowledge link, a forged token refused), the listener serve on the loopback for three requests, a person's contact rules… |
+| `receive alerts` | unit | `ntfr-lib` `an_alertmanager_message_is_one_event_per_alert_with_its_resolution` | test | an alertmanager message is one event per alert with its resolution |
+| `receive alerts` | unit | `ntfr-lib` `a_json_event_keeps_its_intakes_source_and_a_mail_its_subject` | test | a json event keeps its intakes source and a mail its subject |
+| `remove contact-rule` | cli | `notify-intake-acklink` | asserted | aoex ntfr — receive alerts (Alertmanager webhook, mail from stdin), the signed acknowledge link (acknowledge link, a forged token refused), the listener serve on the loopback for three requests, a person's contact rules… |
+| `remove contact-rule` | unit | `ntfr-lib` `kept_rules_stand_beside_the_files_and_are_taken_out_by_id` | test | kept rules stand beside the files and are taken out by id |
 | `remove override` | cli | `notify-overrides` | asserted | aoex ntfr — add, list and remove an on-call override (show on-call follows it, wrong ones refused) |
 | `remove override` | unit | `ntfr-lib` `a_stand_in_takes_the_duty_for_its_time_the_newest_first_and_gives_it_back` | test | a stand in takes the duty for its time the newest first and gives it back |
+| `remove quiet-hours` | cli | `notify-intake-acklink` | asserted | aoex ntfr — receive alerts (Alertmanager webhook, mail from stdin), the signed acknowledge link (acknowledge link, a forged token refused), the listener serve on the loopback for three requests, a person's contact rules… |
+| `remove quiet-hours` | unit | `ntfr-lib` `kept_rules_stand_beside_the_files_and_are_taken_out_by_id` | test | kept rules stand beside the files and are taken out by id |
+| `remove silence` | cli | `notify-silence-digest` | asserted | aoex ntfr — message templates (preview and send), add/list/remove silence, moni maintenance windows and inhibition holding events back, a digest gathered and sent by deliver digests, the Opsgenie end-of-support note. |
+| `remove silence` | unit | `ntfr-lib` `a_silence_holds_back_what_it_matches_for_its_time_and_is_taken_out` | test | a silence holds back what it matches for its time and is taken out |
 | `routes` | cli | `notify-hlth-route` | asserted | ntfr's shipped route hlth-alertmanager — silent without an alertmanager channel, with one a health check's fail and its recovery arrive at POST /api/v2/alerts with node, component and check as labels |
 | `routes` | cli | `notify-migr-route` | asserted | ntfr's shipped route migr-alertmanager — silent without an alertmanager channel, with one a migr event and its resolution arrive at POST /api/v2/alerts with the --label fields as labels |
 | `routes` | cli | `notify-people` | asserted | aoex ntfr send — a route with `to` mails the requester and the assignee at their accounts' addresses, which are in no log, state or answer |
@@ -112,6 +142,7 @@ A scenario with cases names them; `exit` in the check column means only the exit
 | `send` | cli | `notify-routes` | asserted | aoex ntfr routes — family routes over ao's defaults (replace, off, forced, product layer), test sends through them, throttling, refused files. |
 | `send` | cli | `notify-service-desks` | exit | one ticket per alert in Jira Service Management and BMC Helix (stand-ins) — five notifications at once, the list, the state read back, resolved at the end of the alert, refused settings |
 | `send` | cli | `notify-servicenow` | asserted | ntfr's servicenow channel against a fake instance — route moni-servicenow, dry-run payload, incident opened once, sync tickets acknowledges the AO problem with number and state, resolution, event mode |
+| `send` | cli | `notify-silence-digest` | asserted | aoex ntfr — message templates (preview and send), add/list/remove silence, moni maintenance windows and inhibition holding events back, a digest gathered and sent by deliver digests, the Opsgenie end-of-support note. |
 | `send` | cli | `notify` | asserted | aoex ntfr — mail, webhook and chat channels against local sinks (or mailpit), routes by event and severity, secrets by reference |
 | `send` | cli | `icsf:moni-incident` (moni-incident) | asserted | moni problems through ntfr's icsf channel — one incident per correlated group, noted per member, resolved by the last member. |
 | `send` | unit | `aoex-ntfr` `only_the_exact_enabled_account_gives_an_address` | test | only the exact enabled account gives an address |
@@ -120,9 +151,12 @@ A scenario with cases names them; `exit` in the check column means only the exit
 | `send` | unit | `ntfr-lib` `twilio_sends_a_form_per_number_with_basic_auth` | test | twilio sends a form per number with basic auth |
 | `send` | unit | `ntfr-lib` `a_route_mails_the_accounts_the_event_names_and_never_shows_an_address` | test | a route mails the accounts the event names and never shows an address |
 | `send` | unit | `ntfr-lib` `a_message_is_sent_once_however_often_it_is_tried` | test | a message is sent once however often it is tried |
-| `send` | unit | 1 more in `ntfr-dest-itsm` | test | |
+| `send` | unit | 4 more in `ntfr-dest-itsm`, `ntfr-lib` | test | |
 | `send` | integration | `icsf:moni-incident` (moni-incident) | asserted | moni problems through ntfr's icsf channel — one incident per correlated group, noted per member, resolved by the last member. |
 | `send` | integration | `ntfr-dest-itsm` `a_problem_opens_an_incident_comes_back_acknowledged_and_is_resolved` | test | a problem opens an incident comes back acknowledged and is resolved |
+| `serve` | cli | `notify-intake-acklink` | asserted | aoex ntfr — receive alerts (Alertmanager webhook, mail from stdin), the signed acknowledge link (acknowledge link, a forged token refused), the listener serve on the loopback for three requests, a person's contact rules… |
+| `serve` | unit | `aoex-ntfr` `the_listener_takes_a_keyed_intake_and_asks_before_it_acknowledges` | test | the listener takes a keyed intake and asks before it acknowledges |
+| `serve` | unit | `ntfr-lib` `the_key_is_checked_in_constant_time_and_a_plain_key_is_refused` | test | the key is checked in constant time and a plain key is refused |
 | `set policy` | — | — | — | excluded by the test plan |
 | `show config` | cli | `events` | asserted | ntfr events — the standard events with their kinds and meaning, text and JSON alike, without any configuration |
 | `show config` | cli | `notify-config-place` | asserted | aoex ntfr show config — the central file and the state are ntfr's |
@@ -154,7 +188,12 @@ A scenario with cases names them; `exit` in the check column means only the exit
 
 ## 3. Not tested yet
 
-Every command has every required kind.
+A required kind without a test, and the rule that requires it.
+
+| command | missing | required because |
+|---|---|---|
+| `serve` | integration | the command word serve |
+| `serve` | stress | the command word serve |
 
 ## 4. Called, the result not checked
 

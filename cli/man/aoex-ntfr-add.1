@@ -2,11 +2,11 @@
 .el .ds Aq '
 .TH aoex-ntfr-add 1  "aoex-ntfr-add " 
 .SH NAME
-aoex\-ntfr\-add \- Add: override (a stand\-in in an on\-call rota for a while)
+aoex\-ntfr\-add \- Add: override (a stand\-in in an on\-call rota for a while), silence (events held back for a while)
 .SH SYNOPSIS
 \fBaoex\-ntfr\-add\fR [\fB\-h\fR|\fB\-\-help\fR] <\fIsubcommands\fR>
 .SH DESCRIPTION
-Add: override (a stand\-in in an on\-call rota for a while)
+Add: override (a stand\-in in an on\-call rota for a while), silence (events held back for a while)
 .SH OPTIONS
 .TP
 \fB\-h\fR, \fB\-\-help\fR
@@ -15,6 +15,15 @@ Print help
 .TP
 aoex\-ntfr\-add\-override(1)
 Put a stand\-in into an on\-call rota for a while
+.TP
+aoex\-ntfr\-add\-silence(1)
+Hold back the events a silence matches for a while (every route, every family)
+.TP
+aoex\-ntfr\-add\-contact\-rule(1)
+Add a person\*(Aqs own contact rule: which channels, from which severity, after how long
+.TP
+aoex\-ntfr\-add\-quiet\-hours(1)
+Give a person quiet hours: below \-\-min\-severity nothing reaches the person then
 .TP
 aoex\-ntfr\-add\-help(1)
 Print this message or the help of the given subcommand(s)
