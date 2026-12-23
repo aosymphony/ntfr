@@ -1401,8 +1401,8 @@ mod tests {
     fn list_notices_says_the_level_who_was_told_and_who_acknowledged() {
         use ntfr_lib::rota::{Ack, Notice, Told};
         let mut n = Notice { policy: "ops".into(), dedup_key: "moni.problem:disk/h1".into(), event: json!({ "event": "moni.problem.opened", "title": "disk full" }), opened: 0, ..Default::default() };
-        n.told.insert(0, Told { at: 60, person: Some("alice".into()), channels: vec!["sms-alice".into()] });
-        n.told.insert(1, Told { at: 120, person: None, channels: vec!["lead".into()] });
+        n.told.insert(0, Told { at: 60, person: Some("alice".into()), channels: vec!["sms-alice".into()], followups: Vec::new() });
+        n.told.insert(1, Told { at: 120, person: None, channels: vec!["lead".into()], followups: Vec::new() });
         let v = notice_json(&n);
         assert_eq!((v["policy"].as_str(), v["dedup_key"].as_str(), v["title"].as_str(), v["level"].as_u64()), (Some("ops"), Some("moni.problem:disk/h1"), Some("disk full"), Some(1)));
         assert_eq!((v["opened"].as_str(), v["told"][0]["person"].as_str(), v["told"][1]["channels"][0].as_str()), (Some("1970-01-01T00:00:00Z"), Some("alice"), Some("lead")));
