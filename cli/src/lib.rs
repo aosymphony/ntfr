@@ -395,6 +395,8 @@ enum SyncCmd {
 }
 
 #[derive(Subcommand)]
+// a parsed command line, built once: the size of its largest variant costs nothing
+#[allow(clippy::large_enum_variant)]
 enum NotifyCmd {
     /// Send a notification: where the effective routes of its family send
     /// its event, or to the named channels. Exit 1 when a delivery failed.

@@ -163,7 +163,7 @@ mod tests {
         let k = Standin { id: "ovr-3".into(), rota: "ops".into(), member: "bob".into(), from: "2026-12-28T00:00".into(), to: "2026-12-29T00:00".into(), by: "alice".into(), at: String::new(), comment: String::new() };
         // as read: the kept one stands before the file's
         cfg.rota.get_mut("ops").unwrap().overrides.insert(0, ntfr_lib::rota::Override { member: "bob".into(), from: k.from.clone(), to: k.to.clone() });
-        let got = rows(&cfg, &[k.clone()], None);
+        let got = rows(&cfg, std::slice::from_ref(&k), None);
         assert_eq!(got.iter().map(|r| (r["id"].as_str(), r["from"].as_str().unwrap())).collect::<Vec<_>>(), [(Some("ovr-3"), "2026-12-28T00:00"), (None, "2026-12-24T00:00")]);
         assert!(rows(&cfg, &[k], Some("net")).is_empty());
     }
