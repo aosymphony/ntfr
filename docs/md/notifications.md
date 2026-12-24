@@ -232,7 +232,7 @@ from = "AO <noreply@aomation.net>"
 to = ["ops@example.com"]
 ```
 
-- An smtp channel that names no `host` submits to the local mail relay of the node (family mail, `ao-mail`): 127.0.0.1:2525, no TLS, no login; the relay delivers it directly or through the estate's provider.
+- An smtp channel that names no `host` submits to the local mail relay of the node (family mail, `mail`): 127.0.0.1:2525, no TLS, no login; the relay delivers it directly or through the estate's provider.
 - `--mail-to` without any smtp channel uses the relay too, from `AO <noreply@<node>>`.
 - A login (`username`, `password`) needs a `host`: the relay takes none.
 
@@ -566,7 +566,7 @@ The crate `ntfr-lib` is the same implementation as a library; a family links it 
 
 Every family's Configuration window has a *Notifications* section: the family's effective routes (file and status per route), its own route file to edit (checked with `routes --routes-file` before it is written) and a *send test* button (`test --family`).
 The notifier's own window also has *Service desk tickets*: the open tickets and the sync of their state, each command as a form.
-The fgui daemon serves it at `GET /api/v1/notify/routes?family=F`, `PUT /api/v1/notify/routes?family=F` and `POST /api/v1/notify/test`.
+The guip daemon serves it at `GET /api/v1/notify/routes?family=F`, `PUT /api/v1/notify/routes?family=F` and `POST /api/v1/notify/test`.
 
 ## Testing it
 
