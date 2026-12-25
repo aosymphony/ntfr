@@ -1141,7 +1141,7 @@ commands:
           Write the port listened on into this file (port 0: a
           free one); empty = none
         type: path
-        value: PORT_FILE
+        value: LISTEN_PORT_FILE
   set:
     about: Set a parameter policy (`set policy`)
     compiled: true

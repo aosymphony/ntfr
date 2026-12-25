@@ -93,7 +93,7 @@ enum Top {
         #[arg(long = "max-requests", value_name = "MAX_REQUESTS", default_value_t = 0)]
         max_requests: u64,
         /// Write the port listened on into this file (port 0: a free one); empty = none.
-        #[arg(long = "port-file", value_name = "PORT_FILE")]
+        #[arg(long = "port-file", value_name = "LISTEN_PORT_FILE")]
         port_file: Option<PathBuf>,
     },
     /// Deliver: digests (the gathered events of a digest or group route, as one message each).
