@@ -18,20 +18,20 @@ The gate `check-command-tests` reads the same model; the rules are in [`command-
 | CLI scenarios, tier journey-fake | `specs/test/cli/scenarios.tab` | 7 |
 | CLI scenarios, tier single | `specs/test/cli/scenarios.tab` | 1 |
 | unit tests | `#[test]` in the crates' `src/` | 123 |
-| integration tests | `#[test]` in the crates' `tests/` | 3 |
+| integration tests | `#[test]` in the crates' `tests/` | 5 |
 
 ### Rust tests per crate
 
 | crate | unit | integration | ignored |
 |---|---|---|---|
-| `aoex-ntfr` | 8 | 2 | 0 |
+| `aoex-ntfr` | 8 | 4 | 0 |
 | `aoex-ntfr-enterprise` | 1 | 0 | 0 |
 | `ntfr-dest-itsm` | 22 | 1 | 0 |
 | `ntfr-lib` | 92 | 0 | 0 |
 
 ## 2. The commands and their tests
 
-33 commands; 29 have every test kind their class requires.
+33 commands; 30 have every test kind their class requires.
 One row per command and test: the kind, the test, what it proves.
 A scenario with cases names them; `exit` in the check column means only the exit code is checked, `asserted` that the outcome is.
 `<family>:<scenario>` is a scenario of another family that calls the command.
@@ -162,6 +162,9 @@ A scenario with cases names them; `exit` in the check column means only the exit
 | `serve` | cli | `notify-intake-acklink` | asserted | aoex ntfr — receive alerts (Alertmanager webhook, mail from stdin), the signed acknowledge link (acknowledge link, a forged token refused), the listener serve on the loopback for three requests, a person's contact rules… |
 | `serve` | unit | `aoex-ntfr` `the_listener_takes_a_keyed_intake_and_asks_before_it_acknowledges` | test | the listener takes a keyed intake and asks before it acknowledges |
 | `serve` | unit | `ntfr-lib` `the_key_is_checked_in_constant_time_and_a_plain_key_is_refused` | test | the key is checked in constant time and a plain key is refused |
+| `serve` | integration | `aoex-ntfr` `serve_answers_the_keyed_intake_over_http_and_refuses_what_it_must` | test | serve answers the keyed intake over http and refuses what it must |
+| `serve` | integration | `aoex-ntfr` `serve_parallel_clients_stress` | test | serve parallel clients stress |
+| `serve` | stress | `aoex-ntfr` `serve_parallel_clients_stress` | test | serve parallel clients stress |
 | `set policy` | — | — | — | excluded by the test plan |
 | `show config` | cli | `events` | asserted | ntfr events — the standard events with their kinds and meaning, text and JSON alike, without any configuration |
 | `show config` | cli | `notify-config-place` | asserted | aoex ntfr show config — the central file and the state are ntfr's |
@@ -193,12 +196,7 @@ A scenario with cases names them; `exit` in the check column means only the exit
 
 ## 3. Not tested yet
 
-A required kind without a test, and the rule that requires it.
-
-| command | missing | required because |
-|---|---|---|
-| `serve` | integration | the command word serve |
-| `serve` | stress | the command word serve |
+Every command has every required kind.
 
 ## 4. Called, the result not checked
 
