@@ -13,11 +13,11 @@ variables:
   WORKLOAD: 'wlen'  # wlen | slurm — the workload engine that places its work
   LISTEN: '127.0.0.1:7894'  # The loopback address and port to listen on
   MAX_REQUESTS: '0'  # Stop after this many requests (a test); 0 = never
-  PORT_FILE: ''  # Write the port listened on into this file (port 0: a free one); empty = none
+  LISTEN_PORT_FILE: ''  # Write the port listened on into this file (port 0: a free one); empty = none
   TIME_LIMIT: ''  # the step's time limit (90s, 30m, 2h); empty = none — wlen ends the step at it
   MEMORY_LIMIT: ''  # the step's memory limit (512MiB, 8GiB); empty = none
 tasks:
 - name: serve
   command: >-
-    aoex ntfr serve --listen "${LISTEN}" --max-requests "${MAX_REQUESTS}" --port-file "${PORT_FILE}"
+    aoex ntfr serve --listen "${LISTEN}" --max-requests "${MAX_REQUESTS}" --port-file "${LISTEN_PORT_FILE}"
   constraints: {time: '${TIME_LIMIT}', memory: '${MEMORY_LIMIT}'}

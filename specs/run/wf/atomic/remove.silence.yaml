@@ -9,11 +9,11 @@ description: |-
   Take a silence out: the events it held back are sent again
 runner: shell
 parameters:
-  ID: {required: true}
+  SILENCE_ID: {required: true}
 variables:
   WORKFLOW: 'wfen'  # wfen | queue — the workflow engine that runs this card
   WORKLOAD: 'wlen'  # wlen | slurm — the workload engine that places its work
-  ID: ''  # The silence's id (`aoex ntfr list silences`)
+  SILENCE_ID: ''  # The silence's id (`aoex ntfr list silences`)
   DRY_RUN: 'false'  # true = a DRY RUN: the silence shown — nothing removed — true | false
   OUTPUT: 'text'  # The form of the answer: text or json — text | json
   TIME_LIMIT: ''  # the step's time limit (90s, 30m, 2h); empty = none — wlen ends the step at it
@@ -21,5 +21,5 @@ variables:
 tasks:
 - name: silence
   command: >-
-    aoex ntfr remove silence --id "${ID}" --dry-run "${DRY_RUN}" --output "${OUTPUT}"
+    aoex ntfr remove silence --id "${SILENCE_ID}" --dry-run "${DRY_RUN}" --output "${OUTPUT}"
   constraints: {time: '${TIME_LIMIT}', memory: '${MEMORY_LIMIT}'}

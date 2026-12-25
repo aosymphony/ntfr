@@ -2,14 +2,14 @@
 # remove contact-rule.sh — standalone shell form of ../../../specs/run/wf/atomic/remove.contact-rule.yaml.
 # Take a person's kept contact rule out
 # 1 step(s).
-# Required (export as environment variables): ID
+# Required (export as environment variables): CONTACT_RULE_ID
 # Optional (--flag, or environment variable): --workflow, --workload,
 # --dry-run, --output, --time-limit, --memory-limit
 # Generated from the wfen workflow by ao/gen-wf-scripts.py — edit the yaml.
 
 set -euo pipefail
 
-: "${ID:?required — set the ID environment variable}"
+: "${CONTACT_RULE_ID:?required — set the CONTACT_RULE_ID environment variable}"
 
 WORKFLOW="${WORKFLOW:-wfen}"
 WORKLOAD="${WORKLOAD:-wlen}"
@@ -34,6 +34,6 @@ done
 log() { printf '[%s] %s\n' "$(date -u +%FT%TZ)" "$*" >&2; }
 
 log "Step 1/1: contact-rule"
-${TIME_LIMIT:+timeout ${TIME_LIMIT}} aoex ntfr remove contact-rule --id "${ID}" --dry-run "${DRY_RUN}" --output "${OUTPUT}"
+${TIME_LIMIT:+timeout ${TIME_LIMIT}} aoex ntfr remove contact-rule --id "${CONTACT_RULE_ID}" --dry-run "${DRY_RUN}" --output "${OUTPUT}"
 
 log "remove contact-rule complete."

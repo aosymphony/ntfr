@@ -3,7 +3,8 @@
 # Give a person quiet hours: below --min-severity nothing reaches the
 # person then
 # 1 step(s).
-# Required (export as environment variables): PERSON, FROM, TO
+# Required (export as environment variables): PERSON, QUIET_FROM,
+# QUIET_TO
 # Optional (--flag, or environment variable): --workflow, --workload,
 # --timezone, --notify-severity, --dry-run, --output, --time-limit,
 # --memory-limit
@@ -12,8 +13,8 @@
 set -euo pipefail
 
 : "${PERSON:?required — set the PERSON environment variable}"
-: "${FROM:?required — set the FROM environment variable}"
-: "${TO:?required — set the TO environment variable}"
+: "${QUIET_FROM:?required — set the QUIET_FROM environment variable}"
+: "${QUIET_TO:?required — set the QUIET_TO environment variable}"
 
 WORKFLOW="${WORKFLOW:-wfen}"
 WORKLOAD="${WORKLOAD:-wlen}"
@@ -42,6 +43,6 @@ done
 log() { printf '[%s] %s\n' "$(date -u +%FT%TZ)" "$*" >&2; }
 
 log "Step 1/1: quiet-hours"
-${TIME_LIMIT:+timeout ${TIME_LIMIT}} aoex ntfr add quiet-hours --person "${PERSON}" --from "${FROM}" --to "${TO}" --timezone "${TIMEZONE}" --min-severity "${NOTIFY_SEVERITY}" --dry-run "${DRY_RUN}" --output "${OUTPUT}"
+${TIME_LIMIT:+timeout ${TIME_LIMIT}} aoex ntfr add quiet-hours --person "${PERSON}" --from "${QUIET_FROM}" --to "${QUIET_TO}" --timezone "${TIMEZONE}" --min-severity "${NOTIFY_SEVERITY}" --dry-run "${DRY_RUN}" --output "${OUTPUT}"
 
 log "add quiet-hours complete."
