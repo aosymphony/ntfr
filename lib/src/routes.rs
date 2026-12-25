@@ -145,6 +145,65 @@ pub struct Route {
     /// how long a group gathers (default 30s)
     #[serde(default)]
     pub group_wait: Option<String>,
+    /// THE RUNBOOK of what this route tells about: an http(s) link every
+    /// notification of the route carries as its field `runbook` (a mail's
+    /// and a chat line's body, a template's `fields.runbook`). `{name}` in
+    /// it is the event's field of that name, `{source}` and `{kind}` the
+    /// event's own ([`runbook_link`]).
+    #[serde(default)]
+    pub runbook: Option<String>,
+}
+
+/// A route's runbook link for one event: every `{name}` replaced by the
+/// event's field of that name (`{source}`, `{kind}`: the event's family and
+/// what happened), percent-encoded; a field the event does not carry is
+/// empty.
+pub fn runbook_link(pattern: &str, ev: &Event) -> String {
+    let mut out = String::new();
+    let mut rest = pattern;
+    while let Some(i) = rest.find('{') {
+        out.push_str(&rest[..i]);
+        match rest[i + 1..].find('}') {
+            Some(j) => {
+                let name = &rest[i + 1..i + 1 + j];
+                let v = match name {
+                    "source" => ev.source.as_str(),
+                    "kind" => ev.kind.as_str(),
+                    n => ev.fields.get(n).map(String::as_str).unwrap_or(""),
+                };
+                for b in v.bytes() {
+                    if b.is_ascii_alphanumeric() || matches!(b, b'-' | b'.' | b'_' | b'~') {
+                        out.push(b as char);
+                    } else {
+                        out.push_str(&format!("%{b:02X}"));
+                    }
+                }
+                rest = &rest[i + j + 2..];
+            }
+            None => {
+                out.push_str(&rest[i..]);
+                rest = "";
+            }
+        }
+    }
+    out.push_str(rest);
+    out
+}
+
+/// What is wrong with a route's `runbook`: it is a link a person opens from
+/// a phone — http(s), no blanks, every `{` closed.
+fn runbook_problem(link: &str) -> Option<String> {
+    let l = link.trim();
+    if !(l.starts_with("https://") || l.starts_with("http://")) || l.len() < 9 {
+        return Some(format!("`runbook = \"{link}\"` is no http(s) link"));
+    }
+    if l.contains(char::is_whitespace) {
+        return Some(format!("`runbook = \"{link}\"` has a blank in it"));
+    }
+    if l.matches('{').count() != l.matches('}').count() {
+        return Some(format!("`runbook = \"{link}\"`: a `{{name}}` is not closed"));
+    }
+    None
 }
 
 /// The channel kinds a route's `channel_kinds` may name.
@@ -592,6 +651,9 @@ pub(crate) fn route_problems(routes: &[Route], layer: &str, cfg: &Config, is_ao:
         if let Err(e) = r.throttle_secs() {
             out.push(format!("{at}: {e}"));
         }
+        if let Some(p) = r.runbook.as_deref().and_then(runbook_problem) {
+            out.push(format!("{at}: {p}"));
+        }
         if let Some(t) = &r.template {
             if !cfg.template.contains_key(t) {
                 out.push(format!("{at}: no template `{t}` ([template.{t}] in the central file)"));
@@ -1037,6 +1099,15 @@ impl<'c> Effective<'c> {
         // THE ACKNOWLEDGE LINK: a trigger that opened a notice carries it
         let opened = out.decisions.iter().any(|d| !d.escalated.is_empty() && d.channels.iter().any(|c| d.escalated.contains(c)));
         let stamped = if opened { crate::acklink::stamp(self.cfg, ev, out.decisions.iter().find_map(|d| d.person.as_deref()), now.timestamp()) } else { ev.clone() };
+        // THE RUNBOOK LINK: the first route that sends and names one; an
+        // event that brings its own `runbook` keeps it
+        let stamped = match routes.iter().filter(|r| r.route.runbook.is_some()).find(|er| out.decisions.iter().any(|d| d.route == er.label() && !d.channels.is_empty())) {
+            Some(er) if !stamped.fields.contains_key("runbook") => {
+                let link = runbook_link(er.route.runbook.as_deref().unwrap_or_default().trim(), &stamped);
+                stamped.field("runbook", &link)
+            }
+            _ => stamped,
+        };
         let ev = &stamped;
         out.deliveries.extend(cfg.deliver_by(ev, &direct, &mut local, &by));
         // what a mail server says may name the address: the account instead
@@ -1615,6 +1686,51 @@ channels = ["chat"]
         for want in ["timezone `Mars/Olympus`", "day `xyz`", "the end comes after the start", "holiday `25.12.`"] {
             assert!(bad.contains(want), "{want}: {bad}");
         }
+    }
+
+    #[test]
+    fn a_route_carries_its_runbook_link_in_what_it_sends() {
+        let d = tempfile::tempdir().unwrap();
+        let hook = crate::testkit::Mock::ok();
+        let c = Config::parse(&format!(
+            r#"
+[channel.ops]
+kind = "webhook"
+url = "{0}/ops"
+[[route]]
+name = "failures"
+events = ["run.failed"]
+channels = ["ops"]
+runbook = "https://wiki.example/runbooks/{{source}}/{{card}}?run={{run}}&x={{absent}}"
+[[route]]
+name = "all"
+events = ["*"]
+channels = ["ops"]
+"#,
+            hook.base()
+        ))
+        .unwrap();
+        assert!(route_problems(&c.route, "ao", &c, true).is_empty());
+        let layers = vec![Layer { family: "ao".into(), role: "ao", path: None, routes: c.route.clone() }];
+        let e = Effective::with_layers(&c, layers, d.path().join("state.json"));
+        // the route's link, the event's fields in it (percent-encoded), an absent field empty
+        let ev = Event::new("wfen", "run.failed", Severity::Error, "r1 failed").field("run", "r 1").field("card", "nightly/full");
+        assert!(e.dispatch_at(&ev, monday_10(), true).deliveries.iter().all(|d| d.ok));
+        let got = hook.requests().iter().map(|r| r.body.clone()).collect::<Vec<_>>().join("\n");
+        assert!(got.contains("https://wiki.example/runbooks/wfen/nightly%2Ffull?run=r%201&x="), "{got}");
+        // a route without one adds nothing; an event that brings its own keeps it
+        let other = Event::new("wfen", "run.done", Severity::Info, "r2 done").field("run", "r2");
+        e.dispatch_at(&other, monday_10(), true);
+        let own = Event::new("wfen", "run.failed", Severity::Error, "r3 failed").field("run", "r3").field("runbook", "https://own.example/rb");
+        e.dispatch_at(&own, monday_10(), true);
+        let all: Vec<String> = hook.requests().iter().map(|r| r.body.clone()).collect();
+        assert_eq!(all.iter().filter(|r| r.contains("wiki.example")).count(), 1, "{all:?}");
+        assert!(all.iter().any(|r| r.contains("https://own.example/rb")), "{all:?}");
+        // what the check of a routes file refuses
+        let f = FamilyRoutes::parse("[[route]]\nevents = [\"run.failed\"]\nchannels = [\"ops\"]\nrunbook = \"wiki/runbooks\"\n[[route]]\nevents = [\"x\"]\nchannels = [\"ops\"]\nrunbook = \"https://w/{card\"\n", "c").unwrap();
+        let p = route_problems(&f.route, "wfen", &c, false).join("; ");
+        assert!(p.contains("is no http(s) link") && p.contains("is not closed"), "{p}");
+        assert_eq!(runbook_link("https://w/{kind}/{", &ev), "https://w/run.failed/{");
     }
 
     #[test]

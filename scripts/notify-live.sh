@@ -1,22 +1,70 @@
 #!/usr/bin/env bash
-# LIVE CHECKS OF THE SHARED NOTIFIER against real servers in containers on
-# the loopback — free and local: mailpit (SMTP), ntfy, Alertmanager, Gotify,
-# a Matrix homeserver (conduit), and a syslog listener (UDP, TCP, and TLS
-# through `openssl s_server` with a self-signed CA); icsf through its CLI on
-# a scratch store when `aoex-icsf` is found. Every container is removed at
-# the end, pass or fail. Nothing outside a temp dir is written.
+# LIVE CHECKS OF THE SHARED NOTIFIER, in two stages.
 #
-#   scripts/notify-live.sh [path/to/aoex-ntfr]   (default: aoex-ntfr on the PATH)
+# STAGE containers — against real servers in containers on the loopback,
+# free and local: mailpit (SMTP), ntfy, Alertmanager, Gotify, a Matrix
+# homeserver (conduit), and a syslog listener (UDP, TCP, and TLS through
+# `openssl s_server` with a self-signed CA); icsf through its CLI on a
+# scratch store when `aoex-icsf` is found. Every container is removed at
+# the end, pass or fail.
 #
-# Ports: 127.0.0.1:11025/18025 mailpit · 18080 ntfy · 19093 alertmanager ·
-# 18081 gotify · 16167 conduit · the kernel's ports for syslog (each listener writes its own). Exit 0 = all passed.
+# STAGE accounts — against the hosted services that have no free local
+# server: Slack, Microsoft Teams, PagerDuty, Jira Service Management,
+# Twilio, Amazon SNS and ServiceNow. Each needs an account of its vendor;
+# the accounts file (--accounts FILE, lines NAME=value, never committed)
+# names them, and a destination whose variables are absent is SKIPPED and
+# said so. A trigger is sent to every destination the file names, then a
+# resolution to those that keep an alert open (PagerDuty, Jira Service
+# Management, ServiceNow); the far end's answer is the proof, and the
+# record (--record FILE, JSON lines: destination, kind, action, ok, what
+# the far end said — never a credential) is what a recorded run keeps.
+#
+#   AO_LIVE_SLACK_URL                 an incoming webhook
+#   AO_LIVE_TEAMS_URL                 a workflow's webhook
+#   AO_LIVE_PAGERDUTY_ROUTING_KEY     an Events API v2 integration key
+#   AO_LIVE_JSM_API_KEY               a Jira Service Management operations integration key
+#   AO_LIVE_TWILIO_ACCOUNT_SID  AO_LIVE_TWILIO_AUTH_TOKEN  AO_LIVE_TWILIO_FROM  AO_LIVE_TWILIO_TO
+#   AO_LIVE_SNS_REGION  AO_LIVE_SNS_ACCESS_KEY_ID  AO_LIVE_SNS_SECRET_ACCESS_KEY
+#                                     and AO_LIVE_SNS_TOPIC_ARN or AO_LIVE_SNS_PHONE
+#   AO_LIVE_SERVICENOW_INSTANCE  AO_LIVE_SERVICENOW_USERNAME  AO_LIVE_SERVICENOW_PASSWORD
+#                                     (the closed edition's binary)
+#   AO_LIVE_<X>_URL                   another endpoint for PAGERDUTY, JSM, TWILIO, SNS
+#                                     (a rehearsal against a local receiver)
+#
+#   scripts/notify-live.sh [path/to/aoex-ntfr] [--stage containers|accounts|all]
+#                          [--accounts FILE] [--record FILE]
+#   (default binary: aoex-ntfr on the PATH; default stage: containers, with
+#   --accounts: all)
+#
+# Nothing outside a temp dir is written (but the record). Ports of the
+# containers: 127.0.0.1:11025/18025 mailpit · 18080 ntfy · 19093
+# alertmanager · 18081 gotify · 16167 conduit · the kernel's ports for
+# syslog (each listener writes its own). Exit 0 = all passed (a skipped
+# destination is no failure).
 set -uo pipefail
 
-AOEX_NTFR="${1:-aoex-ntfr}"
+AOEX_NTFR="aoex-ntfr"
+STAGE=""
+ACCOUNTS=""
+RECORD=""
+while [ $# -gt 0 ]; do
+  case "$1" in
+    --stage) STAGE="${2:-}"; shift 2 ;;
+    --accounts) ACCOUNTS="${2:-}"; shift 2 ;;
+    --record) RECORD="${2:-}"; shift 2 ;;
+    -*) echo "notify-live: unknown option $1 (--stage containers|accounts|all, --accounts FILE, --record FILE)" >&2; exit 2 ;;
+    *) AOEX_NTFR="$1"; shift ;;
+  esac
+done
+[ -n "$STAGE" ] || { [ -n "$ACCOUNTS" ] && STAGE=all || STAGE=containers; }
+case "$STAGE" in containers | accounts | all) ;; *) echo "notify-live: --stage $STAGE: containers | accounts | all" >&2; exit 2 ;; esac
+if [ "$STAGE" != containers ] && [ -z "$ACCOUNTS" ]; then echo "notify-live: the stage accounts needs --accounts FILE" >&2; exit 2; fi
+if [ -n "$ACCOUNTS" ] && [ ! -r "$ACCOUNTS" ]; then echo "notify-live: --accounts $ACCOUNTS: not readable" >&2; exit 2; fi
 T="$(mktemp -d)"
 P="ao-ntfr-live"
 pass=0
 fail=0
+skip=0
 ok() { echo "PASS  $*"; pass=$((pass + 1)); }
 no() { echo "FAIL  $*"; fail=$((fail + 1)); }
 cleanup() {
@@ -28,6 +76,9 @@ trap cleanup EXIT
 SINK_PIDS=""
 
 wait_http() { for _ in $(seq 1 120); do curl -fsS -o /dev/null "$1" 2>/dev/null && return 0; sleep 0.5; done; return 1; }
+
+if [ "$STAGE" != accounts ]; then
+# ── STAGE containers ──
 
 podman run -d --name "$P-mailpit" -p 127.0.0.1:11025:1025 -p 127.0.0.1:18025:8025 docker.io/axllent/mailpit:latest >/dev/null
 podman run -d --name "$P-ntfy" -p 127.0.0.1:18080:80 docker.io/binwiederhier/ntfy:v2.11.0 serve >/dev/null
@@ -191,5 +242,75 @@ if [ -n "$ICSF_CHANNEL" ]; then
   grep -qE '^icsm +icsf +ok +resolved INC-' "$T/resolve.out" && ok "icsf incident resolved" || no "icsf incident resolved"
 fi
 
-echo "notify-live: $pass passed, $fail failed"
+fi
+
+if [ "$STAGE" != containers ]; then
+# ── STAGE accounts ──
+# the accounts file: NAME=value lines of the AO_LIVE_* names only; nothing of it is echoed
+while IFS= read -r line || [ -n "$line" ]; do
+  case "$line" in '' | '#'*) continue ;; esac
+  name="${line%%=*}"; value="${line#*=}"
+  case "$name" in AO_LIVE_[A-Z0-9_]*) ;; *) echo "notify-live: $ACCOUNTS: \`$name\` is no AO_LIVE_ name" >&2; exit 2 ;; esac
+  value="${value%\"}"; value="${value#\"}"
+  export "$name=$value"
+done < "$ACCOUNTS"
+have() { for n in "$@"; do [ -n "${!n:-}" ] || return 1; done; }
+skipped() { echo "SKIP  $1 — no account in the accounts file ($2)"; skip=$((skip + 1)); }
+A="$T/accounts"
+mkdir -p "$A/home" "$A/data"
+export AO_HOME="$A/home" AO_DATA="$A/data" AO_NOTIFY_CONFIG="$A/notify.toml" AO_NOTIFY_STATE="$A/state.json"
+: > "$AO_NOTIFY_CONFIG"
+LIVE=""     # every destination of the run
+OPEN=""     # those that keep an alert open: they get the resolution too
+url_line() { [ -n "${!1:-}" ] && printf 'url = "%s"\n' "${!1}"; return 0; }
+if have AO_LIVE_SLACK_URL; then
+  printf '[channel.live-slack]\nkind = "slack"\nurl = "env:AO_LIVE_SLACK_URL"\n\n' >> "$AO_NOTIFY_CONFIG"; LIVE="$LIVE live-slack"
+else skipped slack AO_LIVE_SLACK_URL; fi
+if have AO_LIVE_TEAMS_URL; then
+  printf '[channel.live-teams]\nkind = "teams"\nurl = "env:AO_LIVE_TEAMS_URL"\n\n' >> "$AO_NOTIFY_CONFIG"; LIVE="$LIVE live-teams"
+else skipped teams AO_LIVE_TEAMS_URL; fi
+if have AO_LIVE_PAGERDUTY_ROUTING_KEY; then
+  { printf '[channel.live-pagerduty]\nkind = "pagerduty"\nrouting_key = "env:AO_LIVE_PAGERDUTY_ROUTING_KEY"\n'; url_line AO_LIVE_PAGERDUTY_URL; echo; } >> "$AO_NOTIFY_CONFIG"; LIVE="$LIVE live-pagerduty"; OPEN="$OPEN live-pagerduty"
+else skipped pagerduty AO_LIVE_PAGERDUTY_ROUTING_KEY; fi
+if have AO_LIVE_JSM_API_KEY; then
+  { printf '[channel.live-jsm]\nkind = "opsgenie"\nflavor = "jsm"\napi_key = "env:AO_LIVE_JSM_API_KEY"\n'; url_line AO_LIVE_JSM_URL; echo; } >> "$AO_NOTIFY_CONFIG"; LIVE="$LIVE live-jsm"; OPEN="$OPEN live-jsm"
+else skipped "jira service management" AO_LIVE_JSM_API_KEY; fi
+if have AO_LIVE_TWILIO_ACCOUNT_SID AO_LIVE_TWILIO_AUTH_TOKEN AO_LIVE_TWILIO_FROM AO_LIVE_TWILIO_TO; then
+  { printf '[channel.live-twilio]\nkind = "twilio"\naccount_sid = "%s"\nauth_token = "env:AO_LIVE_TWILIO_AUTH_TOKEN"\nfrom = "%s"\nto = ["%s"]\n' "$AO_LIVE_TWILIO_ACCOUNT_SID" "$AO_LIVE_TWILIO_FROM" "$AO_LIVE_TWILIO_TO"; url_line AO_LIVE_TWILIO_URL; echo; } >> "$AO_NOTIFY_CONFIG"; LIVE="$LIVE live-twilio"
+else skipped twilio "AO_LIVE_TWILIO_ACCOUNT_SID, _AUTH_TOKEN, _FROM, _TO"; fi
+if have AO_LIVE_SNS_REGION AO_LIVE_SNS_ACCESS_KEY_ID AO_LIVE_SNS_SECRET_ACCESS_KEY && { have AO_LIVE_SNS_TOPIC_ARN || have AO_LIVE_SNS_PHONE; }; then
+  { printf '[channel.live-sns]\nkind = "sns"\nregion = "%s"\naccess_key_id = "env:AO_LIVE_SNS_ACCESS_KEY_ID"\nsecret_access_key = "env:AO_LIVE_SNS_SECRET_ACCESS_KEY"\n' "$AO_LIVE_SNS_REGION"
+    if have AO_LIVE_SNS_TOPIC_ARN; then printf 'topic_arn = "%s"\n' "$AO_LIVE_SNS_TOPIC_ARN"; else printf 'phone_numbers = ["%s"]\n' "$AO_LIVE_SNS_PHONE"; fi
+    url_line AO_LIVE_SNS_URL; echo; } >> "$AO_NOTIFY_CONFIG"; LIVE="$LIVE live-sns"
+else skipped sns "AO_LIVE_SNS_REGION, _ACCESS_KEY_ID, _SECRET_ACCESS_KEY and _TOPIC_ARN or _PHONE"; fi
+if have AO_LIVE_SERVICENOW_INSTANCE AO_LIVE_SERVICENOW_USERNAME AO_LIVE_SERVICENOW_PASSWORD; then
+  printf '[channel.live-servicenow]\nkind = "servicenow"\ninstance = "%s"\nusername = "%s"\npassword = "env:AO_LIVE_SERVICENOW_PASSWORD"\nmode = "incident"\n\n' "$AO_LIVE_SERVICENOW_INSTANCE" "$AO_LIVE_SERVICENOW_USERNAME" >> "$AO_NOTIFY_CONFIG"; LIVE="$LIVE live-servicenow"; OPEN="$OPEN live-servicenow"
+else skipped servicenow "AO_LIVE_SERVICENOW_INSTANCE, _USERNAME, _PASSWORD"; fi
+
+RUN="live-$(date -u +%Y%m%dT%H%M%SZ)"
+# record <channel> <action> <send output>: the destination's line of the output is the verdict
+record() {
+  local line kind
+  line=$(grep -E "^$1 +" "$3" | head -1)
+  kind=$(echo "$line" | awk '{print $2}')
+  if echo "$line" | grep -qE "^$1 +[a-z0-9-]+ +ok( |$)"; then ok "$1 $2: ${line#"$1"}"; else no "$1 $2: ${line:-no line in the answer}"; fi
+  [ -z "$RECORD" ] || python3 -c 'import json,sys; c,a,l,k,r=sys.argv[1:6]; print(json.dumps({"run":r,"destination":c,"kind":k,"action":a,"ok":" ok" in l.replace(c,"",1)[:40],"answer":" ".join(l.split()[3:])}))' "$1" "$2" "$line" "$kind" "$RUN" >> "$RECORD"
+}
+if [ -n "$LIVE" ]; then
+  if ! "$AOEX_NTFR" channels > "$A/channels.out" 2>&1; then cat "$A/channels.out"; no "the accounts' configuration is refused"; LIVE=""; OPEN=""; fi
+fi
+if [ -n "$LIVE" ]; then
+  # shellcheck disable=SC2046
+  "$AOEX_NTFR" send --event wfen.run.failed --severity error --title "live run $RUN failed" --text 'step load exited 3 (a test of the AO notifier)' --field run="$RUN" --field card=nightly $(for c in $LIVE; do printf -- '--channel %s ' "$c"; done) > "$A/send.out" 2>&1
+  for c in $LIVE; do record "$c" trigger "$A/send.out"; done
+fi
+if [ -n "$OPEN" ]; then
+  sleep 2
+  # shellcheck disable=SC2046
+  "$AOEX_NTFR" send --event wfen.run.recovered --severity info --title "live run $RUN recovered" --field run="$RUN" --field card=nightly $(for c in $OPEN; do printf -- '--channel %s ' "$c"; done) > "$A/resolve.out" 2>&1
+  for c in $OPEN; do record "$c" resolve "$A/resolve.out"; done
+fi
+fi
+
+echo "notify-live: $pass passed, $fail failed, $skip skipped"
 [ "$fail" = 0 ]
