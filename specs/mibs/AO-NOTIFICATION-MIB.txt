@@ -1,0 +1,134 @@
+AO-NOTIFICATION-MIB DEFINITIONS ::= BEGIN
+
+-- The notifications of the AO notifier (family ntfr, channel kind "snmp").
+-- The subtree stands under the DOCUMENTATION enterprise number 32473
+-- (RFC 5612), the default of the channel's `enterprise_oid`. An estate
+-- that sets its own subtree replaces the definition of aoNotifier below
+-- with it; every object keeps its place beneath.
+
+IMPORTS
+    MODULE-IDENTITY, OBJECT-TYPE, NOTIFICATION-TYPE, enterprises
+        FROM SNMPv2-SMI
+    DisplayString
+        FROM SNMPv2-TC
+    MODULE-COMPLIANCE, OBJECT-GROUP, NOTIFICATION-GROUP
+        FROM SNMPv2-CONF;
+
+aoNotifier MODULE-IDENTITY
+    LAST-UPDATED "202612250000Z"
+    ORGANIZATION "AOmation GmbH"
+    CONTACT-INFO "info@aomation.de"
+    DESCRIPTION  "The events the AO notifier sends as SNMP notifications."
+    REVISION     "202612250000Z"
+    DESCRIPTION  "The first revision."
+    ::= { enterprises 32473 1 }
+
+aoNotifications OBJECT IDENTIFIER ::= { aoNotifier 0 }
+aoEvent         OBJECT IDENTIFIER ::= { aoNotifier 1 }
+aoConformance   OBJECT IDENTIFIER ::= { aoNotifier 2 }
+
+aoEventSource OBJECT-TYPE
+    SYNTAX      DisplayString (SIZE (0..64))
+    MAX-ACCESS  accessible-for-notify
+    STATUS      current
+    DESCRIPTION "The AO family the event comes from (wfen, pkgm, moni)."
+    ::= { aoEvent 1 }
+
+aoEventName OBJECT-TYPE
+    SYNTAX      DisplayString (SIZE (0..128))
+    MAX-ACCESS  accessible-for-notify
+    STATUS      current
+    DESCRIPTION "The event's name: the family and what happened (wfen.run.failed)."
+    ::= { aoEvent 2 }
+
+aoEventSeverity OBJECT-TYPE
+    SYNTAX      INTEGER { info(1), warning(2), error(3), critical(4) }
+    MAX-ACCESS  accessible-for-notify
+    STATUS      current
+    DESCRIPTION "The event's severity."
+    ::= { aoEvent 3 }
+
+aoEventTitle OBJECT-TYPE
+    SYNTAX      OCTET STRING (SIZE (0..255))
+    MAX-ACCESS  accessible-for-notify
+    STATUS      current
+    DESCRIPTION "One line that says what happened (UTF-8)."
+    ::= { aoEvent 4 }
+
+aoEventText OBJECT-TYPE
+    SYNTAX      OCTET STRING (SIZE (0..400))
+    MAX-ACCESS  accessible-for-notify
+    STATUS      current
+    DESCRIPTION "The event's body, cut to 400 octets (UTF-8; may be empty)."
+    ::= { aoEvent 5 }
+
+aoEventHost OBJECT-TYPE
+    SYNTAX      DisplayString (SIZE (0..255))
+    MAX-ACCESS  accessible-for-notify
+    STATUS      current
+    DESCRIPTION "The host that raised the event."
+    ::= { aoEvent 6 }
+
+aoEventTime OBJECT-TYPE
+    SYNTAX      DisplayString (SIZE (0..64))
+    MAX-ACCESS  accessible-for-notify
+    STATUS      current
+    DESCRIPTION "When the event was raised: RFC 3339, UTC."
+    ::= { aoEvent 7 }
+
+aoEventKey OBJECT-TYPE
+    SYNTAX      OCTET STRING (SIZE (0..255))
+    MAX-ACCESS  accessible-for-notify
+    STATUS      current
+    DESCRIPTION "The deduplication key: the same in aoEventTriggered and in the aoEventResolved that closes it."
+    ::= { aoEvent 8 }
+
+aoEventLink OBJECT-TYPE
+    SYNTAX      OCTET STRING (SIZE (0..255))
+    MAX-ACCESS  accessible-for-notify
+    STATUS      current
+    DESCRIPTION "Where to look: a link into the AO console (may be empty)."
+    ::= { aoEvent 9 }
+
+aoEventFields OBJECT-TYPE
+    SYNTAX      OCTET STRING (SIZE (0..400))
+    MAX-ACCESS  accessible-for-notify
+    STATUS      current
+    DESCRIPTION "The event's named facts as `name=value; name=value`, cut to 400 octets (UTF-8)."
+    ::= { aoEvent 10 }
+
+aoEventTriggered NOTIFICATION-TYPE
+    OBJECTS     { aoEventSource, aoEventName, aoEventSeverity, aoEventTitle, aoEventText,
+                  aoEventHost, aoEventTime, aoEventKey, aoEventLink, aoEventFields }
+    STATUS      current
+    DESCRIPTION "Something needs attention."
+    ::= { aoNotifications 1 }
+
+aoEventResolved NOTIFICATION-TYPE
+    OBJECTS     { aoEventSource, aoEventName, aoEventSeverity, aoEventTitle, aoEventText,
+                  aoEventHost, aoEventTime, aoEventKey, aoEventLink, aoEventFields }
+    STATUS      current
+    DESCRIPTION "What an aoEventTriggered with the same aoEventKey reported is over."
+    ::= { aoNotifications 2 }
+
+aoEventGroup OBJECT-GROUP
+    OBJECTS     { aoEventSource, aoEventName, aoEventSeverity, aoEventTitle, aoEventText,
+                  aoEventHost, aoEventTime, aoEventKey, aoEventLink, aoEventFields }
+    STATUS      current
+    DESCRIPTION "The objects of an AO notification."
+    ::= { aoConformance 1 }
+
+aoNotificationGroup NOTIFICATION-GROUP
+    NOTIFICATIONS { aoEventTriggered, aoEventResolved }
+    STATUS      current
+    DESCRIPTION "The AO notifications."
+    ::= { aoConformance 2 }
+
+aoCompliance MODULE-COMPLIANCE
+    STATUS      current
+    DESCRIPTION "What a sender of AO notifications implements."
+    MODULE
+    MANDATORY-GROUPS { aoEventGroup, aoNotificationGroup }
+    ::= { aoConformance 3 }
+
+END

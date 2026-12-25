@@ -13,11 +13,11 @@ The gate `check-command-tests` reads the same model; the rules are in [`command-
 
 | suite | where | tests |
 |---|---|---|
-| CLI scenarios | `specs/test/cli/scenarios.tab` | 14 cases in 14 scenario files |
-| CLI scenarios, tier journey | `specs/test/cli/scenarios.tab` | 6 |
+| CLI scenarios | `specs/test/cli/scenarios.tab` | 15 cases in 15 scenario files |
+| CLI scenarios, tier journey | `specs/test/cli/scenarios.tab` | 7 |
 | CLI scenarios, tier journey-fake | `specs/test/cli/scenarios.tab` | 7 |
 | CLI scenarios, tier single | `specs/test/cli/scenarios.tab` | 1 |
-| unit tests | `#[test]` in the crates' `src/` | 123 |
+| unit tests | `#[test]` in the crates' `src/` | 131 |
 | integration tests | `#[test]` in the crates' `tests/` | 3 |
 
 ### Rust tests per crate
@@ -27,7 +27,7 @@ The gate `check-command-tests` reads the same model; the rules are in [`command-
 | `aoex-ntfr` | 8 | 2 | 0 |
 | `aoex-ntfr-enterprise` | 1 | 0 | 0 |
 | `ntfr-dest-itsm` | 22 | 1 | 0 |
-| `ntfr-lib` | 92 | 0 | 0 |
+| `ntfr-lib` | 100 | 0 | 0 |
 
 ## 2. The commands and their tests
 
@@ -61,6 +61,7 @@ A scenario with cases names them; `exit` in the check column means only the exit
 | `channels` | cli | `notify-service-desks` | asserted | one ticket per alert in Jira Service Management and BMC Helix (stand-ins) — five notifications at once, the list, the state read back, resolved at the end of the alert, refused settings |
 | `channels` | cli | `notify-servicenow` | asserted | ntfr's servicenow channel against a fake instance — route moni-servicenow, dry-run payload, incident opened once, sync tickets acknowledges the AO problem with number and state, resolution, event mode |
 | `channels` | cli | `notify-silence-digest` | asserted | aoex ntfr — message templates (preview and send), add/list/remove silence, moni maintenance windows and inhibition holding events back, a digest gathered and sent by deliver digests, the Opsgenie end-of-support note. |
+| `channels` | cli | `notify-snmp` | asserted | aoex ntfr — the snmp channel delivers a trigger and its resolution to net-snmp's snmptrapd: SNMPv2c trap and acknowledged inform, SNMPv3 trap with SHA-256 authentication and AES-128 privacy |
 | `channels` | cli | `notify` | asserted | aoex ntfr — mail, webhook and chat channels against local sinks (or mailpit), routes by event and severity, secrets by reference |
 | `channels` | unit | `aoex-ntfr` `the_former_forms_run_with_a_warning_until_their_release` | test | the former forms run with a warning until their release |
 | `channels` | unit | `ntfr-lib` `an_smtp_channel_without_a_host_submits_to_the_local_relay` | test | an smtp channel without a host submits to the local relay |
@@ -83,8 +84,8 @@ A scenario with cases names them; `exit` in the check column means only the exit
 | `events` | unit | `ntfr-lib` `an_event_and_a_route_under_the_old_name_meet_those_under_the_new_one` | test | an event and a route under the old name meet those under the new one |
 | `events` | unit | `ntfr-lib` `the_desks_standard_events_are_its_own_and_people_need_a_mail_channel` | test | the desks standard events are its own and people need a mail channel |
 | `events` | unit | `ntfr-lib` `globs_and_standard_events` | test | globs and standard events |
-| `events` | unit | `ntfr-dest-itsm` `events_of_one_alert_at_the_same_moment_open_one_ticket` | test | events of one alert at the same moment open one ticket |
-| `events` | unit | 1 more in `ntfr-dest-itsm` | test | |
+| `events` | unit | `ntfr-lib` `a_v2c_trap_carries_the_event` | test | a v2c trap carries the event |
+| `events` | unit | 2 more in `ntfr-dest-itsm` | test | |
 | `events` | integration | `hlth:admission-alert` (admission-alert) | exit | hlth serve — a file system nears and crosses the level at which the node takes no new work: hlth.admission.warn, then hlth.admission.fail arrive at a stand-in webhook through the real notifier and its shipped route hlth… |
 | `events` | integration | `icsf:desk-messages` (desk-messages) | asserted | opened, assigned, commented, resolved, closed, an SLA clock at risk and breached, an approval asked and decided — each is a standard event of aoex ntfr events and reaches mail, chat and sms by its routes |
 | `get policy` | — | — | — | excluded by the test plan |
@@ -143,6 +144,7 @@ A scenario with cases names them; `exit` in the check column means only the exit
 | `send` | cli | `notify-service-desks` | exit | one ticket per alert in Jira Service Management and BMC Helix (stand-ins) — five notifications at once, the list, the state read back, resolved at the end of the alert, refused settings |
 | `send` | cli | `notify-servicenow` | asserted | ntfr's servicenow channel against a fake instance — route moni-servicenow, dry-run payload, incident opened once, sync tickets acknowledges the AO problem with number and state, resolution, event mode |
 | `send` | cli | `notify-silence-digest` | asserted | aoex ntfr — message templates (preview and send), add/list/remove silence, moni maintenance windows and inhibition holding events back, a digest gathered and sent by deliver digests, the Opsgenie end-of-support note. |
+| `send` | cli | `notify-snmp` | asserted | aoex ntfr — the snmp channel delivers a trigger and its resolution to net-snmp's snmptrapd: SNMPv2c trap and acknowledged inform, SNMPv3 trap with SHA-256 authentication and AES-128 privacy |
 | `send` | cli | `notify` | asserted | aoex ntfr — mail, webhook and chat channels against local sinks (or mailpit), routes by event and severity, secrets by reference |
 | `send` | cli | `icsf:moni-incident` (moni-incident) | asserted | moni problems through ntfr's icsf channel — one incident per correlated group, noted per member, resolved by the last member. |
 | `send` | unit | `aoex-ntfr` `only_the_exact_enabled_account_gives_an_address` | test | only the exact enabled account gives an address |

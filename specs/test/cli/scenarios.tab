@@ -19,4 +19,5 @@ notify-routes          journey       wf/notify-routes.yaml
 notify-service-desks   journey-fake  wf/notify-service-desks.yaml
 notify-servicenow      journey-fake  wf/notify-servicenow.yaml
 notify-silence-digest  journey       wf/notify-silence-digest.yaml
+notify-snmp            journey       wf/notify-snmp.yaml
 notify                 journey       wf/notify.yaml

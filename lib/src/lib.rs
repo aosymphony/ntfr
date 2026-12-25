@@ -37,6 +37,7 @@
 //! `alertmanager` (POST /api/v2/alerts, resolve by `endsAt`) · `twilio` and
 //! `sns` (SMS) · `ntfy` · `gotify` · `splunk-hec` (HTTP Event Collector) ·
 //! `syslog` (RFC 5424 over UDP, TCP or TLS; CEF payload option) ·
+//! `snmp` (SNMPv2c or SNMPv3 trap, SNMPv2c inform) ·
 //! `icsf` · `servicenow` · `jira-sm` · `bmc` (a ticket per alert in a service
 //! desk: the add-on ntfr.enterprise, see [`desk`]).
 //! See [`channels`].
@@ -80,6 +81,7 @@ pub mod routes;
 pub mod silence;
 mod smtp;
 pub mod state;
+pub mod snmp;
 mod syslog;
 pub mod template;
 

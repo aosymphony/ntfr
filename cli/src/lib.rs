@@ -36,7 +36,7 @@ use serde_json::{json, Value};
 /// The shared notifier every family hands its notifications to — mail,
 /// webhook, chat (Slack, Teams, Mattermost, Matrix), on-call (PagerDuty,
 /// Opsgenie/JSM, Alertmanager), SMS (Twilio, AWS SNS), push (ntfy, Gotify),
-/// syslog/CEF, and tickets in a service desk. Channels and the default routes live in
+/// syslog/CEF, SNMP traps, and tickets in a service desk. Channels and the default routes live in
 /// `$AO_HOME/config/ntfr/notify.toml` (AO_NOTIFY_CONFIG names another
 /// file), a family's own routes in `$AO_HOME/config/<family>/notify.toml`.
 #[derive(Parser)]
@@ -1244,7 +1244,7 @@ const EXAMPLE: &str = r#"# $AO_HOME/config/ntfr/notify.toml — secrets by refer
 [channel.ops-mail]
 kind = "smtp"                  # smtp | webhook | slack | teams | mattermost | matrix | pagerduty | opsgenie
 host = "mail.example.com"      #   | alertmanager | twilio | sns | ntfy | gotify | google-chat | rocketchat | discord
-                               #   | telegram | splunk-oncall | splunk-hec | syslog | icsf | servicenow | jira-sm | bmc
+                               #   | telegram | splunk-oncall | splunk-hec | syslog | snmp | icsf | servicenow | jira-sm | bmc
 port = 587
 tls = "starttls"               # none | starttls | tls
 from = "ao@example.com"

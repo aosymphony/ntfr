@@ -11,7 +11,7 @@ topic: results
 
 | Command | Result | Where |
 |---|---|---|
-| `send`, `test` | **the delivered notification** | the destination: a mail, a chat message, an alert, an SMS, a push, a syslog record, an icsf incident or a note on it |
+| `send`, `test` | **the delivered notification** | the destination: a mail, a chat message, an alert, an SMS, a push, a syslog record, an SNMP notification, an icsf incident or a note on it |
 | `send`, `test` | **the delivery report**: `event`, `action`, `dedup_key`, `delivered` (per channel: `ok`, `detail`), `decisions` (per route: `verdict`, `channels`), `problems`, `ok` | stdout (`--json`) |
 | `send --dry-run` | **the rendered notification** and where it would go; nothing sent, no state stored | stdout |
 | `routes` | **the routes in force** for a family, each with its file and how it stands | stdout |
