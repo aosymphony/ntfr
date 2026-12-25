@@ -143,7 +143,7 @@ P = [
      "an event written to a syslog collector or SIEM", [], [],
      [ch("syslog", "RFC 5424 over UDP, TCP or TLS; CEF with `format = \"cef\"`",
          "scripts/notify-live.sh checks it against plain listeners (UDP, TCP, and TLS through `openssl s_server`), not against a syslog daemon or a SIEM; no run of it is on record")]),
-    ("snmp", "SNMP notifications (RFC 3416, RFC 3414)", "the IETF — network management stations and SNMP notification receivers (net-snmp snmptrapd)", "monitoring", "", [],
+    ("snmp", "SNMP notifications (RFC 3416, RFC 3414)", "the IETF — network management stations and SNMP notification receivers (net-snmp snmptrapd)", "network", "switching", ["monitoring"],
      "an event sent as an SNMP trap or inform to a network management station", ["net-snmp 5.9"], [],
      [ch("snmp", "SNMPv2c trap or inform, SNMPv3 trap (USM: HMAC-SHA-1/-256/-512, AES-128) over UDP; the MIB is specs/mibs/AO-NOTIFICATION-MIB.txt",
          "the scenario notify-snmp delivers to net-snmp's snmptrapd on the loopback (v2c trap, v2c inform acknowledged, v3 authenticated, v3 encrypted); no run against a vendor's network management system is on record")]),
