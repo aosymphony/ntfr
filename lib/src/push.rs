@@ -135,6 +135,10 @@ pub fn ntfy_payload(n: &Ntfy, ev: &Event) -> Value {
     if let Some(l) = &ev.link {
         v["click"] = json!(l);
     }
+    // the signed acknowledge link as a button ([`crate::acklink`])
+    if let Some(a) = ev.fields.get("acknowledge") {
+        v["actions"] = json!([{ "action": "view", "label": "Acknowledge", "url": a, "clear": true }]);
+    }
     v
 }
 

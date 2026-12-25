@@ -66,7 +66,7 @@ pub fn opsgenie_payload(o: &Opsgenie, ev: &Event) -> Value {
     let mut v = json!({
         "message": ev.title.chars().take(130).collect::<String>(),
         "alias": ev.dedup_key().chars().take(512).collect::<String>(),
-        "description": format!("{}", ev.body()).chars().take(15000).collect::<String>(),
+        "description": ev.body().to_string().chars().take(15000).collect::<String>(),
         "details": ev.fields,
         "entity": ev.subject(),
         "source": ev.host,

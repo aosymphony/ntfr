@@ -132,6 +132,19 @@ pub struct Route {
     /// is never kept in the state, the delivery log or an answer.
     #[serde(default)]
     pub to: Vec<String>,
+    /// the message template of everything this route sends ([`crate::template`])
+    #[serde(default)]
+    pub template: Option<String>,
+    /// gather the events of this window into one message (`15m`; [`crate::digest`])
+    #[serde(default)]
+    pub digest: Option<String>,
+    /// gather the events with the same values of these fields into one
+    /// message per group ([`crate::digest`])
+    #[serde(default)]
+    pub group_by: Vec<String>,
+    /// how long a group gathers (default 30s)
+    #[serde(default)]
+    pub group_wait: Option<String>,
 }
 
 /// The channel kinds a route's `channel_kinds` may name.
@@ -579,6 +592,23 @@ pub(crate) fn route_problems(routes: &[Route], layer: &str, cfg: &Config, is_ao:
         if let Err(e) = r.throttle_secs() {
             out.push(format!("{at}: {e}"));
         }
+        if let Some(t) = &r.template {
+            if !cfg.template.contains_key(t) {
+                out.push(format!("{at}: no template `{t}` ([template.{t}] in the central file)"));
+            }
+        }
+        if r.digest.is_some() && !r.group_by.is_empty() {
+            out.push(format!("{at}: `digest` or `group_by`, not both"));
+        }
+        if r.group_wait.is_some() && r.group_by.is_empty() {
+            out.push(format!("{at}: `group_wait` needs `group_by`"));
+        }
+        if let Err(e) = crate::digest::window_secs(r) {
+            out.push(format!("{at}: {e}"));
+        }
+        if crate::digest::gathers(r) && r.escalation.is_some() {
+            out.push(format!("{at}: a gathering route (`digest`, `group_by`) cannot escalate"));
+        }
     }
     for (n, c) in names {
         if c > 1 {
@@ -770,6 +800,8 @@ impl<'c> Effective<'c> {
         let matching: Vec<&EffectiveRoute> = routes.iter().filter(|r| r.status.active() && r.route.matches(ev)).collect();
         let top = matching.iter().filter(|r| r.status != Status::Forced).map(|r| r.rank).max();
         let resolve = ev.action == Action::Resolve;
+        // SILENCES, MAINTENANCE WINDOWS, INHIBITION: before any route sends
+        let held = crate::silence::held_back(self.cfg, st, ev, happened);
         let mut out = Vec::new();
         for r in matching {
             let mut d = Decision { route: r.label(), file: r.path.clone(), verdict: "sent".into(), channels: r.route.channels_in(self.cfg), fallback: r.route.fallback.clone(), escalation: r.route.escalation.clone(), person: None, escalated: Vec::new() };
@@ -779,7 +811,7 @@ impl<'c> Effective<'c> {
                 let targets = if resolve {
                     st.notices.get(&crate::rota::notice_key(p, &ev.dedup_key())).map(|n| (None, n.told_channels()))
                 } else {
-                    match self.cfg.escalation.get(p).and_then(|pol| pol.levels.first()).map(|l| crate::rota::targets(self.cfg, l, now)) {
+                    match self.cfg.escalation.get(p).and_then(|pol| pol.levels.first()).map(|l| crate::rota::targets(self.cfg, l, now, ev.severity)) {
                         Some(Ok(t)) => Some(t),
                         Some(Err(e)) => {
                             d.verdict = format!("escalation {p}: {e}");
@@ -832,6 +864,10 @@ impl<'c> Effective<'c> {
                     }
                 }
             }
+            if let Some(h) = held.as_ref().filter(|_| !d.channels.is_empty()) {
+                d.verdict = h.clone();
+                d.channels.clear();
+            }
             self.address(&r.route, ev, &mut d);
             if !resolve && apply_throttle && !d.channels.is_empty() {
                 if let Ok(Some(w)) = r.route.throttle_secs() {
@@ -840,6 +876,11 @@ impl<'c> Effective<'c> {
                         d.channels.clear();
                     }
                 }
+            }
+            // A DIGEST, A GROUP: gathered now, sent by `deliver digests`
+            if crate::digest::gathers(&r.route) && !d.channels.is_empty() {
+                d.verdict = crate::digest::gather(st, &r.label(), &r.route, &d.channels, ev, now);
+                d.channels.clear();
             }
             out.push(d);
         }
@@ -930,7 +971,11 @@ impl<'c> Effective<'c> {
         let mut out = Dispatch { problems: self.problems.clone(), ..Default::default() };
         let routes = self.routes();
         let acked = ev.kind.rsplit('.').next() == Some("acknowledged");
-        let needs_state = acked || ev.id.is_some() || routes.iter().any(|r| r.route.throttle.is_some() || r.route.escalation.is_some()) || self.cfg.channel.values().any(|c| c.stateful());
+        let needs_state = acked
+            || ev.id.is_some()
+            || !self.cfg.inhibit.is_empty()
+            || routes.iter().any(|r| r.route.throttle.is_some() || r.route.escalation.is_some() || crate::digest::gathers(&r.route))
+            || self.cfg.channel.values().any(|c| c.stateful());
         // phase 1, under the lock: the decisions (and the throttles they
         // take), the notices they open or resolve, an acknowledgement
         let (decisions, snapshot) = if needs_state {
@@ -947,6 +992,10 @@ impl<'c> Effective<'c> {
                     st.dirty = true;
                 }
                 notices_of(ev, &d, st, now);
+                // the open alerts inhibition reads
+                if !self.cfg.inhibit.is_empty() {
+                    crate::silence::track(st, ev, now.timestamp());
+                }
                 if acked {
                     st.acknowledge(&ev.dedup_key(), ev.fields.get("by").map(String::as_str).unwrap_or("?"), "event", ev.fields.get("comment").map(String::as_str).unwrap_or(""), now.timestamp());
                 }
@@ -976,7 +1025,20 @@ impl<'c> Effective<'c> {
         // the deliveries, outside the lock
         let mut local = snapshot.clone();
         local.dirty = false;
-        out.deliveries.extend(cfg.deliver_with(ev, &direct, &mut local));
+        // the template each channel's route names (the first route naming it)
+        let mut by: BTreeMap<String, String> = BTreeMap::new();
+        for er in routes.iter().filter(|r| r.route.template.is_some()) {
+            if let Some(d) = out.decisions.iter().find(|d| d.route == er.label()) {
+                for c in &d.channels {
+                    by.entry(c.clone()).or_insert_with(|| er.route.template.clone().unwrap_or_default());
+                }
+            }
+        }
+        // THE ACKNOWLEDGE LINK: a trigger that opened a notice carries it
+        let opened = out.decisions.iter().any(|d| !d.escalated.is_empty() && d.channels.iter().any(|c| d.escalated.contains(c)));
+        let stamped = if opened { crate::acklink::stamp(self.cfg, ev, out.decisions.iter().find_map(|d| d.person.as_deref()), now.timestamp()) } else { ev.clone() };
+        let ev = &stamped;
+        out.deliveries.extend(cfg.deliver_by(ev, &direct, &mut local, &by));
         // what a mail server says may name the address: the account instead
         for d in &mut out.deliveries {
             if let Some((account, a)) = addresses.get(&d.channel) {
@@ -1074,7 +1136,7 @@ fn notices_of(ev: &Event, ds: &[Decision], st: &mut State, now: DateTime<Utc>) {
             Action::Trigger => {
                 if st.notices.get(&key).is_none_or(|n| !n.open()) {
                     let mut n = crate::rota::Notice { policy: p.clone(), dedup_key: ev.dedup_key(), route: d.route.clone(), event: ev.to_json(), labels: ev.labels.clone(), opened: now.timestamp(), ..Default::default() };
-                    n.told.insert(0, crate::rota::Told { at: now.timestamp(), person: d.person.clone(), channels: d.escalated.clone() });
+                    n.told.insert(0, crate::rota::Told { at: now.timestamp(), person: d.person.clone(), channels: d.escalated.clone(), followups: Vec::new() });
                     st.notices.insert(key, n);
                     st.dirty = true;
                 }

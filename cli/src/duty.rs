@@ -40,6 +40,33 @@ pub enum AddCmd {
         #[arg(long)]
         json: bool,
     },
+    /// Hold back the events a silence matches for a while (every route, every family).
+    ///
+    /// From --from (default now) to --to (or for --for) no route sends an
+    /// event the silence matches: its --event globs and every --match
+    /// FIELD=GLOB. A resolution is never held back. Kept beside the
+    /// notifier's state, in force at once; `aoex ntfr send` says
+    /// `silenced by sil-<n>`. Refused: a time that is over, a silence that
+    /// matches everything.
+    Silence(crate::hush::AddSilence),
+    /// Add a person's own contact rule: which channels, from which severity, after how long.
+    ///
+    /// With rules, a rota's escalation level tells the person through the
+    /// rules whose --min-severity the event reaches: those without --after
+    /// at once, the others by `aoex ntfr escalate notices` once --after has
+    /// passed while nobody acknowledged. Kept beside the notifier's state
+    /// (the person's rules of the file stay). Refused: a person or a
+    /// channel the configuration does not have.
+    #[command(name = "contact-rule")]
+    ContactRule(crate::contact_cmd::AddRule),
+    /// Give a person quiet hours: below --min-severity nothing reaches the person then.
+    ///
+    /// From --from to --to (local HH:MM of --timezone; over midnight when
+    /// --to is before --from) an event below --min-severity (default
+    /// critical) is not sent to the person; the route's own channels still
+    /// get it. Kept beside the notifier's state, replacing the file's.
+    #[command(name = "quiet-hours")]
+    QuietHours(crate::contact_cmd::AddQuiet),
 }
 
 #[derive(Subcommand)]
@@ -53,10 +80,23 @@ pub enum RemoveCmd {
         #[arg(long)]
         json: bool,
     },
+    /// Take a silence out: the events it held back are sent again.
+    Silence(crate::hush::RemoveSilence),
+    /// Take a person's kept contact rule out.
+    #[command(name = "contact-rule")]
+    ContactRule(crate::contact_cmd::RemoveRule),
+    /// End a person's kept quiet hours.
+    #[command(name = "quiet-hours")]
+    QuietHours(crate::contact_cmd::RemoveQuiet),
 }
 
 pub fn add(path: &Path, cmd: AddCmd, caller: impl FnOnce() -> String) -> Result<ExitCode, String> {
-    let AddCmd::Override { rota, member, from, to, comment, by, json } = cmd;
+    let (rota, member, from, to, comment, by, json) = match cmd {
+        AddCmd::Override { rota, member, from, to, comment, by, json } => (rota, member, from, to, comment, by, json),
+        AddCmd::Silence(a) => return crate::hush::add(a, caller),
+        AddCmd::ContactRule(a) => return crate::contact_cmd::add_rule(path, a, caller),
+        AddCmd::QuietHours(a) => return crate::contact_cmd::add_quiet(path, a),
+    };
     let cfg = crate::load(path)?;
     let by = by.filter(|b| !b.trim().is_empty()).unwrap_or_else(caller);
     let s = standins::add(&cfg, &standins::path(), Standin { id: String::new(), rota, member, from, to, by, at: ntfr_lib::now_rfc3339(), comment }, chrono::Utc::now())?;
@@ -69,7 +109,12 @@ pub fn add(path: &Path, cmd: AddCmd, caller: impl FnOnce() -> String) -> Result<
 }
 
 pub fn remove(cmd: RemoveCmd) -> Result<ExitCode, String> {
-    let RemoveCmd::Override { id, json } = cmd;
+    let (id, json) = match cmd {
+        RemoveCmd::Override { id, json } => (id, json),
+        RemoveCmd::Silence(r) => return crate::hush::remove(r),
+        RemoveCmd::ContactRule(r) => return crate::contact_cmd::remove_rule(r),
+        RemoveCmd::QuietHours(r) => return crate::contact_cmd::remove_quiet(r),
+    };
     let s = standins::remove(&standins::path(), &id)?;
     if json {
         println!("{}", json!({ "removed": s }));
@@ -118,7 +163,7 @@ mod tests {
         let k = Standin { id: "ovr-3".into(), rota: "ops".into(), member: "bob".into(), from: "2026-12-28T00:00".into(), to: "2026-12-29T00:00".into(), by: "alice".into(), at: String::new(), comment: String::new() };
         // as read: the kept one stands before the file's
         cfg.rota.get_mut("ops").unwrap().overrides.insert(0, ntfr_lib::rota::Override { member: "bob".into(), from: k.from.clone(), to: k.to.clone() });
-        let got = rows(&cfg, &[k.clone()], None);
+        let got = rows(&cfg, std::slice::from_ref(&k), None);
         assert_eq!(got.iter().map(|r| (r["id"].as_str(), r["from"].as_str().unwrap())).collect::<Vec<_>>(), [(Some("ovr-3"), "2026-12-28T00:00"), (None, "2026-12-24T00:00")]);
         assert!(rows(&cfg, &[k], Some("net")).is_empty());
     }

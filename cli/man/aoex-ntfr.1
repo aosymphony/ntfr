@@ -46,14 +46,23 @@ List: tickets (the open tickets in the service desks)
 aoex\-ntfr\-sync(1)
 Sync: tickets (read back what a service desk made of the open alerts), acknowledgements (read back from PagerDuty, Opsgenie, Splunk On\-Call, Alertmanager)
 .TP
+aoex\-ntfr\-receive(1)
+Receive: alerts (a third party\*(Aqs alerts from a file or stdin, into the routes)
+.TP
+aoex\-ntfr\-serve(1)
+Run the listener for alert intake and acknowledge links (switched on only on the USER\*(Aqs decision)
+.TP
+aoex\-ntfr\-deliver(1)
+Deliver: digests (the gathered events of a digest or group route, as one message each)
+.TP
 aoex\-ntfr\-add(1)
-Add: override (a stand\-in in an on\-call rota for a while)
+Add: override (a stand\-in in an on\-call rota for a while), silence (events held back for a while)
 .TP
 aoex\-ntfr\-remove(1)
-Remove: override (a stand\-in taken out of its rota)
+Remove: override (a stand\-in taken out of its rota), silence (taken out: its events are sent again)
 .TP
 aoex\-ntfr\-acknowledge(1)
-Acknowledge: notice (stop the escalation of a notification)
+Acknowledge: notice (stop the escalation of a notification), link (a signed acknowledge link)
 .TP
 aoex\-ntfr\-escalate(1)
 Escalate: notices (tell the next level of the notices nobody acknowledged)

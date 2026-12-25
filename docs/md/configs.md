@@ -51,14 +51,18 @@ ntfr reads no `AO_NTFR_*` variable.
 | throttles and open alerts (incident ids, the opening severity, a ServiceNow ticket's number and state) | `$AO_DATA/state/ntfr/notify-state.json` |
 | the channels' failures in a row, the notices under an escalation policy (kept a week after their resolution) | the state file |
 | the delivery log: one JSON line per delivery, one file per UTC day | `$AO_DATA/state/ntfr/deliveries/deliveries-YYYY-MM-DD.jsonl` |
+| the digests and groups gathering, the open alerts inhibition reads | the state file |
+| the stand-ins, silences and contact rules kept by command | `overrides.json`, `silences.json`, `contact-rules.json`, next to the state file |
 | the lock that serialises writers | `notify-state.lock`, next to the state file |
 | parameter policies | `$AO_DATA/ntfr/policies/` ([`policies.md`](policies.md)) |
 
 ## Install
 
 - `specs/deploy/host/repo.conf`: `BINS="aoex-ntfr"`, `INSTALL_STEPS="bin man specs docs"`, `CLASS=substrate`.
-- No unit and no daemon: every `send` is its own process.
-- The families start it as an optional spawn (ao-ao `specs/deploy/spawn-optional.yaml`).
+- No daemon runs: every `send` is its own process.
+- The listener `aoex ntfr serve` (alert intake, acknowledge links) ships its unit `specs/deploy/systemd/ao-ntfr-serve.service`, which no install installs or enables: it runs only once the USER decides so.
+- Read, never written: moni's maintenance windows (`$AO_HOME/config/moni/maintenance.yaml`, `AO_MONI_WATCH_MAINTENANCE`; `none` = none).
+- The families start it as an optional spawn (family ao `specs/deploy/spawn-optional.yaml`).
 
 ## Checking a configuration
 

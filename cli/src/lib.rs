@@ -19,7 +19,10 @@
 //!   the service desks, and their state read back (ntfr.enterprise);
 //! - `aoex ntfr show config` — where the central file and the state are.
 
+mod contact_cmd;
 mod duty;
+mod hush;
+mod inbound;
 mod people;
 
 use std::path::{Path, PathBuf};
@@ -66,17 +69,49 @@ enum Top {
         #[command(subcommand)]
         cmd: SyncCmd,
     },
-    /// Add: override (a stand-in in an on-call rota for a while).
+    /// Receive: alerts (a third party's alerts from a file or stdin, into the routes).
+    Receive {
+        #[command(subcommand)]
+        cmd: ReceiveCmd,
+    },
+    /// Run the listener for alert intake and acknowledge links (switched on only on the USER's decision).
+    ///
+    /// Answers on the loopback (default 127.0.0.1:7894; the front door
+    /// proxies to it): `POST /intake/<name>` takes a third party's alerts
+    /// (`Authorization: Bearer <the intake's key>`) into the routes, rotas
+    /// and escalation; `GET /ack?t=TOKEN` shows what a signed acknowledge
+    /// link acknowledges and its `POST` acknowledges it; `GET /healthz`.
+    /// The configuration is read again for every request. Refused: an
+    /// address that is not the loopback, a configuration with no
+    /// `[intake.<name>]` and no `[acklink]`. Not started by any install: the
+    /// unit `ao-ntfr-serve.service` is shipped, not enabled.
+    Serve {
+        /// The loopback address and port to listen on.
+        #[arg(long, value_name = "LISTEN", default_value = inbound::LISTEN)]
+        listen: String,
+        /// Stop after this many requests (a test); 0 = never.
+        #[arg(long = "max-requests", value_name = "MAX_REQUESTS", default_value_t = 0)]
+        max_requests: u64,
+        /// Write the port listened on into this file (port 0: a free one); empty = none.
+        #[arg(long = "port-file", value_name = "PORT_FILE")]
+        port_file: Option<PathBuf>,
+    },
+    /// Deliver: digests (the gathered events of a digest or group route, as one message each).
+    Deliver {
+        #[command(subcommand)]
+        cmd: hush::DeliverCmd,
+    },
+    /// Add: override (a stand-in in an on-call rota for a while), silence (events held back for a while).
     Add {
         #[command(subcommand)]
         cmd: duty::AddCmd,
     },
-    /// Remove: override (a stand-in taken out of its rota).
+    /// Remove: override (a stand-in taken out of its rota), silence (taken out: its events are sent again).
     Remove {
         #[command(subcommand)]
         cmd: duty::RemoveCmd,
     },
-    /// Acknowledge: notice (stop the escalation of a notification).
+    /// Acknowledge: notice (stop the escalation of a notification), link (a signed acknowledge link).
     Acknowledge {
         #[command(subcommand)]
         cmd: AckCmd,
@@ -140,6 +175,58 @@ enum AckCmd {
         /// A comment kept with the acknowledgement; empty = none.
         #[arg(long, value_name = "COMMENT", default_value = "")]
         comment: String,
+        /// The form of the answer: text or json.
+        #[arg(long = "output", value_name = "OUTPUT", default_value = "text", action = clap::ArgAction::Set, value_parser = crate::output_json())]
+        json: bool,
+    },
+    /// Acknowledge what a signed acknowledge link names: its escalation stops.
+    ///
+    /// The token of a link the notifier put into a message (`[acklink]`):
+    /// its signature and its time are checked, then every open notice of
+    /// its dedup key is acknowledged — by the person the link was made for,
+    /// or --by. Exit 1 when no open notice has the key, 2 when the token
+    /// does not hold.
+    Link {
+        /// The token (`t=` of the link).
+        #[arg(long, value_name = "ACK_TOKEN")]
+        token: String,
+        /// Who acknowledges; empty = the person the link names.
+        #[arg(long, value_name = "BY")]
+        by: Option<String>,
+        /// A comment kept with the acknowledgement; empty = none.
+        #[arg(long, value_name = "COMMENT", default_value = "")]
+        comment: String,
+        /// true = a DRY RUN: the token checked and the notices shown — nothing acknowledged.
+        #[arg(long = "dry-run", value_name = "DRY_RUN", num_args = 0..=1, default_missing_value = "true",
+              action = clap::ArgAction::Set, default_value_t = false)]
+        dry_run: bool,
+        /// The form of the answer: text or json.
+        #[arg(long = "output", value_name = "OUTPUT", default_value = "text", action = clap::ArgAction::Set, value_parser = crate::output_json())]
+        json: bool,
+    },
+}
+
+#[derive(Subcommand)]
+enum ReceiveCmd {
+    /// Take a third party's alerts into the routes: Alertmanager webhook, JSON, a mail.
+    ///
+    /// Reads one message of the intake's format (`[intake.<name>]`:
+    /// alertmanager | json | mail) from --file (`-` = stdin: a mail
+    /// server's pipe) and sends each event it holds where the routes of the
+    /// intake's source send it — the same routes, rotas, escalation,
+    /// silences and templates as AO's own events. Exit 1 when a delivery
+    /// failed, 2 when the message cannot be read.
+    Alerts {
+        /// The intake (`[intake.<name>]` of the configuration).
+        #[arg(long, value_name = "NOTIFY_INTAKE")]
+        intake: String,
+        /// The message; `-` = stdin.
+        #[arg(long, value_name = "FILE", default_value = "-")]
+        file: PathBuf,
+        /// true = a DRY RUN: the events read and where they would go — nothing sent, nothing kept.
+        #[arg(long = "dry-run", value_name = "DRY_RUN", num_args = 0..=1, default_missing_value = "true",
+              action = clap::ArgAction::Set, default_value_t = false)]
+        dry_run: bool,
         /// The form of the answer: text or json.
         #[arg(long = "output", value_name = "OUTPUT", default_value = "text", action = clap::ArgAction::Set, value_parser = crate::output_json())]
         json: bool,
@@ -209,6 +296,25 @@ enum ListCmd {
         rota: Option<String>,
         /// JSON instead of text.
         #[arg(long)]
+        json: bool,
+    },
+    /// The people's contact rules and quiet hours, from the file and kept by command.
+    #[command(name = "contact-rules")]
+    ContactRules {
+        /// Only this person's; empty = everyone's.
+        #[arg(long, value_name = "PERSON")]
+        person: Option<String>,
+        /// The form of the answer: text or json.
+        #[arg(long = "output", value_name = "OUTPUT", default_value = "text", action = clap::ArgAction::Set, value_parser = crate::output_json())]
+        json: bool,
+    },
+    /// The silences: what they hold back, from when to when, active, planned or ended.
+    Silences {
+        /// true = the ended ones too (kept 30 days).
+        #[arg(long, value_name = "ALL", action = clap::ArgAction::Set, default_value_t = false)]
+        all: bool,
+        /// The form of the answer: text or json.
+        #[arg(long = "output", value_name = "OUTPUT", default_value = "text", action = clap::ArgAction::Set, value_parser = crate::output_json())]
         json: bool,
     },
     /// The notices under an escalation policy: the level told, the person, acknowledged by whom.
@@ -289,6 +395,8 @@ enum SyncCmd {
 }
 
 #[derive(Subcommand)]
+// a parsed command line, built once: the size of its largest variant costs nothing
+#[allow(clippy::large_enum_variant)]
 enum NotifyCmd {
     /// Send a notification: where the effective routes of its family send
     /// its event, or to the named channels. Exit 1 when a delivery failed.
@@ -492,6 +600,12 @@ fn run(cli: Cli) -> Result<ExitCode, String> {
         Top::List { cmd: ListCmd::Deliveries { channel, failed, since, limit, json } } => list_deliveries(channel.as_deref(), failed, &since, limit, json),
         Top::List { cmd: ListCmd::FailingChannels { json } } => failing_channels(json),
         Top::List { cmd: ListCmd::Notices { all, json } } => list_notices(all, json),
+        Top::List { cmd: ListCmd::Silences { all, json } } => hush::list(all, json),
+        Top::Deliver { cmd } => hush::deliver(&path, cmd),
+        Top::List { cmd: ListCmd::ContactRules { person, json } } => contact_cmd::list(&path, person.as_deref(), json),
+        Top::Receive { cmd: ReceiveCmd::Alerts { intake, file, dry_run, json } } => inbound::receive(&path, &intake, &file, dry_run, json),
+        Top::Serve { listen, max_requests, port_file } => inbound::serve(&path, &listen, max_requests, port_file),
+        Top::Acknowledge { cmd: AckCmd::Link { token, by, comment, dry_run, json } } => inbound::ack_link(&path, &token, by.as_deref(), &comment, dry_run, json),
         Top::Show { cmd: ShowCmd::OnCall { rota, at, json } } => on_call(&path, rota.as_deref(), at.as_deref(), json),
         Top::Add { cmd } => duty::add(&path, cmd, caller),
         Top::Remove { cmd } => duty::remove(cmd),
@@ -582,8 +696,17 @@ fn run(cli: Cli) -> Result<ExitCode, String> {
             // THE DRY RUN: rendered, routed, nothing sent
             if dry_run {
                 let cfg = Config::read(&path)?.unwrap_or_default();
+                // the template each channel's route names (the message templates)
+                let mut by: std::collections::BTreeMap<String, String> = std::collections::BTreeMap::new();
                 let decisions = if channels.is_empty() && !adhoc {
-                    Effective::load(&cfg, &ev.source, ev.fields.get("family").map(String::as_str))?.preview(&ev, chrono::Utc::now())
+                    let eff = Effective::load(&cfg, &ev.source, ev.fields.get("family").map(String::as_str))?;
+                    let ds = eff.preview(&ev, chrono::Utc::now());
+                    for er in eff.routes().iter().filter(|r| r.route.template.is_some()) {
+                        for c in ds.iter().filter(|d| d.route == er.label()).flat_map(|d| d.channels.iter()) {
+                            by.entry(c.clone()).or_insert_with(|| er.route.template.clone().unwrap_or_default());
+                        }
+                    }
+                    ds
                 } else {
                     Vec::new()
                 };
@@ -599,8 +722,18 @@ fn run(cli: Cli) -> Result<ExitCode, String> {
                         _ => None,
                     })
                     .collect();
+                // what each channel would get: the title and text after its template
+                let rendered: serde_json::Map<String, Value> = to
+                    .iter()
+                    .filter_map(|n| {
+                        let (name, _) = ntfr_lib::template::chosen(&cfg, n, by.get(n).map(String::as_str))?;
+                        let (e, why) = ntfr_lib::template::apply(&cfg, &ev, n, by.get(n).map(String::as_str));
+                        Some((n.clone(), json!({ "template": name, "title": e.title, "text": e.text, "problem": why })))
+                    })
+                    .collect();
                 let doc = json!({
                     "dry_run": true,
+                    "rendered": rendered,
                     "event": ev.name(), "title": ev.title, "text": ev.text, "severity": severity,
                     "action": ev.action.word(), "dedup_key": ev.dedup_key(), "fields": ev.fields, "labels": ev.labels,
                     "decisions": decisions_json(&decisions),
@@ -619,6 +752,12 @@ fn run(cli: Cli) -> Result<ExitCode, String> {
                     for (n, p) in &payloads {
                         println!("  {n}: {} {}", p["method"].as_str().unwrap_or(""), p["url"].as_str().unwrap_or(""));
                         println!("    {}", p["body"]);
+                    }
+                    for (n, r) in &rendered {
+                        println!("  {n} (template {}): {}", r["template"].as_str().unwrap_or(""), r["title"].as_str().unwrap_or(""));
+                        for l in r["text"].as_str().unwrap_or("").lines() {
+                            println!("    {l}");
+                        }
                     }
                     for u in &unknown {
                         println!("  PROBLEM: no channel `{u}` in {}", path.display());
@@ -1264,8 +1403,8 @@ mod tests {
     fn list_notices_says_the_level_who_was_told_and_who_acknowledged() {
         use ntfr_lib::rota::{Ack, Notice, Told};
         let mut n = Notice { policy: "ops".into(), dedup_key: "moni.problem:disk/h1".into(), event: json!({ "event": "moni.problem.opened", "title": "disk full" }), opened: 0, ..Default::default() };
-        n.told.insert(0, Told { at: 60, person: Some("alice".into()), channels: vec!["sms-alice".into()] });
-        n.told.insert(1, Told { at: 120, person: None, channels: vec!["lead".into()] });
+        n.told.insert(0, Told { at: 60, person: Some("alice".into()), channels: vec!["sms-alice".into()], followups: Vec::new() });
+        n.told.insert(1, Told { at: 120, person: None, channels: vec!["lead".into()], followups: Vec::new() });
         let v = notice_json(&n);
         assert_eq!((v["policy"].as_str(), v["dedup_key"].as_str(), v["title"].as_str(), v["level"].as_u64()), (Some("ops"), Some("moni.problem:disk/h1"), Some("disk full"), Some(1)));
         assert_eq!((v["opened"].as_str(), v["told"][0]["person"].as_str(), v["told"][1]["channels"][0].as_str()), (Some("1970-01-01T00:00:00Z"), Some("alice"), Some("lead")));

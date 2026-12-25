@@ -26,9 +26,61 @@ parameters:
     global: true
 commands:
   acknowledge:
-    about: 'Acknowledge: notice (stop the escalation of a notification)'
+    about: |-
+      Acknowledge: notice (stop the escalation of a notification),
+      link (a signed acknowledge link)
     compiled: true
     commands:
+      link:
+        about: |-
+          Acknowledge what a signed acknowledge link names: its escalation
+          stops
+        about_long: |-
+          Acknowledge what a signed acknowledge link names: its escalation
+          stops.
+
+          The token of a link the notifier put into a message
+          (`[acklink]`): its signature and its time are checked, then
+          every open notice of its dedup key is acknowledged — by the
+          person the link was made for, or --by. Exit 1 when no open
+          notice has the key, 2 when the token does not hold.
+        parameters:
+          token:
+            help: |-
+              The token (`t=` of the link)
+            type: string
+            value: ACK_TOKEN
+            required: true
+          by:
+            help: |-
+              Who acknowledges; empty = the person the link names
+            type: string
+            value: BY
+          comment:
+            help: |-
+              A comment kept with the acknowledgement; empty = none
+            type: string
+            value: COMMENT
+            default: ''
+          dry-run:
+            help: |-
+              true = a DRY RUN: the token checked and the notices
+              shown — nothing acknowledged
+            type: enum
+            value: DRY_RUN
+            default: 'false'
+            possible_values:
+            - 'true'
+            - 'false'
+          output:
+            help: |-
+              The form of the answer: text or json
+            type: enum
+            value: OUTPUT
+            default: text
+            possible_values:
+            - text
+            - json
       notice:
         about: |-
           Acknowledge the open notices of a dedup key: their escalation
@@ -69,9 +121,75 @@ commands:
             - text
             - json
   add:
-    about: 'Add: override (a stand-in in an on-call rota for a while)'
+    about: |-
+      Add: override (a stand-in in an on-call rota for a while),
+      silence (events held back for a while)
     compiled: true
     commands:
+      contact-rule:
+        about: |-
+          Add a person's own contact rule: which channels, from which
+          severity, after how long
+        about_long: |-
+          Add a person's own contact rule: which channels, from which
+          severity, after how long.
+
+          With rules, a rota's escalation level tells the person through
+          the rules whose --min-severity the event reaches: those without
+          --after at once, the others by `aoex ntfr escalate notices` once
+          --after has passed while nobody acknowledged. Kept beside the
+          notifier's state (the person's rules of the file stay). Refused:
+          a person or a channel the configuration does not have.
+        parameters:
+          person:
+            help: |-
+              The person (a `[person.<name>]` of the configuration)
+            type: string
+            value: PERSON
+            required: true
+          channel:
+            help: |-
+              A channel the rule tells. Repeatable
+            type: string
+            value: NOTIFY_CHANNEL
+            required: true
+            repeatable: true
+          min-severity:
+            help: |-
+              From this severity on: info | warning | error | critical
+            type: string
+            value: NOTIFY_SEVERITY
+            default: info
+          after:
+            help: |-
+              Told this long after the person's level, while nobody
+              acknowledged (`5m`); empty = at once
+            type: string
+            value: AFTER
+          by:
+            help: |-
+              Who keeps it; empty = the calling account
+            type: string
+            value: BY
+          dry-run:
+            help: |-
+              true = a DRY RUN: the rule checked and shown — nothing
+              kept
+            type: enum
+            value: DRY_RUN
+            default: 'false'
+            possible_values:
+            - 'true'
+            - 'false'
+          output:
+            help: |-
+              The form of the answer: text or json
+            type: enum
+            value: OUTPUT
+            default: text
+            possible_values:
+            - text
+            - json
       override:
         about: Put a stand-in into an on-call rota for a while
         about_long: |-
@@ -126,6 +244,145 @@ commands:
             possible_values:
             - 'true'
             - 'false'
+      quiet-hours:
+        about: |-
+          Give a person quiet hours: below --min-severity nothing reaches
+          the person then
+        about_long: |-
+          Give a person quiet hours: below --min-severity nothing reaches
+          the person then.
+
+          From --from to --to (local HH:MM of --timezone; over midnight
+          when --to is before --from) an event below --min-severity
+          (default critical) is not sent to the person; the route's own
+          channels still get it. Kept beside the notifier's state,
+          replacing the file's.
+        parameters:
+          person:
+            help: |-
+              The person (a `[person.<name>]` of the configuration)
+            type: string
+            value: PERSON
+            required: true
+          from:
+            help: |-
+              The start, local HH:MM
+            type: string
+            value: QUIET_FROM
+            required: true
+          to:
+            help: |-
+              The end, local HH:MM (before the start: over midnight)
+            type: string
+            value: QUIET_TO
+            required: true
+          timezone:
+            help: |-
+              The time zone (IANA); empty = UTC
+            type: string
+            value: TIMEZONE
+          min-severity:
+            help: |-
+              What still comes through: info | warning | error |
+              critical
+            type: string
+            value: NOTIFY_SEVERITY
+            default: critical
+          dry-run:
+            help: |-
+              true = a DRY RUN: the quiet hours checked and shown —
+              nothing kept
+            type: enum
+            value: DRY_RUN
+            default: 'false'
+            possible_values:
+            - 'true'
+            - 'false'
+          output:
+            help: |-
+              The form of the answer: text or json
+            type: enum
+            value: OUTPUT
+            default: text
+            possible_values:
+            - text
+            - json
+      silence:
+        about: |-
+          Hold back the events a silence matches for a while (every route,
+          every family)
+        about_long: |-
+          Hold back the events a silence matches for a while (every route,
+          every family).
+
+          From --from (default now) to --to (or for --for) no route sends
+          an event the silence matches: its --event globs and every
+          --match FIELD=GLOB. A resolution is never held back. Kept beside
+          the notifier's state, in force at once; `aoex ntfr send` says
+          `silenced by sil-<n>`. Refused: a time that is over, a silence
+          that matches everything.
+        parameters:
+          event:
+            help: |-
+              An event glob it holds back (`moni.problem.*`,
+              `run.failed`). Repeatable; none = every event its
+              --match takes
+            type: string
+            value: NOTIFY_EVENT
+            repeatable: true
+          match:
+            help: |-
+              FIELD=GLOB: a field of the event that must match
+              (`asset=db*`). Repeatable; every one must match
+            type: string
+            value: SILENCE_MATCH
+            repeatable: true
+          from:
+            help: |-
+              The start (RFC 3339); empty = now
+            type: string
+            value: SILENCE_FROM
+          to:
+            help: |-
+              The end (RFC 3339); or give --for
+            type: string
+            value: SILENCE_TO
+          for:
+            help: |-
+              How long from the start (`30m`, `2h`, `1d`); or give
+              --to
+            type: string
+            value: SILENCE_FOR
+          comment:
+            help: |-
+              Why; empty = none
+            type: string
+            value: COMMENT
+            default: ''
+          by:
+            help: |-
+              Who puts it in; empty = the calling account
+            type: string
+            value: BY
+          dry-run:
+            help: |-
+              true = a DRY RUN: the silence checked and shown —
+              nothing kept
+            type: enum
+            value: DRY_RUN
+            default: 'false'
+            possible_values:
+            - 'true'
+            - 'false'
+          output:
+            help: |-
+              The form of the answer: text or json
+            type: enum
+            value: OUTPUT
+            default: text
+            possible_values:
+            - text
+            - json
   channels:
     about: List the configured channels, calendars and default routes
     about_long: |-
@@ -187,6 +444,46 @@ commands:
             possible_values:
             - 'true'
             - 'false'
+  deliver:
+    about: |-
+      Deliver: digests (the gathered events of a digest or group
+      route, as one message each)
+    compiled: true
+    commands:
+      digests:
+        about: |-
+          Send every digest and group whose window is over, as one message
+          each
+        about_long: |-
+          Send every digest and group whose window is over, as one message
+          each.
+
+          A route with `digest` or `group_by` gathers its events in the
+          notifier's state; this sends each gathering whose window is over
+          as ONE message to the route's channels (how many events, the
+          list, the highest severity) and forgets it — one whose every
+          delivery failed is kept and tried again. Run it on a schedule
+          (every minute). Exit 1 when a digest could not be delivered.
+        parameters:
+          dry-run:
+            help: |-
+              true = a DRY RUN: the digests due are shown — nothing
+              sent, nothing forgotten
+            type: enum
+            value: DRY_RUN
+            default: 'false'
+            possible_values:
+            - 'true'
+            - 'false'
+          output:
+            help: |-
+              The form of the answer: text or json
+            type: enum
+            value: OUTPUT
+            default: text
+            possible_values:
+            - text
+            - json
   escalate:
     about: |-
       Escalate: notices (tell the next level of the notices nobody
@@ -278,6 +575,25 @@ commands:
     about: 'List: tickets (the open tickets in the service desks)'
     compiled: true
     commands:
+      contact-rules:
+        about: |-
+          The people's contact rules and quiet hours, from the file and
+          kept by command
+        parameters:
+          person:
+            help: |-
+              Only this person's; empty = everyone's
+            type: string
+            value: PERSON
+          output:
+            help: |-
+              The form of the answer: text or json
+            type: enum
+            value: OUTPUT
+            default: text
+            possible_values:
+            - text
+            - json
       deliveries:
         about: |-
           The delivery log: one line per delivery — when, the event, the
@@ -390,6 +706,29 @@ commands:
             possible_values:
             - 'true'
             - 'false'
+      silences:
+        about: |-
+          The silences: what they hold back, from when to when, active,
+          planned or ended
+        parameters:
+          all:
+            help: |-
+              true = the ended ones too (kept 30 days)
+            type: enum
+            value: ALL
+            default: 'false'
+            possible_values:
+            - 'true'
+            - 'false'
+          output:
+            help: |-
+              The form of the answer: text or json
+            type: enum
+            value: OUTPUT
+            default: text
+            possible_values:
+            - text
+            - json
       tickets:
         about: |-
           The open tickets: which alert has which ticket in which service
@@ -415,10 +754,91 @@ commands:
             possible_values:
             - text
             - json
-  remove:
-    about: 'Remove: override (a stand-in taken out of its rota)'
+  receive:
+    about: |-
+      Receive: alerts (a third party's alerts from a file or stdin,
+      into the routes)
     compiled: true
     commands:
+      alerts:
+        about: |-
+          Take a third party's alerts into the routes: Alertmanager
+          webhook, JSON, a mail
+        about_long: |-
+          Take a third party's alerts into the routes: Alertmanager
+          webhook, JSON, a mail.
+
+          Reads one message of the intake's format (`[intake.<name>]`:
+          alertmanager | json | mail) from --file (`-` = stdin: a mail
+          server's pipe) and sends each event it holds where the routes of
+          the intake's source send it — the same routes, rotas,
+          escalation, silences and templates as AO's own events. Exit 1
+          when a delivery failed, 2 when the message cannot be read.
+        parameters:
+          intake:
+            help: |-
+              The intake (`[intake.<name>]` of the configuration)
+            type: string
+            value: NOTIFY_INTAKE
+            required: true
+          file:
+            help: |-
+              The message; `-` = stdin
+            type: path
+            value: FILE
+            default: '-'
+          dry-run:
+            help: |-
+              true = a DRY RUN: the events read and where they would
+              go — nothing sent, nothing kept
+            type: enum
+            value: DRY_RUN
+            default: 'false'
+            possible_values:
+            - 'true'
+            - 'false'
+          output:
+            help: |-
+              The form of the answer: text or json
+            type: enum
+            value: OUTPUT
+            default: text
+            possible_values:
+            - text
+            - json
+  remove:
+    about: |-
+      Remove: override (a stand-in taken out of its rota), silence
+      (taken out: its events are sent again)
+    compiled: true
+    commands:
+      contact-rule:
+        about: Take a person's kept contact rule out
+        parameters:
+          id:
+            help: |-
+              The rule's id (`aoex ntfr list contact-rules`)
+            type: string
+            value: CONTACT_RULE_ID
+            required: true
+          dry-run:
+            help: |-
+              true = a DRY RUN: the rule shown — nothing removed
+            type: enum
+            value: DRY_RUN
+            default: 'false'
+            possible_values:
+            - 'true'
+            - 'false'
+          output:
+            help: |-
+              The form of the answer: text or json
+            type: enum
+            value: OUTPUT
+            default: text
+            possible_values:
+            - text
+            - json
       override:
         about: 'Take a stand-in out of its rota: the turns are in force again'
         parameters:
@@ -435,6 +855,61 @@ commands:
             possible_values:
             - 'true'
             - 'false'
+      quiet-hours:
+        about: End a person's kept quiet hours
+        parameters:
+          person:
+            help: |-
+              The person whose kept quiet hours end (those of the file
+              are removed there)
+            type: string
+            value: PERSON
+            required: true
+          dry-run:
+            help: |-
+              true = a DRY RUN: shown — nothing removed
+            type: enum
+            value: DRY_RUN
+            default: 'false'
+            possible_values:
+            - 'true'
+            - 'false'
+          output:
+            help: |-
+              The form of the answer: text or json
+            type: enum
+            value: OUTPUT
+            default: text
+            possible_values:
+            - text
+            - json
+      silence:
+        about: 'Take a silence out: the events it held back are sent again'
+        parameters:
+          id:
+            help: |-
+              The silence's id (`aoex ntfr list silences`)
+            type: string
+            value: SILENCE_ID
+            required: true
+          dry-run:
+            help: |-
+              true = a DRY RUN: the silence shown — nothing removed
+            type: enum
+            value: DRY_RUN
+            default: 'false'
+            possible_values:
+            - 'true'
+            - 'false'
+          output:
+            help: |-
+              The form of the answer: text or json
+            type: enum
+            value: OUTPUT
+            default: text
+            possible_values:
+            - text
+            - json
   routes:
     about: Show the notification routes in force for a family
     about_long: |-
@@ -630,6 +1105,43 @@ commands:
         possible_values:
         - 'true'
         - 'false'
+  serve:
+    about: |-
+      Run the listener for alert intake and acknowledge links
+      (switched on only on the USER's decision)
+    about_long: |-
+      Run the listener for alert intake and acknowledge links
+      (switched on only on the USER's decision).
+
+      Answers on the loopback (default 127.0.0.1:7894; the front door
+      proxies to it): `POST /intake/<name>` takes a third party's
+      alerts (`Authorization: Bearer <the intake's key>`) into the
+      routes, rotas and escalation; `GET /ack?t=TOKEN` shows what a
+      signed acknowledge link acknowledges and its `POST` acknowledges
+      it; `GET /healthz`. The configuration is read again for every
+      request. Refused: an address that is not the loopback, a
+      configuration with no `[intake.<name>]` and no `[acklink]`. Not
+      started by any install: the unit `ao-ntfr-serve.service` is
+      shipped, not enabled.
+    parameters:
+      listen:
+        help: |-
+          The loopback address and port to listen on
+        type: string
+        value: LISTEN
+        default: 127.0.0.1:7894
+      max-requests:
+        help: |-
+          Stop after this many requests (a test); 0 = never
+        type: uint
+        value: MAX_REQUESTS
+        default: '0'
+      port-file:
+        help: |-
+          Write the port listened on into this file (port 0: a
+          free one); empty = none
+        type: path
+        value: PORT_FILE
   set:
     about: Set a parameter policy (`set policy`)
     compiled: true
@@ -663,13 +1175,25 @@ commands:
             - list deliveries
             - list failing-channels
             - list overrides
+            - list contact-rules
+            - list silences
             - list notices
             - list tickets
             - sync tickets
             - sync acknowledgements
+            - receive alerts
+            - serve
+            - deliver digests
             - add override
+            - add silence
+            - add contact-rule
+            - add quiet-hours
             - remove override
+            - remove silence
+            - remove contact-rule
+            - remove quiet-hours
             - acknowledge notice
+            - acknowledge link
             - escalate notices
           name:
             help: |-
@@ -702,6 +1226,15 @@ commands:
             type: string
             value: DESCRIPTION
         by_command:
+          acknowledge link:
+            about: |-
+              Acknowledge what a signed acknowledge link names: its escalation
+              stops
+            parameters:
+            - token
+            - by
+            - comment
+            - output
           acknowledge notice:
             about: |-
               Acknowledge the open notices of a dedup key: their escalation
@@ -710,6 +1243,17 @@ commands:
             - dedup-key
             - by
             - comment
+            - output
+          add contact-rule:
+            about: |-
+              Add a person's own contact rule: which channels, from which
+              severity, after how long
+            parameters:
+            - person
+            - channel
+            - min-severity
+            - after
+            - by
             - output
           add override:
             about: Put a stand-in into an on-call rota for a while
@@ -721,8 +1265,38 @@ commands:
             - comment
             - by
             - json
+          add quiet-hours:
+            about: |-
+              Give a person quiet hours: below --min-severity nothing reaches
+              the person then
+            parameters:
+            - person
+            - from
+            - to
+            - timezone
+            - min-severity
+            - output
+          add silence:
+            about: |-
+              Hold back the events a silence matches for a while (every route,
+              every family)
+            parameters:
+            - event
+            - match
+            - from
+            - to
+            - for
+            - comment
+            - by
+            - output
           channels:
             about: List the configured channels, calendars and default routes
+            parameters:
+            - output
+          deliver digests:
+            about: |-
+              Send every digest and group whose window is over, as one message
+              each
             parameters:
             - output
           escalate notices:
@@ -735,6 +1309,13 @@ commands:
               The standard events a route names without a family, and the
               kinds the families raise for each
             parameters:
+            - output
+          list contact-rules:
+            about: |-
+              The people's contact rules and quiet hours, from the file and
+              kept by command
+            parameters:
+            - person
             - output
           list deliveries:
             about: |-
@@ -766,6 +1347,13 @@ commands:
             parameters:
             - rota
             - json
+          list silences:
+            about: |-
+              The silences: what they hold back, from when to when, active,
+              planned or ended
+            parameters:
+            - all
+            - output
           list tickets:
             about: |-
               The open tickets: which alert has which ticket in which service
@@ -773,12 +1361,35 @@ commands:
             parameters:
             - channel
             - output
+          receive alerts:
+            about: |-
+              Take a third party's alerts into the routes: Alertmanager
+              webhook, JSON, a mail
+            parameters:
+            - intake
+            - file
+            - output
+          remove contact-rule:
+            about: Take a person's kept contact rule out
+            parameters:
+            - id
+            - output
           remove override:
             about: |-
               Take a stand-in out of its rota: the turns are in force again
             parameters:
             - id
             - json
+          remove quiet-hours:
+            about: End a person's kept quiet hours
+            parameters:
+            - person
+            - output
+          remove silence:
+            about: 'Take a silence out: the events it held back are sent again'
+            parameters:
+            - id
+            - output
           routes:
             about: Show the notification routes in force for a family
             parameters:
@@ -811,6 +1422,14 @@ commands:
             - mail-to
             - mail-via
             - output
+          serve:
+            about: |-
+              Run the listener for alert intake and acknowledge links
+              (switched on only on the USER's decision)
+            parameters:
+            - listen
+            - max-requests
+            - port-file
           show config:
             about: Where the central file and the state file are read from
             parameters:

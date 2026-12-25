@@ -1,0 +1,50 @@
+.ie \n(.g .ds Aq \(aq
+.el .ds Aq '
+.TH aoex-ntfr-acknowledge-link 1  "aoex-ntfr-acknowledge-link " 
+.SH NAME
+aoex\-ntfr\-acknowledge\-link \- Acknowledge what a signed acknowledge link names: its escalation stops
+.SH SYNOPSIS
+\fBaoex\-ntfr\-acknowledge\-link\fR <\fB\-\-token\fR> [\fB\-\-by\fR] [\fB\-\-comment\fR] [\fB\-\-dry\-run\fR] [\fB\-\-output\fR] [\fB\-h\fR|\fB\-\-help\fR] 
+.SH DESCRIPTION
+Acknowledge what a signed acknowledge link names: its escalation stops.
+.PP
+The token of a link the notifier put into a message (`[acklink]`): its signature and its time are checked, then every open notice of its dedup key is acknowledged — by the person the link was made for, or \-\-by. Exit 1 when no open notice has the key, 2 when the token does not hold.
+.SH OPTIONS
+.TP
+\fB\-\-token\fR \fI<ACK_TOKEN>\fR
+The token (`t=` of the link)
+.TP
+\fB\-\-by\fR \fI<BY>\fR
+Who acknowledges; empty = the person the link names
+.TP
+\fB\-\-comment\fR \fI<COMMENT>\fR [default: ]
+A comment kept with the acknowledgement; empty = none
+.TP
+\fB\-\-dry\-run\fR [\fI<DRY_RUN>\fR] [default: false]
+true = a DRY RUN: the token checked and the notices shown — nothing acknowledged
+.br
+
+.br
+\fIPossible values:\fR
+.RS 14
+.IP \(bu 2
+true
+.IP \(bu 2
+false
+.RE
+.TP
+\fB\-\-output\fR \fI<OUTPUT>\fR [default: text]
+The form of the answer: text or json
+.br
+
+.br
+\fIPossible values:\fR
+.RS 14
+.IP \(bu 2
+text
+.IP \(bu 2
+json
+.RE
+.TP
+\fB\-h\fR, \fB\-\-help\fR
+Print help (see a summary with \*(Aq\-h\*(Aq)

@@ -1,0 +1,24 @@
+.ie \n(.g .ds Aq \(aq
+.el .ds Aq '
+.TH aoex-ntfr-serve 1  "aoex-ntfr-serve " 
+.SH NAME
+aoex\-ntfr\-serve \- Run the listener for alert intake and acknowledge links (switched on only on the USER\*(Aqs decision)
+.SH SYNOPSIS
+\fBaoex\-ntfr\-serve\fR [\fB\-\-listen\fR] [\fB\-\-max\-requests\fR] [\fB\-\-port\-file\fR] [\fB\-h\fR|\fB\-\-help\fR] 
+.SH DESCRIPTION
+Run the listener for alert intake and acknowledge links (switched on only on the USER\*(Aqs decision).
+.PP
+Answers on the loopback (default 127.0.0.1:7894; the front door proxies to it): `POST /intake/<name>` takes a third party\*(Aqs alerts (`Authorization: Bearer <the intake\*(Aqs key>`) into the routes, rotas and escalation; `GET /ack?t=TOKEN` shows what a signed acknowledge link acknowledges and its `POST` acknowledges it; `GET /healthz`. The configuration is read again for every request. Refused: an address that is not the loopback, a configuration with no `[intake.<name>]` and no `[acklink]`. Not started by any install: the unit `ao\-ntfr\-serve.service` is shipped, not enabled.
+.SH OPTIONS
+.TP
+\fB\-\-listen\fR \fI<LISTEN>\fR [default: 127.0.0.1:7894]
+The loopback address and port to listen on
+.TP
+\fB\-\-max\-requests\fR \fI<MAX_REQUESTS>\fR [default: 0]
+Stop after this many requests (a test); 0 = never
+.TP
+\fB\-\-port\-file\fR \fI<PORT_FILE>\fR
+Write the port listened on into this file (port 0: a free one); empty = none
+.TP
+\fB\-h\fR, \fB\-\-help\fR
+Print help (see a summary with \*(Aq\-h\*(Aq)

@@ -59,10 +59,14 @@ use std::path::{Path, PathBuf};
 use serde::Deserialize;
 use serde_json::{json, Value};
 
+pub mod acklink;
 pub mod channels;
+pub mod contact;
 mod chat;
 pub mod desk;
+pub mod digest;
 pub mod http;
+pub mod intake;
 mod held;
 pub mod log;
 mod oncall;
@@ -73,9 +77,11 @@ mod push;
 pub mod rota;
 pub mod renamed_families;
 pub mod routes;
+pub mod silence;
 mod smtp;
 pub mod state;
 mod syslog;
+pub mod template;
 
 pub use channels::{send, send_with, Channel, Chat, Flavor, Pagerduty, Smtp, Tls, Webhook, PAGERDUTY_URL};
 pub use chat::chat_payload;
@@ -404,6 +410,24 @@ pub struct Config {
     /// the escalation policies a route names
     #[serde(default)]
     pub escalation: BTreeMap<String, rota::Escalation>,
+    /// the message templates ([`template`])
+    #[serde(default)]
+    pub template: BTreeMap<String, template::Template>,
+    /// the intakes of third-party alerts ([`intake`])
+    #[serde(default)]
+    pub intake: BTreeMap<String, intake::Intake>,
+    /// the signed acknowledge links ([`acklink`])
+    #[serde(default)]
+    pub acklink: Option<acklink::AckLink>,
+    /// the inhibition rules ([`silence`])
+    #[serde(default)]
+    pub inhibit: Vec<silence::Inhibit>,
+    /// the silences kept by command ([`silence`]), read with the file
+    #[serde(skip)]
+    pub silences: Vec<silence::Silence>,
+    /// moni's maintenance windows ([`silence`]), read with the file
+    #[serde(skip)]
+    pub maintenance: Vec<silence::Window>,
     /// the file it was read from
     #[serde(skip)]
     pub path: Option<PathBuf>,
@@ -493,6 +517,13 @@ impl Config {
         let mut c = Self::parse(&text).map_err(|e| format!("{}: {e}", path.display()))?;
         c.path = Some(path.to_path_buf());
         standins::apply(&mut c);
+        contact::apply(&mut c);
+        // what holds a notification back: the silences, moni's maintenance windows
+        match silence::load(&silence::path()) {
+            Ok(s) => c.silences = s,
+            Err(e) => eprintln!("the silences are not in force: {e}"),
+        }
+        c.maintenance = silence::maintenance_file().map(|p| silence::load_windows(&p)).unwrap_or_default();
         Ok(Some(c))
     }
 
@@ -512,12 +543,30 @@ impl Config {
         }
         for (name, p) in &self.person {
             out.extend(p.channels.iter().filter(|c| !self.channel.contains_key(*c)).map(|c| format!("person {name}: no channel `{c}`")));
+            for (i, r) in p.rules.iter().enumerate() {
+                out.extend(r.problems(self).into_iter().map(|x| format!("person {name}: rule #{}: {x}", i + 1)));
+            }
+            if let Some(q) = &p.quiet {
+                out.extend(q.problems().into_iter().map(|x| format!("person {name}: quiet: {x}")));
+            }
         }
         for (name, r) in &self.rota {
             out.extend(r.problems(&self.person).into_iter().map(|p| format!("rota {name}: {p}")));
         }
         for (name, e) in &self.escalation {
             out.extend(e.problems(self).into_iter().map(|p| format!("escalation {name}: {p}")));
+        }
+        for (name, t) in &self.template {
+            out.extend(t.problems().into_iter().map(|p| format!("template {name}: {p}")));
+        }
+        for (name, i) in &self.intake {
+            out.extend(i.problems().into_iter().map(|p| format!("intake {name}: {p}")));
+        }
+        if let Some(a) = &self.acklink {
+            out.extend(a.problems().into_iter().map(|p| format!("acklink: {p}")));
+        }
+        for (i, r) in self.inhibit.iter().enumerate() {
+            out.extend(r.problems().into_iter().map(|p| format!("inhibit #{}: {p}", i + 1)));
         }
         out.extend(routes::route_problems(&self.route, DEFAULTS, self, true));
         out
@@ -552,12 +601,30 @@ impl Config {
     /// [`Config::deliver`] with the state a stateful destination keeps (an
     /// open icsf incident's id, the severity an alert opened with).
     pub fn deliver_with(&self, ev: &Event, channels: &[String], st: &mut State) -> Vec<Delivery> {
+        self.deliver_templated(ev, channels, st, None)
+    }
+
+    /// [`Config::deliver_with`], each channel's message worded by its
+    /// template ([`template`]): `route_template`, else its kind's.
+    pub fn deliver_templated(&self, ev: &Event, channels: &[String], st: &mut State, route_template: Option<&str>) -> Vec<Delivery> {
+        let by: BTreeMap<String, String> = route_template.map(|t| channels.iter().map(|c| (c.clone(), t.to_string())).collect()).unwrap_or_default();
+        self.deliver_by(ev, channels, st, &by)
+    }
+
+    /// [`Config::deliver_with`] with a template per channel (`by`: channel →
+    /// the template its route names; the others take their kind's).
+    pub fn deliver_by(&self, ev: &Event, channels: &[String], st: &mut State, by: &BTreeMap<String, String>) -> Vec<Delivery> {
         channels
             .iter()
             .map(|name| match self.channel.get(name) {
                 Some(c) => {
-                    let r = held::deliver(c, name, ev, st, |st| send_with(c, name, ev, st));
-                    Delivery::of(name, c.kind(), r)
+                    let (ev, why) = template::apply(self, ev, name, by.get(name).map(String::as_str));
+                    let r = held::deliver(c, name, &ev, st, |st| send_with(c, name, &ev, st));
+                    let mut d = Delivery::of(name, c.kind(), r);
+                    if let Some(w) = why {
+                        d.detail = format!("{}; {w}", d.detail);
+                    }
+                    d
                 }
                 None => Delivery { channel: name.clone(), kind: "?".into(), ok: false, detail: format!("no channel `{name}`") },
             })

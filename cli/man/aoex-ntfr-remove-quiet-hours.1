@@ -1,0 +1,42 @@
+.ie \n(.g .ds Aq \(aq
+.el .ds Aq '
+.TH aoex-ntfr-remove-quiet-hours 1  "aoex-ntfr-remove-quiet-hours " 
+.SH NAME
+aoex\-ntfr\-remove\-quiet\-hours \- End a person\*(Aqs kept quiet hours
+.SH SYNOPSIS
+\fBaoex\-ntfr\-remove\-quiet\-hours\fR <\fB\-\-person\fR> [\fB\-\-dry\-run\fR] [\fB\-\-output\fR] [\fB\-h\fR|\fB\-\-help\fR] 
+.SH DESCRIPTION
+End a person\*(Aqs kept quiet hours
+.SH OPTIONS
+.TP
+\fB\-\-person\fR \fI<PERSON>\fR
+The person whose kept quiet hours end (those of the file are removed there)
+.TP
+\fB\-\-dry\-run\fR [\fI<DRY_RUN>\fR] [default: false]
+true = a DRY RUN: shown — nothing removed
+.br
+
+.br
+\fIPossible values:\fR
+.RS 14
+.IP \(bu 2
+true
+.IP \(bu 2
+false
+.RE
+.TP
+\fB\-\-output\fR \fI<OUTPUT>\fR [default: text]
+The form of the answer: text or json
+.br
+
+.br
+\fIPossible values:\fR
+.RS 14
+.IP \(bu 2
+text
+.IP \(bu 2
+json
+.RE
+.TP
+\fB\-h\fR, \fB\-\-help\fR
+Print help
