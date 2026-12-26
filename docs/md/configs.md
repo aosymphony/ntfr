@@ -25,7 +25,9 @@ topic: configs
 | `AO_NOTIFY_CONFIG` | `$AO_HOME/config/ntfr/notify.toml` | the central file (also `--notify-config`) |
 | `AO_NOTIFY_STATE` | `$AO_DATA/state/ntfr/notify-state.json` | the state file |
 | `AO_NOTIFY_LOG` | `deliveries/` beside the state file | the directory of the delivery log |
-| `AO_NOTIFY_LOG_DAYS` | `30` | how many days of the delivery log are kept |
+| `AO_NOTIFY_LOG_DAYS` | `30` | how many days of the delivery log and of the event log are kept |
+| `AO_NOTIFY_EVENTS` | `events/` beside the state file | the directory of the event log |
+| `AO_NOTIFY_EVENT_FAMILIES` | `plnt,aspm,asrm,mntc,work,wlph` | the families whose events are kept in the event log, separated by commas; `none` = no family's |
 | `AO_NOTIFY_FAILING_AFTER` | `3` | failures in a row after which a channel KEEPS FAILING (`list failing-channels`, moni's `ntfr-channel-failing@<channel>`) |
 | `AO_NOTIFY_ROUTES_DIR` | unset | a directory of family route files, `<dir>/<family>/notify.toml`, instead of the place next to the central file (tests) |
 | `AO_HOME` | `/appl/ao` | the installation root |

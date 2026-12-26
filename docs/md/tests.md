@@ -17,7 +17,7 @@ The gate `check-command-tests` reads the same model; the rules are in [`command-
 | CLI scenarios, tier journey | `specs/test/cli/scenarios.tab` | 7 |
 | CLI scenarios, tier journey-fake | `specs/test/cli/scenarios.tab` | 7 |
 | CLI scenarios, tier single | `specs/test/cli/scenarios.tab` | 1 |
-| unit tests | `#[test]` in the crates' `src/` | 132 |
+| unit tests | `#[test]` in the crates' `src/` | 133 |
 | integration tests | `#[test]` in the crates' `tests/` | 5 |
 
 ### Rust tests per crate
@@ -27,7 +27,7 @@ The gate `check-command-tests` reads the same model; the rules are in [`command-
 | `aoex-ntfr` | 8 | 4 | 0 |
 | `aoex-ntfr-enterprise` | 1 | 0 | 0 |
 | `ntfr-dest-itsm` | 22 | 1 | 0 |
-| `ntfr-lib` | 101 | 0 | 0 |
+| `ntfr-lib` | 102 | 0 | 0 |
 
 ## 2. The commands and their tests
 
@@ -156,10 +156,10 @@ A scenario with cases names them; `exit` in the check column means only the exit
 | `send` | unit | `aoex-ntfr` `only_the_exact_enabled_account_gives_an_address` | test | only the exact enabled account gives an address |
 | `send` | unit | `ntfr-lib` `telegram_sends_html_with_the_token_by_reference_and_never_says_it` | test | telegram sends html with the token by reference and never says it |
 | `send` | unit | `ntfr-lib` `a_groups_incident_ends_with_its_last_member_only` | test | a groups incident ends with its last member only |
+| `send` | unit | `ntfr-lib` `an_event_is_kept_in_the_correlators_form_for_the_families_named_only` | test | an event is kept in the correlators form for the families named only |
 | `send` | unit | `ntfr-lib` `twilio_sends_a_form_per_number_with_basic_auth` | test | twilio sends a form per number with basic auth |
 | `send` | unit | `ntfr-lib` `a_route_mails_the_accounts_the_event_names_and_never_shows_an_address` | test | a route mails the accounts the event names and never shows an address |
-| `send` | unit | `ntfr-lib` `a_message_is_sent_once_however_often_it_is_tried` | test | a message is sent once however often it is tried |
-| `send` | unit | 5 more in `ntfr-dest-itsm`, `ntfr-lib` | test | |
+| `send` | unit | 6 more in `ntfr-dest-itsm`, `ntfr-lib` | test | |
 | `send` | integration | `icsf:moni-incident` (moni-incident) | asserted | moni problems through ntfr's icsf channel — one incident per correlated group, noted per member, resolved by the last member. |
 | `send` | integration | `ntfr-dest-itsm` `a_problem_opens_an_incident_comes_back_acknowledged_and_is_resolved` | test | a problem opens an incident comes back acknowledged and is resolved |
 | `serve` | cli | `notify-intake-acklink` | asserted | aoex ntfr — receive alerts (Alertmanager webhook, mail from stdin), the signed acknowledge link (acknowledge link, a forged token refused), the listener serve on the loopback for three requests, a person's contact rules… |

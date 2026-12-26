@@ -766,6 +766,13 @@ fn run(cli: Cli) -> Result<ExitCode, String> {
                 }
                 return Ok(if unknown.is_empty() { ExitCode::SUCCESS } else { ExitCode::from(1) });
             }
+            // THE EVENT LOG: what happened, routed to somebody or not
+            let kept = std::env::var("AO_NOTIFY_EVENT_FAMILIES").ok().filter(|f| !f.trim().is_empty()).unwrap_or_else(|| ntfr_lib::log::EVENT_FAMILIES.into());
+            if ntfr_lib::log::keeps_events(&kept, &ev.source) {
+                if let Err(e) = ntfr_lib::log::append_event(&ntfr_lib::log::events_dir_of(&ntfr_lib::state::path()), &ev, chrono::Utc::now()) {
+                    eprintln!("event log: {e}");
+                }
+            }
             // ad-hoc targets need no file; the routes and named channels do
             let mut cfg = match Config::read(&path)? {
                 Some(c) => c,

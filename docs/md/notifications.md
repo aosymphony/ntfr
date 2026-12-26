@@ -551,6 +551,11 @@ A fallback delivery names the channel it stood in for; an escalation's delivery 
 `AO_NOTIFY_LOG_DAYS` days are kept (default 30); older day files go when a new day's file is begun.
 `aoex ntfr list deliveries` shows the log (`--failed`, `--channel`, `--since`).
 
+The events of enterprise asset management (plnt, aspm, asrm, mntc, work, wlph) are kept too, whether a route took them or not: one JSON line in `events/events-YYYY-MM-DD.jsonl` beside the state file.
+A line is an event of the correlator, `{id, at, attrs}`: `aoex eamp list correlations` folds them, and `aoex crlt correlate` reads the file as it is.
+It holds the event's name, severity, title, dedup key and named facts, not its body.
+`AO_NOTIFY_EVENT_FAMILIES` names other families; the events of a family that is not named are not kept, because their facts may be meant for one person (an invitation link).
+
 A route may name `fallback = ["<channel>", …]`: when one of its deliveries fails, the notification goes to the fallback channels too, each once; the failed delivery is still reported (exit 1).
 
 The state counts each channel's failures in a row; a good delivery ends the row.
