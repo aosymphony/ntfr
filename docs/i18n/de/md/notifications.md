@@ -567,7 +567,7 @@ Die Crate `ntfr-lib` ist dieselbe Implementierung als Bibliothek; eine Familie b
 
 Das Fenster „Configuration“ jeder Familie hat einen Abschnitt *Notifications*: die wirksamen Routen der Familie (Datei und Status pro Route), ihre eigene Routendatei zum Bearbeiten (mit `routes --routes-file` geprüft, bevor sie geschrieben wird) und eine Schaltfläche *send test* (`test --family`).
 Das eigene Fenster des Benachrichtigers hat außerdem *Service desk tickets*: die offenen Tickets und den Abgleich ihres Zustands, jedes Kommando als Formular.
-Der fgui-Daemon stellt es unter `GET /api/v1/notify/routes?family=F`, `PUT /api/v1/notify/routes?family=F` und `POST /api/v1/notify/test` bereit.
+Der guip-Daemon stellt es unter `GET /api/v1/notify/routes?family=F`, `PUT /api/v1/notify/routes?family=F` und `POST /api/v1/notify/test` bereit.
 
 ## Wie es getestet wird
 
