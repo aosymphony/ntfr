@@ -653,7 +653,7 @@ ttl = "4h"                                      # how long a link works (default
 - A token whose signature does not hold, or whose time is over, acknowledges nothing.
 - `aoex ntfr acknowledge link --token T` acknowledges every open notice of the token's dedup key, by the person the link names (or `--by`); `--dry-run true` checks it and shows the notices.
 - The listener (`aoex ntfr serve`) answers the link: `GET /ack?t=…` shows a page that asks, its `POST` acknowledges — a chat's link preview never acknowledges.
-- Answering the link in the GUI daemon (`/api/v1/notify/ack`) is not built: it is a change of the GUI daemon, requested of MAIN.
+- Answering the link in the GUI daemon (`/api/v1/notify/ack`) is not built.
 
 ## Alert intake: third-party alerts into the routes
 
@@ -732,7 +732,7 @@ Through the command: `aoex ntfr send --output json --event … --title … [--se
 A `--label` is a field that also identifies the alert — an Alertmanager label of its own, the same on the trigger and its resolution (a job, a source, a phase; never a measured value or a run id).
 The answer on stdout is `{"event", "action", "dedup_key", "delivered": [{"channel", "kind", "ok", "detail"}], "decisions": [{"route", "file", "verdict", "channels"}], "problems", "ok"}`; exit 1 when a delivery failed.
 A host without the notifier notifies nobody — the families stay buildable and runnable without it; the families start it as an optional spawn.
-The crate `ntfr-lib` is the same implementation as a library; a family links it once ntfr is tagged with a cut.
+The crate `ntfr-lib` is the same implementation as a library.
 
 ## Test sends
 
