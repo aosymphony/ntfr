@@ -634,7 +634,7 @@ min_severity = "critical"
 
 The person keeps them by command too, without the file: `aoex ntfr add contact-rule --person alice --channel alice-sms --min-severity critical --after 5m`, `remove contact-rule --id cr-1`, `list contact-rules [--person alice]`, `add quiet-hours --person alice --from 22:00 --to 07:00 --timezone Europe/Berlin`, `remove quiet-hours --person alice`.
 They lie beside the notifier's state (`contact-rules.json`): kept rules stand beside the file's, kept quiet hours replace the file's.
-Editing them in the GUI's person view is not built (a GUI click change: it waits for the USER's OK).
+Editing them in the GUI's person view is not built.
 
 ### Acknowledge from the phone: the signed link
 
@@ -681,7 +681,7 @@ Two ways in:
 - `aoex ntfr receive alerts --intake NAME --file F` (`-` = stdin): no daemon — a mail server's pipe (`| aoex ntfr receive alerts --intake zabbix-mail`), a cron job, a test; `--dry-run true` shows the events and where they would go.
 - The listener `aoex ntfr serve` (loopback, default `127.0.0.1:7894`; the front door proxies to it): `POST /intake/<name>` with `Authorization: Bearer <key>` (Alertmanager: `http_config.authorization.credentials`), `GET /healthz`. A wrong key is 401, an unknown intake 404, a message over `max_bytes` (default 1 MiB) 413.
 
-The listener is OFF: the notifier stays daemonless until the USER decides to run it; `specs/deploy/systemd/ao-ntfr-serve.service` is shipped and enabled by no install.
+The listener is OFF: the notifier runs no daemon unless an operator switches it on; `specs/deploy/systemd/ao-ntfr-serve.service` is shipped and enabled by no install.
 
 ## Secrets by reference
 

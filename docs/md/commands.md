@@ -107,7 +107,7 @@ The rule and the table: ao `docs/md/commands.md`, "The command groups".
 | `list silences` | the silences: what they hold back, from when to when, active, planned or ended | `--all` (the ended ones too), `--output` |
 | `deliver digests` | every digest and group whose window is over sent as one message each; run every minute ([`notifications.md`](notifications.md) "Digests and groups") | `--dry-run`, `--output` |
 | `receive alerts` | a third party's alerts (Alertmanager webhook, JSON, a mail) from a file or stdin into the routes ([`notifications.md`](notifications.md) "Alert intake") | `--intake` (required), `--file` (default `-` = stdin), `--dry-run`, `--output` |
-| `serve` | the listener for alert intake and acknowledge links, on the loopback — switched on only on the USER's decision | `--listen` (default `127.0.0.1:7894`), `--max-requests`, `--port-file` |
+| `serve` | the listener for alert intake and acknowledge links, on the loopback — off by default, switched on by an operator | `--listen` (default `127.0.0.1:7894`), `--max-requests`, `--port-file` |
 | `acknowledge link` | what a signed acknowledge link names acknowledged: its escalation stops | `--token` (required), `--by`, `--comment`, `--dry-run`, `--output` |
 | `add contact-rule` | a person's own rule: channels from a severity on, at once or after a delay ([`notifications.md`](notifications.md) "A person's own rules") | `--person`, `--channel`… (required), `--min-severity`, `--after`, `--by`, `--dry-run`, `--output` |
 | `remove contact-rule` | a person's kept rule taken out | `--id` (required), `--dry-run`, `--output` |
