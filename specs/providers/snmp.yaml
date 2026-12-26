@@ -8,7 +8,9 @@ provider: snmp
 title: "SNMP notifications (RFC 3416, RFC 3414)"
 vendor: "the IETF — network management stations and SNMP notification receivers (net-snmp snmptrapd)"
 what: "an event sent as an SNMP trap or inform to a network management station"
-class: monitoring
+class: network
+subclass: switching
+also: [monitoring]
 version: 0.1.0
 supports:
   - "net-snmp 5.9"
