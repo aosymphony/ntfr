@@ -160,7 +160,7 @@ P = [
      "a ticket per alert — updated, resolved with it, its number and state read back", ["Jira Cloud", "Jira Data Center"], [],
      [ch("jira-sm", "the REST API v2: an issue of a service project, its notes as internal comments, resolved by the workflow's transition",
          "proven against a stand-in with the documented answers (scenario notify-service-desks) — no Jira instance has been reached", **DESK)]),
-    ("jira", "Jira", "Atlassian", "itsm", "", [],
+    ("jira", "Jira", "Atlassian", "documents", "planning", ["itsm"],
      "an issue per alert in a project that is no service project — updated, resolved with it, its number and state read back", ["Jira Cloud", "Jira Data Center"], [],
      [ch("jira", "the REST API v2: an issue (default a Task) of any project, its notes as comments, resolved by the workflow's transition",
          "proven against a stand-in with the documented answers (scenario notify-service-desks) — no Jira instance has been reached", **DESK)]),

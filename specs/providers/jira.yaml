@@ -8,7 +8,9 @@ provider: jira
 title: "Jira"
 vendor: "Atlassian"
 what: "an issue per alert in a project that is no service project — updated, resolved with it, its number and state read back"
-class: itsm
+class: documents
+subclass: planning
+also: [itsm]
 version: 0.1.0
 supports:
   - "Jira Cloud"
