@@ -51,7 +51,7 @@ topic: providers
 | Destinations | Checked against |
 |---|---|
 | smtp, ntfy, Alertmanager, Gotify, Matrix, syslog (UDP, TCP, TLS), icsf | real servers in containers, `scripts/notify-live.sh` ([`scripts.md`](scripts.md)) |
-| Slack, Teams, Mattermost, webhook, PagerDuty, Opsgenie/JSM, Twilio, SNS | local mock servers in the unit tests: their real endpoints are not free and local |
+| Slack, Teams, Mattermost, webhook, PagerDuty, Opsgenie/JSM, Twilio, SNS | local mock servers in the unit tests: their real endpoints are not free and local; the stage `accounts` of `scripts/notify-live.sh` sends to the real endpoints of Slack, Teams, PagerDuty, Jira Service Management, Twilio, SNS and ServiceNow once an accounts file names them ([`scripts.md`](scripts.md)) — no such run is on record |
 | snmp | net-snmp's `snmptrapd` on the loopback in the scenario `notify-snmp` (v2c trap and inform, v3 with authentication and with privacy): no run against a vendor's network management system is on record |
 | Google Chat, Rocket.Chat, Discord, Telegram, Splunk On-Call, Splunk HEC | local mock servers in the unit tests and a local HTTP sink in the scenario `notify-more-channels`: no run against the real endpoint is on record |
 
