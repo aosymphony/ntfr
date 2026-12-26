@@ -725,7 +725,7 @@ pub(crate) fn read_all<'de, D: serde::Deserializer<'de>>(d: D) -> Result<BTreeMa
 }
 
 /// Every `kind`, for the messages that list them.
-pub const KINDS: &str = "smtp | webhook | slack | teams | mattermost | matrix | pagerduty | opsgenie | alertmanager | twilio | sns | ntfy | gotify | google-chat | rocketchat | discord | telegram | splunk-oncall | splunk-hec | syslog | snmp | icsf | servicenow | jira-sm | bmc";
+pub const KINDS: &str = "smtp | webhook | slack | teams | mattermost | matrix | pagerduty | opsgenie | alertmanager | twilio | sns | ntfy | gotify | google-chat | rocketchat | discord | telegram | splunk-oncall | splunk-hec | syslog | snmp | icsf | servicenow | jira-sm | jira | bmc";
 
 impl Channel {
     pub fn kind(&self) -> &'static str {

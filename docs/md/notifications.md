@@ -137,6 +137,7 @@ The notifier ships routes of its own; they join family ao's layer unless the cen
 | `migr-alertmanager` | `migr.*` | `channel_kinds = ["alertmanager"]` | the migration family's events in Prometheus Alertmanager: every `alertmanager` channel of the central file; none configured, nothing is sent and nothing is said |
 | `moni-servicenow` | `moni.problem.*` | `channel_kinds = ["servicenow"]` | moni's problems (opened, escalated, acknowledged, resolved) as tickets in ServiceNow: every `servicenow` channel of the central file; none configured, nothing is written there and nothing is said |
 | `moni-jira-sm` | `moni.problem.*` | `channel_kinds = ["jira-sm"]` | the same for Jira Service Management |
+| `moni-jira` | `moni.problem.*` | `channel_kinds = ["jira"]` | the same for a project of Jira that is no service project |
 | `moni-bmc` | `moni.problem.*` | `channel_kinds = ["bmc"]` | the same for BMC Helix |
 | `hlth-alertmanager` | `hlth.*` | `channel_kinds = ["alertmanager"]` | health in Prometheus Alertmanager, both scopes: AO health (`hlth.ao.check.warn`, `hlth.ao.check.fail`, the recovery `hlth.ao.check.pass`, a resolution) and provider health (`hlth.provider.check.*`); every `alertmanager` channel of the central file; none configured, nothing is sent and nothing is said; hlth's family file sends each scope its own way by those names (`hlth.ao.*` to the platform's on-call, `hlth.provider.*` to the estate's operations) |
 | `hlth-admission` | `hlth.admission.*` | `channel_kinds` = every kind | a node that takes no new work (`hlth.admission.fail`, repeated while it lasts), a file system near that limit (`hlth.admission.warn`), the recovery (`hlth.admission.pass`, a resolution): every channel of the central file, whatever its kind; a route of the same name in the central file or in hlth's narrows it |
@@ -292,6 +293,7 @@ In the open source edition such a channel is shown with that note and sends noth
 | `icsf` | AO's own ICT service management: `via = cli` (`aoex-icsf open \| add note \| resolve incident`, `AO_ICSF_BIN`) or `via = rest` (icsf's REST API, a service account's session token) | an incident `[AO <event>] <title>` by the channel `alert` (requester: the event's source), impact × urgency high × high critical · high × medium error · medium × medium warning · low × low info, the channel's service, CI (else the event's `ci` field), category (else the event's `category` field) and assignee; one incident per dedup key — a repeat or a new member of a correlated group (moni's `moni.group:<id>`) is a note on it; an `icsf.*` event is never sent (a loop) | resolves the incident with a note when the last member resolves; before that, a note |
 | `servicenow` | the instance's REST API: `mode = event` (default; Event Management, `POST /api/global/em/jsonv2`) or `mode = incident` (the Table API, `/api/now/table/incident`); `instance` + `username` + `password` (basic) or `token` (OAuth bearer), or `connection` = a prvd connection of type `servicenow` | event: source `AO`, event_class `AO <family>`, node and resource from the `asset` field, metric_name = the trigger, type = the event, message_key = the dedup key, severity 1 critical · 2 error · 4 warning · 5 info (`severity` overrides), the fields, the link and the assignment group in additional_info; incident: `[AO <event>] <title>`, impact/urgency 1/1 critical · 1/2 error · 2/2 warning · 3/3 info (`impact_urgency` overrides), correlation_id = the dedup key, contact type monitoring, the assignment group (`assignment_groups` by family, else `assignment_group`, else the instance's assignment rules), `caller`, `category`, the event's `ci` field as cmdb_ci; one incident per dedup key — a repeat or a new group member is a work note, a lost state finds the open incident by its correlation_id; an acknowledgement in AO is a work note (an alert: `acknowledged`); a `servicenow.*` event or an acknowledgement by `servicenow` is never sent (a loop) | event: severity 0 (Clear) of the same message_key; incident: state 6 with `close_code` (default `Solved (Permanently)`) and close notes — when the last member resolves |
 | `jira-sm` | Jira's REST API v2 (Cloud: `username` + API `token`; Data Center: a personal access `token`) | an issue of the service `project`: `[AO <event>] <title>`, `issue_type` (default `[System] Incident`), the priority of the severity (`priority` overrides), `fields` for what the project demands; notes are internal comments | the transition into a status of the category done (`transition` names one), with `resolution` where it asks for one |
+| `jira` | the same API and the same login | the same issue in a project that is no service project: `issue_type` (default `Task`), notes are plain comments | the same transition |
 | `bmc` | the BMC Helix platform's REST API; a token of `username` + `password`, given back after the call | an incident for the person `first_name` `last_name`, impact and urgency of the severity, `values` for what the desk demands (company, support group); notes are work log entries | status Resolved with `status_reason` and a resolution |
 
 ONE TICKET PER ALERT: the notifier keeps a record per alert and lets one notification of it through at a time; a new ticket is opened only when neither the record nor the desk itself has an open one.
@@ -482,7 +484,7 @@ assignment_groups = { moni = "Monitoring" }
 
 The prvd connection lives at `$AO_HOME/config/ntfr/connections/servicenow/<name>.yaml` (else `$AO_HOME/config/connections/servicenow/<name>.yaml`): `instance_url`, `auth_method` (`basic` or `oauth` — client credentials against `/oauth_token.do` with `client_id`), `user`, and the secrets `password` / `client_secret` only as `<secret>_env` or `<secret>_file`.
 
-### Jira Service Management and BMC Helix
+### Jira Service Management, Jira and BMC Helix
 
 ```toml
 [channel.jira]
@@ -496,6 +498,14 @@ token = "env:AO_JIRA_TOKEN"
 # fields = { customfield_10010 = "itsm/incident" }   # the request type, for example
 # transition = "Resolve"
 
+[channel.plant]
+kind = "jira"                         # any other project: a Task with plain comments
+url = "https://acme.atlassian.net"
+project = "PLANT"
+username = "ao@acme.example"
+token = "env:AO_JIRA_TOKEN"
+# issue_type = "Bug"
+
 [channel.helix]
 kind = "bmc"
 url = "https://acme-restapi.onbmc.com"
@@ -506,7 +516,7 @@ last_name = "Byron"
 # values = { Company = "Acme", "Assigned Support Group" = "Monitoring" }
 ```
 
-Check these two against your own instance before you rely on them (`aoex ntfr test --channel jira`): they are tested against stand-ins only.
+Check these three against your own instance before you rely on them (`aoex ntfr test --channel jira`): they are tested against stand-ins only.
 
 - `jira-sm`: the property that makes a comment internal (`sd.public.comment`) is not confirmed against an instance.
 - `bmc`: creating, changing and the work log follow BMC's documentation; the login path, the search's syntax and the values of the service type and the reported source are not confirmed against an instance.

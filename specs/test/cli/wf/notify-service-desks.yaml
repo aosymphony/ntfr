@@ -1,7 +1,7 @@
 # AO workflow — scenario: notify-service-desks
 #
 # A TICKET PER ALERT IN A SERVICE DESK (the add-on ntfr.enterprise), against
-# stand-ins of Jira Service Management and BMC Helix (fixtures/desks/fake.py:
+# stand-ins of Jira Service Management, Jira and BMC Helix (fixtures/desks/fake.py:
 # the documented answers — no instance of either is reachable from the lab).
 # Five notifications of one alert at the same moment open one ticket in each;
 # `list tickets` names them; `sync tickets` reads them back and acknowledges
@@ -60,3 +60,17 @@ tasks:
     printf '[channel.jira]\nkind = "jira-sm"\nurl = "https://acme.atlassian.net"\nproject = "ITSM"\ntoken = "plain"\n' > "${AO_NOTIFY_CONFIG}";
     if aoex ntfr channels > "${SCRATCH}/bad.out" 2>&1; then exit 1; fi;
     grep -q 'token is a secret' "${SCRATCH}/bad.out"; grep -q 'Jira Cloud needs `username`' "${SCRATCH}/bad.out"
+- name: a-project-that-is-no-service-project
+  command: >-
+    set -e;
+    export AO_NOTIFY_CONFIG="${SCRATCH}/plant.toml" AO_NOTIFY_STATE="${SCRATCH}/state/plant.json";
+    python3 "${FIXTURES}/desks/fake.py" "${SCRATCH}/port2" "${SCRATCH}/log2" & s2=$!;
+    trap 'kill $s2 2>/dev/null' EXIT;
+    for i in $(seq 1 100); do test -s "${SCRATCH}/port2" && break; sleep 0.1; done;
+    printf '[channel.plant]\nkind = "jira"\nurl = "http://127.0.0.1:%s"\nproject = "PLANT"\ntoken = "env:AO_NOTIFY_TEST_DESK"\n' "$(cat "${SCRATCH}/port2")" > "${AO_NOTIFY_CONFIG}";
+    alert() { aoex ntfr send --event "moni.problem.$1" --severity error --title 'seal leaks on P-101' --field trigger=seal --field asset=P-101 --output json; };
+    alert opened > "${SCRATCH}/plant-1.json"; grep -q 'opened ITSM-1' "${SCRATCH}/plant-1.json";
+    grep -q '^POST /rest/api/2/issue .*"issuetype":{"name":"Task"}' "${SCRATCH}/log2"; grep -q '"project":{"key":"PLANT"}' "${SCRATCH}/log2";
+    alert opened > "${SCRATCH}/plant-2.json"; grep -q 'updated ITSM-1' "${SCRATCH}/plant-2.json";
+    if grep -q 'sd.public.comment' "${SCRATCH}/log2"; then exit 1; fi;
+    alert resolved > "${SCRATCH}/plant-3.json"; grep -q 'resolved ITSM-1' "${SCRATCH}/plant-3.json"

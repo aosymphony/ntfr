@@ -38,7 +38,7 @@
 //! `sns` (SMS) · `ntfy` · `gotify` · `splunk-hec` (HTTP Event Collector) ·
 //! `syslog` (RFC 5424 over UDP, TCP or TLS; CEF payload option) ·
 //! `snmp` (SNMPv2c or SNMPv3 trap, SNMPv2c inform) ·
-//! `icsf` · `servicenow` · `jira-sm` · `bmc` (a ticket per alert in a service
+//! `icsf` · `servicenow` · `jira-sm` · `jira` · `bmc` (a ticket per alert in a service
 //! desk: the add-on ntfr.enterprise, see [`desk`]).
 //! See [`channels`].
 //!

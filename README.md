@@ -41,7 +41,7 @@ wfen, moni, prot, mftr and ctpl start `aoex-ntfr send …` (`AO_NOTIFY_BIN` name
 
 ## Open/closed
 
-opn-src, split (`specs/catalogs/open-closed.yaml` of family ao): the notifier and its destinations are open; the service desks (`icsf`, `servicenow`, `jira-sm`, `bmc`) are the closed extension `ntfr.enterprise` (crate `ntfr-dest-itsm` in cl/ntfr), registered in the socket `ntfr_lib::desk`. Without it a service desk channel is shown with the note that it needs the add-on; every other channel works.
+opn-src, split (`specs/catalogs/open-closed.yaml` of family ao): the notifier and its destinations are open; the service desks (`icsf`, `servicenow`, `jira-sm`, `jira`, `bmc`) are the closed extension `ntfr.enterprise` (crate `ntfr-dest-itsm` in cl/ntfr), registered in the socket `ntfr_lib::desk`. Without it a service desk channel is shown with the note that it needs the add-on; every other channel works.
 
 ## Diagrams
 

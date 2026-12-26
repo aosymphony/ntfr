@@ -132,6 +132,7 @@ Der Benachrichtiger liefert eigene Routen mit; sie kommen zur Schicht der Famili
 | `migr-alertmanager` | `migr.*` | `channel_kinds = ["alertmanager"]` | die Ereignisse der Migrationsfamilie in Prometheus Alertmanager: jeder `alertmanager`-Kanal der zentralen Datei; ist keiner konfiguriert, wird nichts gesendet und nichts gesagt |
 | `moni-servicenow` | `moni.problem.*` | `channel_kinds = ["servicenow"]` | die Probleme von moni (geöffnet, eskaliert, bestätigt, gelöst) als Tickets in ServiceNow: jeder `servicenow`-Kanal der zentralen Datei; ist keiner konfiguriert, wird dort nichts geschrieben und nichts gesagt |
 | `moni-jira-sm` | `moni.problem.*` | `channel_kinds = ["jira-sm"]` | dasselbe für Jira Service Management |
+| `moni-jira` | `moni.problem.*` | `channel_kinds = ["jira"]` | dasselbe für ein Projekt von Jira, das kein Service-Projekt ist |
 | `moni-bmc` | `moni.problem.*` | `channel_kinds = ["bmc"]` | dasselbe für BMC Helix |
 | `hlth-alertmanager` | `hlth.*` | `channel_kinds = ["alertmanager"]` | Health in Prometheus Alertmanager, beide Bereiche: AO-Health (`hlth.ao.check.warn`, `hlth.ao.check.fail`, die Erholung `hlth.ao.check.pass`, eine Lösung) und Provider-Health (`hlth.provider.check.*`); jeder `alertmanager`-Kanal der zentralen Datei; ist keiner konfiguriert, wird nichts gesendet und nichts gesagt; die Familiendatei von hlth sendet jeden Bereich über diese Namen auf seinem eigenen Weg (`hlth.ao.*` an die Bereitschaft der Plattform, `hlth.provider.*` an den Betrieb des Bestands) |
 | `hlth-admission` | `hlth.admission.*` | `channel_kinds` = jede Art | ein Knoten, der keine neue Arbeit annimmt (`hlth.admission.fail`, wiederholt, solange es dauert), ein Dateisystem nahe dieser Grenze (`hlth.admission.warn`), die Erholung (`hlth.admission.pass`, eine Lösung): jeder Kanal der zentralen Datei, gleich welcher Art; eine Route desselben Namens in der zentralen Datei oder in der von hlth schränkt sie ein |
@@ -214,6 +215,7 @@ Im Open-Source-Teil wird ein solcher Kanal mit diesem Hinweis angezeigt und send
 | `icsf` | das eigene ICT-Service-Management von AO: `via = cli` (`aoex-icsf open \| add note \| resolve incident`, `AO_ICSF_BIN`) oder `via = rest` (die REST-API von icsf, das Sitzungs-Token eines Dienstkontos) | ein Incident `[AO <event>] <title>` über den Kanal `alert` (anfragende Stelle: die Quelle des Ereignisses), Auswirkung × Dringlichkeit hoch × hoch critical · hoch × mittel error · mittel × mittel warning · niedrig × niedrig info, Service, CI (sonst das Feld `ci` des Ereignisses), Kategorie (sonst das Feld `category` des Ereignisses) und zugewiesene Person des Kanals; ein Incident pro Dedup-Schlüssel — eine Wiederholung oder ein neues Mitglied einer korrelierten Gruppe (`moni.group:<id>` von moni) ist eine Notiz daran; ein `icsf.*`-Ereignis wird nie gesendet (eine Schleife) | löst den Incident mit einer Notiz, wenn sich das letzte Mitglied löst; davor eine Notiz |
 | `servicenow` | die REST-API der Instanz: `mode = event` (Standard; Event Management, `POST /api/global/em/jsonv2`) oder `mode = incident` (die Table API, `/api/now/table/incident`); `instance` + `username` + `password` (Basic) oder `token` (OAuth Bearer), oder `connection` = eine prvd-Verbindung vom Typ `servicenow` | Event: Quelle `AO`, event_class `AO <family>`, Node und Resource aus dem Feld `asset`, metric_name = der Trigger, type = das Ereignis, message_key = der Dedup-Schlüssel, Schweregrad 1 critical · 2 error · 4 warning · 5 info (`severity` übersteuert), die Felder, der Link und die Zuweisungsgruppe in additional_info; Incident: `[AO <event>] <title>`, Auswirkung/Dringlichkeit 1/1 critical · 1/2 error · 2/2 warning · 3/3 info (`impact_urgency` übersteuert), correlation_id = der Dedup-Schlüssel, Kontaktart Monitoring, die Zuweisungsgruppe (`assignment_groups` pro Familie, sonst `assignment_group`, sonst die Zuweisungsregeln der Instanz), `caller`, `category`, das Feld `ci` des Ereignisses als cmdb_ci; ein Incident pro Dedup-Schlüssel — eine Wiederholung oder ein neues Gruppenmitglied ist eine Work Note, ein verlorener Zustand findet den offenen Incident über seine correlation_id; eine Bestätigung in AO ist eine Work Note (ein Alarm: `acknowledged`); ein `servicenow.*`-Ereignis oder eine Bestätigung durch `servicenow` wird nie gesendet (eine Schleife) | Event: Schweregrad 0 (Clear) desselben message_key; Incident: Zustand 6 mit `close_code` (Standard `Solved (Permanently)`) und Close Notes — wenn sich das letzte Mitglied löst |
 | `jira-sm` | die REST-API v2 von Jira (Cloud: `username` + API-`token`; Data Center: ein persönliches Access-`token`) | ein Issue des Service-`project`: `[AO <event>] <title>`, `issue_type` (Standard `[System] Incident`), die Priorität des Schweregrads (`priority` übersteuert), `fields` für das, was das Projekt verlangt; Notizen sind interne Kommentare | der Übergang in einen Status der Kategorie done (`transition` nennt einen), mit `resolution`, wo er eine verlangt |
+| `jira` | dieselbe API und dieselbe Anmeldung | dasselbe Issue in einem Projekt, das kein Service-Projekt ist: `issue_type` (Standard `Task`), Notizen sind einfache Kommentare | derselbe Übergang |
 | `bmc` | die REST-API der Plattform BMC Helix; ein Token aus `username` + `password`, nach dem Aufruf zurückgegeben | ein Incident für die Person `first_name` `last_name`, Auswirkung und Dringlichkeit des Schweregrads, `values` für das, was der Desk verlangt (Firma, Support-Gruppe); Notizen sind Work-Log-Einträge | Status Resolved mit `status_reason` und einer Lösung |
 
 EIN TICKET PRO ALARM: Der Benachrichtiger hält einen Datensatz pro Alarm und lässt jeweils eine Benachrichtigung dazu durch; ein neues Ticket wird nur geöffnet, wenn weder der Datensatz noch der Desk selbst ein offenes hat.
@@ -394,7 +396,7 @@ assignment_groups = { moni = "Monitoring" }
 
 Die prvd-Verbindung liegt unter `$AO_HOME/config/ntfr/connections/servicenow/<name>.yaml` (sonst `$AO_HOME/config/connections/servicenow/<name>.yaml`): `instance_url`, `auth_method` (`basic` oder `oauth` — Client Credentials gegen `/oauth_token.do` mit `client_id`), `user` und die Secrets `password` / `client_secret` nur als `<secret>_env` oder `<secret>_file`.
 
-### Jira Service Management und BMC Helix
+### Jira Service Management, Jira und BMC Helix
 
 ```toml
 [channel.jira]
@@ -408,6 +410,14 @@ token = "env:AO_JIRA_TOKEN"
 # fields = { customfield_10010 = "itsm/incident" }   # the request type, for example
 # transition = "Resolve"
 
+[channel.plant]
+kind = "jira"                         # any other project: a Task with plain comments
+url = "https://acme.atlassian.net"
+project = "PLANT"
+username = "ao@acme.example"
+token = "env:AO_JIRA_TOKEN"
+# issue_type = "Bug"
+
 [channel.helix]
 kind = "bmc"
 url = "https://acme-restapi.onbmc.com"
@@ -418,7 +428,7 @@ last_name = "Byron"
 # values = { Company = "Acme", "Assigned Support Group" = "Monitoring" }
 ```
 
-Prüfen Sie diese beiden gegen Ihre eigene Instanz, bevor Sie sich auf sie verlassen (`aoex ntfr test --channel jira`): Sie sind nur gegen Stellvertreter getestet.
+Prüfen Sie diese drei gegen Ihre eigene Instanz, bevor Sie sich auf sie verlassen (`aoex ntfr test --channel jira`): Sie sind nur gegen Stellvertreter getestet.
 
 - `jira-sm`: Die Eigenschaft, die einen Kommentar intern macht (`sd.public.comment`), ist nicht gegen eine Instanz bestätigt.
 - `bmc`: Anlegen, Ändern und das Work Log folgen der Dokumentation von BMC; der Anmeldepfad, die Syntax der Suche und die Werte des Servicetyps und der gemeldeten Quelle sind nicht gegen eine Instanz bestätigt.

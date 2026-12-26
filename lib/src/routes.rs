@@ -23,7 +23,7 @@
 //! central file has a route of the same name; a family's file replaces one
 //! by name or switches it off (`off = true`). `migr-alertmanager` sends
 //! every `migr.*` event, `hlth-alertmanager` every `hlth.*` event, to every
-//! `alertmanager` channel there is, `moni-servicenow`, `moni-jira-sm` and `moni-bmc` every `moni.problem.*`
+//! `alertmanager` channel there is, `moni-servicenow`, `moni-jira-sm`, `moni-jira` and `moni-bmc` every `moni.problem.*`
 //! event to every channel of that kind — none configured, they send nowhere
 //! and say nothing. `hlth-admission` sends every `hlth.admission.*` event (a
 //! node takes no new work) to every channel there is, of every kind.
@@ -207,7 +207,7 @@ fn runbook_problem(link: &str) -> Option<String> {
 }
 
 /// The channel kinds a route's `channel_kinds` may name.
-pub const CHANNEL_KINDS: &[&str] = &["smtp", "webhook", "chat", "slack", "teams", "mattermost", "matrix", "pagerduty", "opsgenie", "alertmanager", "twilio", "sns", "ntfy", "gotify", "google-chat", "rocketchat", "discord", "telegram", "splunk-oncall", "splunk-hec", "syslog", "snmp", "icsf", "servicenow", "jira-sm", "bmc"];
+pub const CHANNEL_KINDS: &[&str] = &["smtp", "webhook", "chat", "slack", "teams", "mattermost", "matrix", "pagerduty", "opsgenie", "alertmanager", "twilio", "sns", "ntfy", "gotify", "google-chat", "rocketchat", "discord", "telegram", "splunk-oncall", "splunk-hec", "syslog", "snmp", "icsf", "servicenow", "jira-sm", "jira", "bmc"];
 
 /// THE ROUTES THE NOTIFIER SHIPS: they join family ao's layer unless the
 /// central file has a route of the same name, and a family's file replaces
@@ -220,7 +220,7 @@ pub const CHANNEL_KINDS: &[&str] = &["smtp", "webhook", "chat", "slack", "teams"
 ///   (`hlth.ao.check.*`) and provider health (`hlth.provider.check.*`); a
 ///   family file splits them by those names (a health check turned warn
 ///   or fail, its recovery) the same way.
-/// - `moni-servicenow`, `moni-jira-sm`, `moni-bmc`: every `moni.problem.*`
+/// - `moni-servicenow`, `moni-jira-sm`, `moni-jira`, `moni-bmc`: every `moni.problem.*`
 ///   event (opened, escalated, acknowledged, resolved) to every channel of
 ///   that kind of the central file (moni's problems as tickets; none
 ///   configured = nowhere, silently — no write without a channel).
@@ -238,7 +238,7 @@ pub fn builtin_routes() -> Vec<Route> {
             ..Default::default()
         })
         .collect();
-    routes.extend(["servicenow", "jira-sm", "bmc"].map(|kind| Route {
+    routes.extend(["servicenow", "jira-sm", "jira", "bmc"].map(|kind| Route {
         name: Some(format!("moni-{kind}")),
         events: vec!["moni.problem.*".into()],
         channel_kinds: vec![kind.into()],

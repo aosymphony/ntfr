@@ -13,7 +13,7 @@ use serde_json::Value;
 use crate::{Event, State};
 
 /// The channel kinds that open a ticket in a service desk.
-pub const KINDS: &[&str] = &["icsf", "servicenow", "jira-sm", "bmc"];
+pub const KINDS: &[&str] = &["icsf", "servicenow", "jira-sm", "jira", "bmc"];
 
 /// One configured service desk.
 pub trait Destination: Debug + Send + Sync {

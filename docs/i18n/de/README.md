@@ -1,5 +1,5 @@
 ---
-translated_from: {source: ../README.md, sha256: 6c00b22c4b461d5902e89f22636f0178e12d0198fef253d0a04473d72b410adb, lang: de}
+translated_from: {source: ../README.md, sha256: 02cc963f8ff20ea6a1122300bf3f7cb870529f83f5d80755b1d5442c74c90b38, lang: de}
 ---
 
 # ntfr — der Benachrichtiger
@@ -45,7 +45,7 @@ wfen, moni, prot, mftr und ctpl starten `aoex-ntfr send …` (`AO_NOTIFY_BIN` ne
 
 ## Open/Closed
 
-opn-src, geteilt (`specs/catalogs/open-closed.yaml` der Familie ao): Der Benachrichtiger und seine Ziele sind offen; die Service Desks (`icsf`, `servicenow`, `jira-sm`, `bmc`) sind die geschlossene Erweiterung `ntfr.enterprise` (Crate `ntfr-dest-itsm` in cl/ntfr), registriert im Socket `ntfr_lib::desk`. Ohne sie wird ein Service-Desk-Kanal mit dem Hinweis angezeigt, dass er das Add-on braucht; jeder andere Kanal funktioniert.
+opn-src, geteilt (`specs/catalogs/open-closed.yaml` der Familie ao): Der Benachrichtiger und seine Ziele sind offen; die Service Desks (`icsf`, `servicenow`, `jira-sm`, `jira`, `bmc`) sind die geschlossene Erweiterung `ntfr.enterprise` (Crate `ntfr-dest-itsm` in cl/ntfr), registriert im Socket `ntfr_lib::desk`. Ohne sie wird ein Service-Desk-Kanal mit dem Hinweis angezeigt, dass er das Add-on braucht; jeder andere Kanal funktioniert.
 
 ## Diagramme
 
