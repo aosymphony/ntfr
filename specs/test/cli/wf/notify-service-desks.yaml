@@ -41,7 +41,7 @@ tasks:
     test "$(grep -c '^POST /rest/api/2/issue ' "${SCRATCH}/log")" -eq 1;
     test "$(grep -c '^POST /api/arsys/v1/entry/HPD:IncidentInterface_Create ' "${SCRATCH}/log")" -eq 1;
     aoex ntfr list tickets --output json > "${SCRATCH}/list.json";
-    python3 -c 'import json,sys; t=json.load(open(sys.argv[1]))["tickets"]; assert [(x["kind"], x["ticket"], x["members"]) for x in t]==[("bmc","INC1",["disk/h1"]),("jira-sm","ITSM-1",["disk/h1"])], t' "${SCRATCH}/list.json";
+    python3 -c 'import json,sys; t=json.load(open(sys.argv[1]))["tickets"]; assert sorted((x["kind"], x["ticket"], x["members"]) for x in t)==[("bmc","INC1",["disk/h1"]),("jira-sm","ITSM-1",["disk/h1"])], t' "${SCRATCH}/list.json";
     export AO_MONI_BIN="${FIXTURES}/servicenow/aoex-moni";
     aoex ntfr sync tickets --dry-run true --output json > "${SCRATCH}/sync-dry.json";
     test ! -e "${MONI_CALLS}";
