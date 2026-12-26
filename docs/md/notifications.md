@@ -14,7 +14,7 @@ A family that has to tell a person something hands the notifier an *event*; it o
 | the channels, calendars and default routes | `$AO_HOME/config/ntfr/notify.toml` (`AO_NOTIFY_CONFIG` names another file) |
 | a family's routes | `$AO_HOME/config/<family>/notify.toml` |
 | what it remembers (throttles, open alerts) | `$AO_DATA/state/ntfr/notify-state.json` (`AO_NOTIFY_STATE` names another file) |
-| the scenarios | `specs/test/cli/wf/notify.yaml`, `notify-more-channels.yaml`, `notify-routes.yaml`, `notify-config-place.yaml` |
+| the scenarios | `specs/test/cli/wf/notify.yaml`, `notify-more-channels.yaml`, `notify-snmp.yaml`, `notify-routes.yaml`, `notify-config-place.yaml` |
 
 ## The configuration per family
 
@@ -274,6 +274,7 @@ A missing key is named when the file is read (`missing field routing_key`, `` `f
 | `gotify` | `POST <url>/message`, `X-Gotify-Key` = the application token | title, body, priority 10 · 8 · 5 · 2, the link as click URL | priority 2 |
 | `splunk-hec` | Splunk's HTTP Event Collector: `POST <url>/services/collector/event` (a `url` already ending in `/services/collector…` is used as it is), `Authorization: Splunk <token>` | `time` (epoch seconds), `host`, `source` (default `ao`), `sourcetype` (default `ao:notification`), `index` (default: the token's), the event JSON as `event` | the event with `action: resolve` |
 | `syslog` | RFC 5424 over `transport = udp` (default, port 514), `tcp` (octet counting) or `tls` (RFC 5425, port 6514; `ca_file` for a private CA) | `<PRI>1 time host ao pid <event> [ao@32473 event= severity= action= dedup= <fields>] <head — text>`; `format = "cef"` puts a CEF record in the message part | severity notice, `action="resolve"` |
+| `snmp` | an SNMP notification over UDP (`address` host:port, default port 162): `version = "2c"` (default) with a `community`, or `version = "3"` with a `user` of the user-based security model — `auth_protocol` sha256 (default), sha512 or sha1 with `auth_password`, AES-128 privacy with `priv_password`, this sender's `engine_id` in hex (default: the enterprise number and the host's name); `inform = true` sends an InformRequest that waits for the station's Response (`timeout_secs`, `retries`; version 2c) | an SNMPv2-Trap: `sysUpTime.0`, `snmpTrapOID.0` = `<enterprise_oid>.0.1`, and the objects `<enterprise_oid>.1.1.0` … `.1.10.0`: family, event, severity (1 info · 2 warning · 3 error · 4 critical), title, text, host, time, dedup key, link, fields (`name=value; …`); `enterprise_oid` default `1.3.6.1.4.1.32473.1` (the documentation enterprise number: set your own subtree); the MIB is `specs/mibs/AO-NOTIFICATION-MIB.txt` | `snmpTrapOID.0` = `<enterprise_oid>.0.2` with the same dedup key |
 
 ### The service desks (the add-on `ntfr.enterprise`)
 
@@ -431,6 +432,16 @@ address = "siem.example.com:6514"
 transport = "tls"
 format = "cef"
 facility = "local3"
+
+[channel.nms]
+kind = "snmp"
+address = "nms.example.com:162"
+version = "3"
+user = "ao"
+auth_protocol = "sha256"
+auth_password = "env:AO_NOTIFY_SNMP_AUTH"
+priv_password = "env:AO_NOTIFY_SNMP_PRIV"
+enterprise_oid = "1.3.6.1.4.1.32473.1"
 
 [channel.icsm]
 kind = "icsf"
@@ -718,6 +729,10 @@ The guip daemon serves it at `GET /api/v1/notify/routes?family=F`, `PUT /api/v1/
 The unit tests drive every destination against local mock HTTP servers (payload shape, signature, auth headers, retries), a syslog listener (UDP, TCP) and a scripted SMTP server.
 The scenario `notify` runs mail, webhook and chat against local sinks (`fixtures/notify/sink.py`: an SMTP server and an HTTP receiver on free loopback ports); with `MAILPIT_SMTP=host:port` and `MAILPIT_API=http://…` set, the mail goes to a mailpit and is read back through its API.
 The scenario `notify-more-channels` delivers Google Chat, Rocket.Chat, Discord, Telegram, Splunk On-Call and Splunk HEC to a local HTTP sink standing in for each product's endpoint: payload shape, the thread key, the token in the Telegram path and the HEC `Authorization`, a resolution sent as RECOVERY of the same entity id, and no secret in any output.
+The scenario `notify-snmp` sends a trigger and its resolution to net-snmp's `snmptrapd` on the loopback, a real receiver: an SNMPv2c trap, an SNMPv2c inform that `snmptrapd` acknowledges, an SNMPv3 trap authenticated with HMAC-SHA-256 and one encrypted with AES-128; a trap with a wrong password is not accepted, an unanswered inform fails, no secret is in any output; it is skipped where `snmptrapd` is not installed.
+- The snmp unit tests check the BER encoding, the RFC 3414 key localization against the RFC's own vector, the authentication code and the AES-128-CFB decryption of the scoped PDU.
+- An SNMPv3 inform is refused when the channel is read: its receiver is the authoritative engine and must be discovered first.
+- No run against a vendor's network management system is on record.
 The scenario `notify-routes` resolves routes per family (replace, off, forced, product layer, time windows, a candidate file), sends tests through them and throttles a flapping run.
 The live checks (`scripts/notify-live.sh [aoex-ntfr]`) run against containers on the loopback and remove them at the end: mailpit (`docker.io/axllent/mailpit`) for smtp, ntfy (`docker.io/binwiederhier/ntfy`), Alertmanager (`quay.io/prometheus/alertmanager`, firing and resolved), Gotify (`docker.io/gotify/server`), a Matrix homeserver (`docker.io/matrixconduit/matrix-conduit`, a room alias resolved), syslog listeners for UDP, TCP (CEF) and TLS with a private CA, and icsf through `aoex-icsf` on a scratch store (an incident opened and resolved).
 The scenarios `notify-servicenow` and `notify-service-desks` run against stand-ins of ServiceNow, Jira Service Management and BMC Helix with the documented answers: five notifications at once open one ticket, its state comes back, the end of the alert closes it. No instance of these three has been reached.

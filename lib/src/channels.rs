@@ -611,6 +611,70 @@ pub struct Syslog {
     pub timeout_secs: Option<u64>,
 }
 
+/// `2c | 3`
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Deserialize)]
+pub enum SnmpVersion {
+    #[default]
+    #[serde(rename = "2c", alias = "v2c")]
+    V2c,
+    #[serde(rename = "3", alias = "v3")]
+    V3,
+}
+
+/// `sha1 | sha256 | sha512` — the authentication of an SNMPv3 user
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum SnmpAuth {
+    Sha1,
+    #[default]
+    Sha256,
+    Sha512,
+}
+
+/// `kind = "snmp"` — an SNMPv2-Trap or InformRequest over UDP to a network
+/// management station ([`crate::snmp`]).
+#[derive(Debug, Clone, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Snmp {
+    /// `host:port` (default port 162)
+    pub address: String,
+    /// `2c` (default) or `3`
+    #[serde(default)]
+    pub version: SnmpVersion,
+    /// version 2c: the community, by reference
+    #[serde(default)]
+    pub community: Option<String>,
+    /// an InformRequest that waits for the station's Response (version 2c);
+    /// default: a trap
+    #[serde(default)]
+    pub inform: bool,
+    /// version 3: the user of the user-based security model
+    #[serde(default)]
+    pub user: Option<String>,
+    /// version 3: `sha256` (default), `sha512`, `sha1`
+    #[serde(default)]
+    pub auth_protocol: SnmpAuth,
+    /// version 3: the authentication password, by reference
+    #[serde(default)]
+    pub auth_password: Option<String>,
+    /// version 3: the privacy password (AES-128), by reference; none = authenticated, not encrypted
+    #[serde(default)]
+    pub priv_password: Option<String>,
+    /// version 3: this sender's engine id in hex (default: the enterprise
+    /// number and the host's name)
+    #[serde(default)]
+    pub engine_id: Option<String>,
+    /// the subtree of the notifications and their objects (default
+    /// `1.3.6.1.4.1.32473.1`, the documentation enterprise number; set your own)
+    #[serde(default)]
+    pub enterprise_oid: Option<String>,
+    #[serde(default)]
+    pub timeout_secs: Option<u64>,
+    /// an inform: further attempts without a response (default 2)
+    #[serde(default)]
+    pub retries: Option<u32>,
+}
+
 /// One destination.
 #[derive(Debug, Clone, Deserialize)]
 #[serde(tag = "kind", rename_all = "lowercase")]
@@ -639,6 +703,7 @@ pub enum Channel {
     #[serde(rename = "splunk-hec")]
     SplunkHec(SplunkHec),
     Syslog(Syslog),
+    Snmp(Snmp),
     /// a service desk ([`crate::desk`]): a ticket per alert
     #[serde(skip)]
     Desk(crate::desk::Desk),
@@ -660,7 +725,7 @@ pub(crate) fn read_all<'de, D: serde::Deserializer<'de>>(d: D) -> Result<BTreeMa
 }
 
 /// Every `kind`, for the messages that list them.
-pub const KINDS: &str = "smtp | webhook | slack | teams | mattermost | matrix | pagerduty | opsgenie | alertmanager | twilio | sns | ntfy | gotify | google-chat | rocketchat | discord | telegram | splunk-oncall | splunk-hec | syslog | icsf | servicenow | jira-sm | bmc";
+pub const KINDS: &str = "smtp | webhook | slack | teams | mattermost | matrix | pagerduty | opsgenie | alertmanager | twilio | sns | ntfy | gotify | google-chat | rocketchat | discord | telegram | splunk-oncall | splunk-hec | syslog | snmp | icsf | servicenow | jira-sm | bmc";
 
 impl Channel {
     pub fn kind(&self) -> &'static str {
@@ -686,6 +751,7 @@ impl Channel {
             Channel::SplunkOncall(_) => "splunk-oncall",
             Channel::SplunkHec(_) => "splunk-hec",
             Channel::Syslog(_) => "syslog",
+            Channel::Snmp(_) => "snmp",
             Channel::Desk(d) => d.kind,
         }
     }
@@ -730,6 +796,7 @@ impl Channel {
             Channel::SplunkOncall(v) => format!("routing key {} {}", v.routing_key, shown_url(v.url.as_deref().unwrap_or(SPLUNK_ONCALL_URL))),
             Channel::SplunkHec(h) => format!("hec {}{}", shown_url(&h.url), h.index.as_deref().map(|i| format!(" index {i}")).unwrap_or_default()),
             Channel::Syslog(s) => format!("{} {} ({})", transport_word(s.transport), s.address, if s.format == SyslogFormat::Cef { "cef" } else { "rfc5424" }),
+            Channel::Snmp(s) => format!("{} {} {}{}", if s.version == SnmpVersion::V3 { "v3" } else { "v2c" }, if s.inform { "inform" } else { "trap" }, s.address, if s.priv_password.is_some() { " (encrypted)" } else { "" }),
             Channel::Desk(d) => d.to.as_ref().map(|t| t.target()).unwrap_or_else(|| "not installed: ntfr.enterprise".into()),
         }
     }
@@ -833,6 +900,12 @@ impl Channel {
                     out.push("`address` (host:port) is missing".into());
                 }
             }
+            Channel::Snmp(s) => {
+                secret(&mut out, "community", s.community.as_ref());
+                secret(&mut out, "auth_password", s.auth_password.as_ref());
+                secret(&mut out, "priv_password", s.priv_password.as_ref());
+                out.extend(crate::snmp::problems(s));
+            }
             Channel::Desk(d) => out.extend(d.to.iter().flat_map(|t| t.problems())),
         }
         if let Channel::Alertmanager(a) = self {
@@ -927,6 +1000,7 @@ pub fn send_with(c: &Channel, name: &str, ev: &Event, st: &mut State) -> Result<
         Channel::SplunkOncall(v) => crate::oncall::splunk_oncall(v, ev),
         Channel::SplunkHec(h) => crate::chat::splunk_hec(h, ev),
         Channel::Syslog(s) => crate::syslog::send(s, ev),
+        Channel::Snmp(s) => crate::snmp::send(s, ev),
         Channel::Desk(d) => d.there()?.send(name, ev, st),
     }
 }

@@ -7,7 +7,7 @@ area: common
 
 *Say it once, to whom it concerns.*
 
-`ntfr` is the substrate every family hands what needs somebody's attention to; its routes decide where an event goes — mail, chat, on-call, SMS, push, syslog or an incident. It answers to the AO manifesto and to the substrate creed. Doing its work, we have come to value:
+`ntfr` is the substrate every family hands what needs somebody's attention to; its routes decide where an event goes — mail, chat, on-call, SMS, push, syslog, an SNMP trap or an incident. It answers to the AO manifesto and to the substrate creed. Doing its work, we have come to value:
 
 - **Routes** over recipients written into code
 - **The right person** over every person

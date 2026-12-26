@@ -34,6 +34,7 @@ topic: providers
 | `gotify` | a Gotify server | `POST /message` |
 | `splunk-hec` | Splunk | HTTP Event Collector `POST /services/collector/event` |
 | `syslog` | a syslog collector or SIEM | RFC 5424 over UDP, TCP or TLS; CEF with `format = "cef"` |
+| `snmp` | a network management station (an SNMP notification receiver) | SNMPv2c trap or inform, SNMPv3 trap (USM: SHA-1, SHA-256 or SHA-512 authentication, AES-128 privacy) over UDP |
 | `icsf` | AO's own ICT service management | `via = cli` (`aoex-icsf incident …`, `AO_ICSF_BIN`) or `via = rest` |
 
 - `send --webhook-url U` and `send --mail-to A` reach a destination ad hoc, without a channel.
@@ -51,6 +52,7 @@ topic: providers
 |---|---|
 | smtp, ntfy, Alertmanager, Gotify, Matrix, syslog (UDP, TCP, TLS), icsf | real servers in containers, `scripts/notify-live.sh` ([`scripts.md`](scripts.md)) |
 | Slack, Teams, Mattermost, webhook, PagerDuty, Opsgenie/JSM, Twilio, SNS | local mock servers in the unit tests: their real endpoints are not free and local |
+| snmp | net-snmp's `snmptrapd` on the loopback in the scenario `notify-snmp` (v2c trap and inform, v3 with authentication and with privacy): no run against a vendor's network management system is on record |
 | Google Chat, Rocket.Chat, Discord, Telegram, Splunk On-Call, Splunk HEC | local mock servers in the unit tests and a local HTTP sink in the scenario `notify-more-channels`: no run against the real endpoint is on record |
 
 ## Where it runs
