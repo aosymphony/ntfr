@@ -17,7 +17,7 @@ The gate `check-command-tests` reads the same model; the rules are in [`command-
 | CLI scenarios, tier journey | `specs/test/cli/scenarios.tab` | 7 |
 | CLI scenarios, tier journey-fake | `specs/test/cli/scenarios.tab` | 7 |
 | CLI scenarios, tier single | `specs/test/cli/scenarios.tab` | 1 |
-| unit tests | `#[test]` in the crates' `src/` | 133 |
+| unit tests | `#[test]` in the crates' `src/` | 134 |
 | integration tests | `#[test]` in the crates' `tests/` | 5 |
 
 ### Rust tests per crate
@@ -26,7 +26,7 @@ The gate `check-command-tests` reads the same model; the rules are in [`command-
 |---|---|---|---|
 | `aoex-ntfr` | 8 | 4 | 0 |
 | `aoex-ntfr-enterprise` | 1 | 0 | 0 |
-| `ntfr-dest-itsm` | 22 | 1 | 0 |
+| `ntfr-dest-itsm` | 23 | 1 | 0 |
 | `ntfr-lib` | 102 | 0 | 0 |
 
 ## 2. The commands and their tests
@@ -159,7 +159,7 @@ A scenario with cases names them; `exit` in the check column means only the exit
 | `send` | unit | `ntfr-lib` `an_event_is_kept_in_the_correlators_form_for_the_families_named_only` | test | an event is kept in the correlators form for the families named only |
 | `send` | unit | `ntfr-lib` `twilio_sends_a_form_per_number_with_basic_auth` | test | twilio sends a form per number with basic auth |
 | `send` | unit | `ntfr-lib` `a_route_mails_the_accounts_the_event_names_and_never_shows_an_address` | test | a route mails the accounts the event names and never shows an address |
-| `send` | unit | 6 more in `ntfr-dest-itsm`, `ntfr-lib` | test | |
+| `send` | unit | 7 more in `ntfr-dest-itsm`, `ntfr-lib` | test | |
 | `send` | integration | `icsf:moni-incident` (moni-incident) | asserted | moni problems through ntfr's icsf channel — one incident per correlated group, noted per member, resolved by the last member. |
 | `send` | integration | `ntfr-dest-itsm` `a_problem_opens_an_incident_comes_back_acknowledged_and_is_resolved` | test | a problem opens an incident comes back acknowledged and is resolved |
 | `serve` | cli | `notify-intake-acklink` | asserted | aoex ntfr — receive alerts (Alertmanager webhook, mail from stdin), the signed acknowledge link (acknowledge link, a forged token refused), the listener serve on the loopback for three requests, a person's contact rules… |
@@ -171,7 +171,10 @@ A scenario with cases names them; `exit` in the check column means only the exit
 | `set policy` | — | — | — | excluded by the test plan |
 | `show config` | cli | `events` | asserted | ntfr events — the standard events with their kinds and meaning, text and JSON alike, without any configuration |
 | `show config` | cli | `notify-config-place` | asserted | aoex ntfr show config — the central file and the state are ntfr's |
+| `show config` | cli | `ao:user-exits-governance` (user-exits-governance) | asserted | user exits — governance and the script exit: a veto point's exit fires only once a second account approved it, a script exit is pending until a second account approves it and does not run before, its maker cannot approv… |
 | `show config` | unit | `aoex-ntfr` `show_config_names_the_file_in_force_whether_it_is_there_and_the_state` | test | show config names the file in force whether it is there and the state |
+| `show config` | integration | `ao:user-exits-conditions` (user-exits-conditions) | exit | user exits — the conditions on the caller: the caller's exit fires, another account's does not, a role that is not held fires nothing, exits test answers for another account and role. |
+| `show config` | integration | `ao:user-exits-governance` (user-exits-governance) | asserted | user exits — governance and the script exit: a veto point's exit fires only once a second account approved it, a script exit is pending until a second account approves it and does not run before, its maker cannot approv… |
 | `show on-call` | cli | `notify-oncall` | asserted | aoex ntfr — show on-call, a route with escalation and fallback, list deliveries, list notices, escalate notices, sync acknowledgements from a PagerDuty stand-in, list failing-channels, the resolution closes the notice |
 | `show on-call` | cli | `notify-overrides` | asserted | aoex ntfr — add, list and remove an on-call override (show on-call follows it, wrong ones refused) |
 | `show on-call` | unit | `ntfr-lib` `the_person_on_duty_follows_the_turns_the_handover_time_and_the_overrides` | test | the person on duty follows the turns the handover time and the overrides |
@@ -188,6 +191,7 @@ A scenario with cases names them; `exit` in the check column means only the exit
 | `sync tickets` | cli | `notify-service-desks` | exit | one ticket per alert in Jira Service Management and BMC Helix (stand-ins) — five notifications at once, the list, the state read back, resolved at the end of the alert, refused settings |
 | `sync tickets` | cli | `notify-servicenow` | asserted | ntfr's servicenow channel against a fake instance — route moni-servicenow, dry-run payload, incident opened once, sync tickets acknowledges the AO problem with number and state, resolution, event mode |
 | `sync tickets` | unit | `ntfr-dest-itsm` `an_assigned_incident_is_read_but_acknowledges_nothing` | test | an assigned incident is read but acknowledges nothing |
+| `sync tickets` | unit | `ntfr-dest-itsm` `a_project_that_is_no_service_project_gets_a_task_with_plain_comments` | test | a project that is no service project gets a task with plain comments |
 | `sync tickets` | unit | `ntfr-dest-itsm` `an_issue_in_progress_acknowledges_the_problem` | test | an issue in progress acknowledges the problem |
 | `sync tickets` | unit | `ntfr-dest-itsm` `sync_acknowledges_the_ao_problem_once_and_keeps_number_and_state` | test | sync acknowledges the ao problem once and keeps number and state |
 | `sync tickets` | unit | `ntfr-dest-itsm` `sync_reads_the_alert_of_an_event_and_says_a_refused_acknowledgement` | test | sync reads the alert of an event and says a refused acknowledgement |
@@ -196,6 +200,7 @@ A scenario with cases names them; `exit` in the check column means only the exit
 | `test` | cli | `notify-routes` | asserted | aoex ntfr routes — family routes over ao's defaults (replace, off, forced, product layer), test sends through them, throttling, refused files. |
 | `test` | cli | `notify` | asserted | aoex ntfr — mail, webhook and chat channels against local sinks (or mailpit), routes by event and severity, secrets by reference |
 | `test` | unit | `ntfr-lib` `sigv4_matches_the_aws_test_suite` | test | sigv4 matches the aws test suite |
+| `test` | integration | `ao:user-exits-governance` (user-exits-governance) | exit | user exits — governance and the script exit: a veto point's exit fires only once a second account approved it, a script exit is pending until a second account approves it and does not run before, its maker cannot approv… |
 
 ## 3. Not tested yet
 
