@@ -1,6 +1,6 @@
 ---
 kind: architecture
-translated_from: {source: md/notifications.md, sha256: 9f29d1ba3c13253a78fa6bbfbd32ee9b82ba1db326faf4c64a94ca7f654fde71, lang: de}
+translated_from: {source: md/notifications.md, sha256: 986cf44ca67cdacb202b6a70c2c5b50518552a3de0e44c32c0331482f0546e22, lang: de}
 ---
 
 # Benachrichtigungen — der gemeinsame Benachrichtiger, Familie ntfr
@@ -484,6 +484,8 @@ assignment_groups = { moni = "Monitoring" }
 ```
 
 Die prvd-Verbindung liegt unter `$AO_HOME/config/ntfr/connections/servicenow/<name>.yaml` (sonst `$AO_HOME/config/connections/servicenow/<name>.yaml`): `instance_url`, `auth_method` (`basic` oder `oauth` — Client Credentials gegen `/oauth_token.do` mit `client_id`), `user` und die Secrets `password` / `client_secret` nur als `<secret>_env` oder `<secret>_file`.
+
+Die Adresse der Instanz (`instance`, `instance_url`) ist ein Hostname oder eine `https://`-Adresse. Einfaches `http://` wird nur für einen Test auf derselben Maschine angenommen (`127.0.0.1`, `localhost`, `[::1]`). Ein Ziel, das mit `http://` zu einem anderen Host eingerichtet ist, liefert nicht aus und sagt warum: auf `https://` ändern.
 
 ### Jira Service Management, Jira und BMC Helix
 
