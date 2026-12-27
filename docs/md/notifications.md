@@ -484,6 +484,8 @@ assignment_groups = { moni = "Monitoring" }
 
 The prvd connection lives at `$AO_HOME/config/ntfr/connections/servicenow/<name>.yaml` (else `$AO_HOME/config/connections/servicenow/<name>.yaml`): `instance_url`, `auth_method` (`basic` or `oauth` — client credentials against `/oauth_token.do` with `client_id`), `user`, and the secrets `password` / `client_secret` only as `<secret>_env` or `<secret>_file`.
 
+The address of the instance (`instance`, `instance_url`) is a host name or an `https://` address. Plain `http://` is taken only for a test on the same machine (`127.0.0.1`, `localhost`, `[::1]`). A destination set up with `http://` to another host does not deliver and says why: change it to `https://`.
+
 ### Jira Service Management, Jira and BMC Helix
 
 ```toml
