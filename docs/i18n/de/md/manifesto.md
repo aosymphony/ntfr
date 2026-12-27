@@ -1,14 +1,14 @@
 ---
 kind: manifesto
 area: common
-translated_from: {source: md/manifesto.md, sha256: dacb2b0edc985c0531b20febc4aa0da07a50b550ac22dc4eb4df1f2dcc66d489, lang: de}
+translated_from: {source: md/manifesto.md, sha256: 3900a37c5cef114f3bf49f3d3fe5a703cd8f3c673c57bb7cfe44314437db406e, lang: de}
 ---
 
 # Das Manifest des Benachrichtigers
 
 *Einmal sagen, an die, die es betrifft.*
 
-`ntfr` ist das Substrat, dem jede Familie übergibt, was die Aufmerksamkeit von jemandem braucht; seine Routen entscheiden, wohin ein Ereignis geht — Mail, Chat, Bereitschaft, SMS, Push, Syslog oder ein Incident. Es steht unter dem AO-Manifest und dem Substrat-Credo. Bei dieser Arbeit haben wir zu schätzen gelernt:
+`ntfr` ist das Substrat, dem jede Familie übergibt, was die Aufmerksamkeit von jemandem braucht; seine Routen entscheiden, wohin ein Ereignis geht — Mail, Chat, Bereitschaft, SMS, Push, Syslog, ein SNMP-Trap oder ein Incident. Es steht unter dem AO-Manifest und dem Substrat-Credo. Bei dieser Arbeit haben wir zu schätzen gelernt:
 
 - **Routen** mehr als in den Code geschriebene Empfänger
 - **Die richtige Person** mehr als jede Person

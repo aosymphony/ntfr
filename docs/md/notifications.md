@@ -634,7 +634,7 @@ min_severity = "critical"
 
 The person keeps them by command too, without the file: `aoex ntfr add contact-rule --person alice --channel alice-sms --min-severity critical --after 5m`, `remove contact-rule --id cr-1`, `list contact-rules [--person alice]`, `add quiet-hours --person alice --from 22:00 --to 07:00 --timezone Europe/Berlin`, `remove quiet-hours --person alice`.
 They lie beside the notifier's state (`contact-rules.json`): kept rules stand beside the file's, kept quiet hours replace the file's.
-Editing them in the GUI's person view is not built (a GUI click change: it waits for the USER's OK).
+Editing them in the GUI's person view is not built.
 
 ### Acknowledge from the phone: the signed link
 
@@ -653,7 +653,7 @@ ttl = "4h"                                      # how long a link works (default
 - A token whose signature does not hold, or whose time is over, acknowledges nothing.
 - `aoex ntfr acknowledge link --token T` acknowledges every open notice of the token's dedup key, by the person the link names (or `--by`); `--dry-run true` checks it and shows the notices.
 - The listener (`aoex ntfr serve`) answers the link: `GET /ack?t=…` shows a page that asks, its `POST` acknowledges — a chat's link preview never acknowledges.
-- Answering the link in the GUI daemon (`/api/v1/notify/ack`) is not built: it is a change of the GUI daemon, requested of MAIN.
+- Answering the link in the GUI daemon (`/api/v1/notify/ack`) is not built.
 
 ## Alert intake: third-party alerts into the routes
 
@@ -681,7 +681,7 @@ Two ways in:
 - `aoex ntfr receive alerts --intake NAME --file F` (`-` = stdin): no daemon — a mail server's pipe (`| aoex ntfr receive alerts --intake zabbix-mail`), a cron job, a test; `--dry-run true` shows the events and where they would go.
 - The listener `aoex ntfr serve` (loopback, default `127.0.0.1:7894`; the front door proxies to it): `POST /intake/<name>` with `Authorization: Bearer <key>` (Alertmanager: `http_config.authorization.credentials`), `GET /healthz`. A wrong key is 401, an unknown intake 404, a message over `max_bytes` (default 1 MiB) 413.
 
-The listener is OFF: the notifier stays daemonless until the USER decides to run it; `specs/deploy/systemd/ao-ntfr-serve.service` is shipped and enabled by no install.
+The listener is OFF: the notifier runs no daemon unless an operator switches it on; `specs/deploy/systemd/ao-ntfr-serve.service` is shipped and enabled by no install.
 
 ## Secrets by reference
 
@@ -732,7 +732,7 @@ Through the command: `aoex ntfr send --output json --event … --title … [--se
 A `--label` is a field that also identifies the alert — an Alertmanager label of its own, the same on the trigger and its resolution (a job, a source, a phase; never a measured value or a run id).
 The answer on stdout is `{"event", "action", "dedup_key", "delivered": [{"channel", "kind", "ok", "detail"}], "decisions": [{"route", "file", "verdict", "channels"}], "problems", "ok"}`; exit 1 when a delivery failed.
 A host without the notifier notifies nobody — the families stay buildable and runnable without it; the families start it as an optional spawn.
-The crate `ntfr-lib` is the same implementation as a library; a family links it once ntfr is tagged with a cut.
+The crate `ntfr-lib` is the same implementation as a library.
 
 ## Test sends
 
