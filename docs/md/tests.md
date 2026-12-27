@@ -17,7 +17,7 @@ The gate `check-command-tests` reads the same model; the rules are in [`command-
 | CLI scenarios, tier journey | `specs/test/cli/scenarios.tab` | 7 |
 | CLI scenarios, tier journey-fake | `specs/test/cli/scenarios.tab` | 7 |
 | CLI scenarios, tier single | `specs/test/cli/scenarios.tab` | 1 |
-| unit tests | `#[test]` in the crates' `src/` | 135 |
+| unit tests | `#[test]` in the crates' `src/` | 137 |
 | integration tests | `#[test]` in the crates' `tests/` | 5 |
 
 ### Rust tests per crate
@@ -26,7 +26,7 @@ The gate `check-command-tests` reads the same model; the rules are in [`command-
 |---|---|---|---|
 | `aoex-ntfr` | 8 | 4 | 0 |
 | `aoex-ntfr-enterprise` | 1 | 0 | 0 |
-| `ntfr-dest-itsm` | 24 | 1 | 0 |
+| `ntfr-dest-itsm` | 26 | 1 | 0 |
 | `ntfr-lib` | 102 | 0 | 0 |
 
 ## 2. The commands and their tests
