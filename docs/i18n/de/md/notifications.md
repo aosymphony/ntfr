@@ -1,6 +1,6 @@
 ---
 kind: architecture
-translated_from: {source: md/notifications.md, sha256: 6a5c18acd36f21f2063b00e1f226f5bc3cca4b987be5fe68aec468eb0f4442f1, lang: de}
+translated_from: {source: md/notifications.md, sha256: 9f29d1ba3c13253a78fa6bbfbd32ee9b82ba1db326faf4c64a94ca7f654fde71, lang: de}
 ---
 
 # Benachrichtigungen — der gemeinsame Benachrichtiger, Familie ntfr
@@ -15,7 +15,7 @@ Eine Familie, die einer Person etwas mitteilen muss, übergibt dem Benachrichtig
 | die Kanäle, Kalender und Standardrouten | `$AO_HOME/config/ntfr/notify.toml` (`AO_NOTIFY_CONFIG` nennt eine andere Datei) |
 | die Routen einer Familie | `$AO_HOME/config/<family>/notify.toml` |
 | was er sich merkt (Drosselungen, offene Alarme) | `$AO_DATA/state/ntfr/notify-state.json` (`AO_NOTIFY_STATE` nennt eine andere Datei) |
-| die Szenarien | `specs/test/cli/wf/notify.yaml`, `notify-more-channels.yaml`, `notify-routes.yaml`, `notify-config-place.yaml` |
+| die Szenarien | `specs/test/cli/wf/notify.yaml`, `notify-more-channels.yaml`, `notify-snmp.yaml`, `notify-routes.yaml`, `notify-config-place.yaml` |
 
 ## Die Konfiguration pro Familie
 
@@ -60,11 +60,17 @@ throttle_key = ["run"]               # the fields of the key (default: the event
 to = ["requester", "assignee"]         # mail the accounts these fields of the event name (see below)
 channels = ["oncall-pd", "ops-mail"]
 channel_kinds = ["alertmanager"]     # and every channel of these kinds the central file has
+runbook = "https://wiki.example/runbooks/{source}/{card}"   # the runbook link every notification of this route carries
 ```
 
 `channel_kinds` nennt Kanalarten (`alertmanager`, `pagerduty`, … — die `kind`-Wörter der Ziele); die Route sendet an jeden Kanal dieser Arten, den die zentrale Datei hat.
 Ist keiner davon konfiguriert, ist das kein Problem: Die Route nimmt das Ereignis an und sendet es nirgendwohin (`no channel of kind alertmanager`).
 Eine Route braucht `channels` oder `channel_kinds`.
+
+`runbook` ist der Link zur Anleitung für das, wovon die Route berichtet: Jede Benachrichtigung, die die Route sendet, trägt ihn als ihr Feld `runbook` — eine Zeile im Body einer Mail und einer Chat-Nachricht, ein Feld der strukturierten Ziele, `fields.runbook` in einer Nachrichtenvorlage.
+`{name}` im Link ist das Feld dieses Namens am Ereignis (`{run}`, `{card}`, `{asset}`), `{source}` die Familie und `{kind}` das, was geschah; die Werte sind prozentkodiert, ein Feld, das das Ereignis nicht trägt, ist leer.
+Senden mehrere Routen ein Ereignis, wird der Link der ersten Route getragen, die einen nennt; ein Ereignis, das sein eigenes Feld `runbook` mitbringt, behält es.
+Der Link ist http(s) ohne Leerzeichen; `aoex ntfr check routes` weist jeden anderen ab.
 
 Ein Ereignismuster ist ein Glob über den vollen Namen des Ereignisses (`wfen.run.failed`) oder über seine Art (`run.failed`): Eine Art ohne Familie wählt diese Art in jeder Familie aus.
 Ein Standardereignis steht für die Arten, die die Familien dafür auslösen; eine Art, die mit ihrer Familie geschrieben ist, gilt nur für diese Familie.
@@ -132,7 +138,7 @@ Der Benachrichtiger liefert eigene Routen mit; sie kommen zur Schicht der Famili
 | `migr-alertmanager` | `migr.*` | `channel_kinds = ["alertmanager"]` | die Ereignisse der Migrationsfamilie in Prometheus Alertmanager: jeder `alertmanager`-Kanal der zentralen Datei; ist keiner konfiguriert, wird nichts gesendet und nichts gesagt |
 | `moni-servicenow` | `moni.problem.*` | `channel_kinds = ["servicenow"]` | die Probleme von moni (geöffnet, eskaliert, bestätigt, gelöst) als Tickets in ServiceNow: jeder `servicenow`-Kanal der zentralen Datei; ist keiner konfiguriert, wird dort nichts geschrieben und nichts gesagt |
 | `moni-jira-sm` | `moni.problem.*` | `channel_kinds = ["jira-sm"]` | dasselbe für Jira Service Management |
-| `moni-jira` | `moni.problem.*` | `channel_kinds = ["jira"]` | dasselbe für ein Projekt von Jira, das kein Service-Projekt ist |
+| `moni-jira` | `moni.problem.*` | `channel_kinds = ["jira"]` | dasselbe für ein Jira-Projekt, das kein Service-Projekt ist |
 | `moni-bmc` | `moni.problem.*` | `channel_kinds = ["bmc"]` | dasselbe für BMC Helix |
 | `hlth-alertmanager` | `hlth.*` | `channel_kinds = ["alertmanager"]` | Health in Prometheus Alertmanager, beide Bereiche: AO-Health (`hlth.ao.check.warn`, `hlth.ao.check.fail`, die Erholung `hlth.ao.check.pass`, eine Lösung) und Provider-Health (`hlth.provider.check.*`); jeder `alertmanager`-Kanal der zentralen Datei; ist keiner konfiguriert, wird nichts gesendet und nichts gesagt; die Familiendatei von hlth sendet jeden Bereich über diese Namen auf seinem eigenen Weg (`hlth.ao.*` an die Bereitschaft der Plattform, `hlth.provider.*` an den Betrieb des Bestands) |
 | `hlth-admission` | `hlth.admission.*` | `channel_kinds` = jede Art | ein Knoten, der keine neue Arbeit annimmt (`hlth.admission.fail`, wiederholt, solange es dauert), ein Dateisystem nahe dieser Grenze (`hlth.admission.warn`), die Erholung (`hlth.admission.pass`, eine Lösung): jeder Kanal der zentralen Datei, gleich welcher Art; eine Route desselben Namens in der zentralen Datei oder in der von hlth schränkt sie ein |
@@ -176,6 +182,78 @@ Eine Art, die auf `.resolved`, `.released`, `.recovered` oder `.cleared` endet, 
 Eine Lösung geht dorthin, wohin ihr Trigger ging: Das Muster einer Route mit demselben Stamm nimmt sie an (`run.failed` nimmt `run.recovered` an), ihre Mindestschwere hält sie nicht zurück, und sie passiert das Zeitfenster und die Drosselung.
 PagerDuty, Opsgenie/JSM, Splunk On-Call, Alertmanager und die Service-Desks schließen, was der Trigger mit demselben Dedup-Schlüssel geöffnet hat; die anderen Ziele tragen sie als Nachricht mit der Überschrift `[RESOLVED]`.
 
+### Nachrichtenvorlagen
+
+Eine **Vorlage** formuliert, was ein Kanal bekommt: seinen Titel (der Betreff der Mail nach der Marke `[AO] [<severity>]`, der Kopf der Chat-Nachricht) und seinen Text (der Body über den Feldern), in MiniJinja.
+Der Aufbau eines Ziels (Block Kit, eine Adaptive Card, eine PagerDuty-Zusammenfassung) bleibt Sache des Ziels.
+
+```toml
+[template.short]
+title = "{{ severity_word }}: {{ title }} ({{ fields.run }})"
+text  = "{{ text }}{% for k, v in fields | items %}\n{{ k }}: {{ v }}{% endfor %}"
+kinds = ["twilio", "sns", "ntfy"]      # the default of these channel kinds
+lang  = "de"                           # en (default) | de: the words of severity_word and action_word
+
+[[route]]
+events = ["run.failed"]
+channels = ["ops-chat"]
+template = "short"                     # everything this route sends
+```
+
+- Welche Vorlage eine Zustellung nutzt: die `template` der Route, sonst die Vorlage, deren `kinds` die Art des Kanals nennt, sonst keine (das Ereignis, wie die Familie es geschrieben hat).
+- Was eine Vorlage liest: `event`, `source`, `kind`, `severity`, `severity_word`, `action`, `action_word`, `title`, `text`, `fields`, `labels`, `link`, `host`, `at`, `dedup_key`, `channel`, `channel_kind`.
+- Ein Teil, den eine Vorlage auslässt (`title` oder `text`), bleibt, wie er war.
+- Eine Vorlage, die sich nicht kompilieren lässt, ein `lang` außer `en` oder `de`, ein Eintrag in `kinds`, der keine Kanalart ist, und eine Route, die eine nicht vorhandene Vorlage nennt, werden beim Lesen der Datei abgewiesen (`aoex ntfr channels` nennt sie).
+- Eine Vorlage, die an einem Ereignis scheitert (ein fehlendes Feld, ihr Schrittlimit), lässt dieses Ereignis, wie es war; das Detail der Zustellung sagt, warum.
+- `aoex ntfr send … --dry-run true` zeigt, was jeder Kanal bekäme (`rendered`: die Vorlage, der Titel, der Text).
+
+### Stummschaltungen, Wartungsfenster und Inhibition
+
+Drei Dinge halten ein Ereignis zurück, bevor eine Route es sendet, für die Ereignisse jeder Familie; eine Lösung wird nie zurückgehalten.
+
+| was | wie es gehalten wird | was es zurückhält |
+|---|---|---|
+| eine **Stummschaltung** | `aoex ntfr add silence --event GLOB --match FIELD=GLOB --from T --to T \| --for 2h`, `list silences`, `remove silence --id sil-<n>`; neben dem Zustand gehalten (`$AO_DATA/state/ntfr/silences.json`), eine beendete 30 Tage lang | die Ereignisse ihrer `--event`-Globs, deren Felder auf jedes `--match` passen, von … bis |
+| ein **Wartungsfenster** von moni | `aoex moni create maintenance-window` — die `$AO_HOME/config/moni/maintenance.yaml` von moni (Einstellung `moni.watch.maintenance`, `AO_MONI_WATCH_MAINTENANCE`); von ntfr nur gelesen | jedes Ereignis über ein Asset, das es abdeckt, solange ein Vorkommen dauert: Das Feld `asset` des Ereignisses, sonst sein Feld `host`, `node` oder `target`, sonst der Host, der es ausgelöst hat, beginnt mit dem Asset-Präfix des Fensters |
+| **Inhibition** | `[[inhibit]]` in der zentralen Datei | solange ein Alarm der `source`-Ereignisse mit mindestens `source_min_severity` (Standard critical) offen ist, die `target`-Ereignisse mit denselben Werten der `equal`-Felder |
+
+```toml
+[[inhibit]]
+source = ["moni.problem.*"]
+source_min_severity = "critical"
+target = ["moni.problem.*", "run.failed"]
+equal = ["asset"]
+```
+
+- Ein zurückgehaltenes Ereignis wird nirgendwohin gesendet; `send` und `routes --event` sagen, warum: `silenced by sil-3`, `in maintenance (moni window mw-1)`, `inhibited by moni.problem:down/h1`.
+- Die Inhibition liest die offenen Alarme im Zustand des Benachrichtigers (gehalten, solange es `[[inhibit]]`-Regeln gibt; ein Alarm ohne seine Lösung wird nach einem Tag vergessen).
+- Eine Stummschaltung, die auf alles passt (kein `--event`, kein `--match`), und eine, deren Ende vorbei ist, werden abgewiesen.
+
+### Sammelmeldungen und Gruppen
+
+Eine Route mit `digest` oder `group_by` sendet nichts sofort: Sie sammelt ihre Ereignisse, und `aoex ntfr deliver digests` (nach Zeitplan jede Minute, wie `escalate notices`) sendet jede Sammlung, deren Fenster vorbei ist, als **eine** Nachricht.
+
+```toml
+[[route]]
+name = "night-digest"
+events = ["run.failed", "sla.warning"]
+channels = ["ops-mail"]
+digest = "15m"                         # every event of 15 minutes in one message
+
+[[route]]
+name = "by-asset"
+events = ["moni.problem.*"]
+channels = ["ops-chat"]
+group_by = ["asset"]                   # one message per asset
+group_wait = "1m"                      # gathered for a minute (default 30s)
+```
+
+- Die Nachricht: Der Titel sagt, wie viele Ereignisse es sind und aus welcher Gruppe (`3 events for asset=h1 (route by-asset)`), der Text listet sie auf (Zeit, Schweregrad, Ereignis, Titel; höchstens 200, der Rest gezählt), der Schweregrad ist der höchste von ihnen; die Nachricht einer Gruppe trägt die Felder der Gruppe; die `template` der Route formuliert sie.
+- Eine Lösung wird gesammelt wie ein Trigger (ihre Zeile sagt `resolved`).
+- Stummschaltungen, das Zeitfenster und die Drosselung werden beurteilt, wenn ein Ereignis eintrifft; `send` sagt `gathered into its digest (2 so far, due …)`.
+- Eine Sammelmeldung, deren Zustellungen alle fehlschlugen, wird behalten und beim nächsten Lauf erneut versucht; `deliver digests --dry-run true` zeigt die fälligen.
+- `digest` und `group_by` schließen einander aus; eine sammelnde Route kann nicht eskalieren.
+
 ## Ziele
 
 Jedes Ziel ist ein `[channel.<name>]` mit einer `kind`.
@@ -195,7 +273,7 @@ Ein fehlender Schlüssel wird beim Lesen der Datei genannt (`missing field routi
 | `telegram` | die Bot API: `POST <url>/bot<bot_token>/sendMessage` (`url` Standard `https://api.telegram.org`); `bot_token` per Referenz (nie angezeigt: ein Fehler nennt `<bot_token>`), `chat_id` eine Zahl oder `@channelname`, optional `message_thread_id` | HTML: der Kopf fett, der Text, bis zu 20 Felder, die Ereigniszeile, ein Link *Open*; Info-Ereignisse kommen stumm | eine stumme Nachricht |
 | `matrix` | Client-Server-API: `PUT /_matrix/client/v3/rooms/<room>/send/m.room.message/<txn>`, Bearer-Access-Token; ein Alias `#name:server` wird zuerst aufgelöst | `m.text` mit einem HTML-`formatted_body` | eine Nachricht |
 | `pagerduty` | Events API v2 (`url` Standard `https://events.pagerduty.com/v2/enqueue`) | `trigger` mit Zusammenfassung, Schweregrad, Quelle, Komponente = Familie, den Feldern als Custom Details, `dedup_key` | `resolve` des Dedup-Schlüssels |
-| `opsgenie` | Alerts API, `Authorization: GenieKey`; `flavor = opsgenie` (Standard `https://api.opsgenie.com`, EU `https://api.eu.opsgenie.com`) oder `jsm` (Jira Service Management, `https://api.atlassian.com/jsm/ops/integration`) | ein Alarm: Nachricht, Alias = Dedup-Schlüssel, Beschreibung, Details, Entität = Gegenstand, Priorität P1 critical · P2 error · P3 warning · P5 info, Team-Responder, Tags | Schließen über den Alias |
+| `opsgenie` | Alerts API, `Authorization: GenieKey`; `flavor = jsm` (Jira Service Management Operations, `https://api.atlassian.com/jsm/ops/integration` — das zu verwendende) oder `opsgenie` (Standard `https://api.opsgenie.com`, EU `https://api.eu.opsgenie.com`; der Support von Opsgenie endet am 2027-04-05, und `aoex ntfr channels` sagt das bei jedem solchen Kanal) | ein Alarm: Nachricht, Alias = Dedup-Schlüssel, Beschreibung, Details, Entität = Gegenstand, Priorität P1 critical · P2 error · P3 warning · P5 info, Team-Responder, Tags | Schließen über den Alias |
 | `splunk-oncall` (auch `victorops`) | die Integration über den REST-Endpunkt: `POST <url>/<api_key>/<routing_key>` (`url` Standard `https://alert.victorops.com/integrations/generic/20131114/alert`); `api_key` per Referenz (nie angezeigt), `routing_key` im Klartext | `message_type` CRITICAL bei critical und error · WARNING bei warning · INFO bei info, `entity_id` = der Dedup-Schlüssel, `entity_display_name` = der Titel, `state_message` = der Text, `state_start_time`, `host_name`, `monitoring_tool` AO, `alert_url` = der Link, die Felder als `ao_field_<name>` | `message_type` RECOVERY derselben `entity_id` |
 | `alertmanager` | `POST <url>/api/v2/alerts`; Bearer-`token` oder `username` + `password` | ein Alarm: Labels `alertname` = `<family>.<stem>`, `family`, `severity`, `dedup_key`, `instance`, die Label-Felder des Ereignisses (`--label`; ohne sie `subject`) und die `labels` des Kanals; Annotationen Zusammenfassung, Beschreibung, Ereignis, Felder; `endsAt` jetzt + `active_hours` (Standard 24) | dieselben Labels mit `endsAt` = jetzt (der Schweregrad beim Öffnen wird im Zustand gehalten) |
 | `twilio` | Programmable Messaging, `POST /2010-04-01/Accounts/<sid>/Messages.json`, Basic Auth | eine SMS pro Nummer (≤ 300 Zeichen: Kopf, Gegenstand, Familie, Host) | eine SMS `[RESOLVED] …` |
@@ -204,6 +282,7 @@ Ein fehlender Schlüssel wird beim Lesen der Datei genannt (`missing field routi
 | `gotify` | `POST <url>/message`, `X-Gotify-Key` = das Anwendungs-Token | Titel, Text, Priorität 10 · 8 · 5 · 2, der Link als Klick-URL | Priorität 2 |
 | `splunk-hec` | der HTTP Event Collector von Splunk: `POST <url>/services/collector/event` (eine `url`, die bereits auf `/services/collector…` endet, wird so verwendet, wie sie ist), `Authorization: Splunk <token>` | `time` (Epoch-Sekunden), `host`, `source` (Standard `ao`), `sourcetype` (Standard `ao:notification`), `index` (Standard: der des Tokens), das Ereignis-JSON als `event` | das Ereignis mit `action: resolve` |
 | `syslog` | RFC 5424 über `transport = udp` (Standard, Port 514), `tcp` (Octet Counting) oder `tls` (RFC 5425, Port 6514; `ca_file` für eine private CA) | `<PRI>1 time host ao pid <event> [ao@32473 event= severity= action= dedup= <fields>] <head — text>`; `format = "cef"` setzt einen CEF-Datensatz in den Nachrichtenteil | Schweregrad notice, `action="resolve"` |
+| `snmp` | eine SNMP-Benachrichtigung über UDP (`address` host:port, Standardport 162): `version = "2c"` (Standard) mit einer `community` oder `version = "3"` mit einem `user` des User-based Security Model — `auth_protocol` sha256 (Standard), sha512 oder sha1 mit `auth_password`, AES-128-Verschlüsselung mit `priv_password`, die `engine_id` dieses Absenders in Hex (Standard: die Enterprise-Nummer und der Name des Hosts); `inform = true` sendet einen InformRequest, der auf die Response der Station wartet (`timeout_secs`, `retries`; Version 2c) | ein SNMPv2-Trap: `sysUpTime.0`, `snmpTrapOID.0` = `<enterprise_oid>.0.1` und die Objekte `<enterprise_oid>.1.1.0` … `.1.10.0`: Familie, Ereignis, Schweregrad (1 info · 2 warning · 3 error · 4 critical), Titel, Text, Host, Zeit, Dedup-Schlüssel, Link, Felder (`name=value; …`); `enterprise_oid` Standard `1.3.6.1.4.1.32473.1` (die Enterprise-Nummer für Dokumentation: setzen Sie Ihren eigenen Teilbaum); die MIB ist `specs/mibs/AO-NOTIFICATION-MIB.txt` | `snmpTrapOID.0` = `<enterprise_oid>.0.2` mit demselben Dedup-Schlüssel |
 
 ### Die Service-Desks (das Add-on `ntfr.enterprise`)
 
@@ -215,7 +294,7 @@ Im Open-Source-Teil wird ein solcher Kanal mit diesem Hinweis angezeigt und send
 | `icsf` | das eigene ICT-Service-Management von AO: `via = cli` (`aoex-icsf open \| add note \| resolve incident`, `AO_ICSF_BIN`) oder `via = rest` (die REST-API von icsf, das Sitzungs-Token eines Dienstkontos) | ein Incident `[AO <event>] <title>` über den Kanal `alert` (anfragende Stelle: die Quelle des Ereignisses), Auswirkung × Dringlichkeit hoch × hoch critical · hoch × mittel error · mittel × mittel warning · niedrig × niedrig info, Service, CI (sonst das Feld `ci` des Ereignisses), Kategorie (sonst das Feld `category` des Ereignisses) und zugewiesene Person des Kanals; ein Incident pro Dedup-Schlüssel — eine Wiederholung oder ein neues Mitglied einer korrelierten Gruppe (`moni.group:<id>` von moni) ist eine Notiz daran; ein `icsf.*`-Ereignis wird nie gesendet (eine Schleife) | löst den Incident mit einer Notiz, wenn sich das letzte Mitglied löst; davor eine Notiz |
 | `servicenow` | die REST-API der Instanz: `mode = event` (Standard; Event Management, `POST /api/global/em/jsonv2`) oder `mode = incident` (die Table API, `/api/now/table/incident`); `instance` + `username` + `password` (Basic) oder `token` (OAuth Bearer), oder `connection` = eine prvd-Verbindung vom Typ `servicenow` | Event: Quelle `AO`, event_class `AO <family>`, Node und Resource aus dem Feld `asset`, metric_name = der Trigger, type = das Ereignis, message_key = der Dedup-Schlüssel, Schweregrad 1 critical · 2 error · 4 warning · 5 info (`severity` übersteuert), die Felder, der Link und die Zuweisungsgruppe in additional_info; Incident: `[AO <event>] <title>`, Auswirkung/Dringlichkeit 1/1 critical · 1/2 error · 2/2 warning · 3/3 info (`impact_urgency` übersteuert), correlation_id = der Dedup-Schlüssel, Kontaktart Monitoring, die Zuweisungsgruppe (`assignment_groups` pro Familie, sonst `assignment_group`, sonst die Zuweisungsregeln der Instanz), `caller`, `category`, das Feld `ci` des Ereignisses als cmdb_ci; ein Incident pro Dedup-Schlüssel — eine Wiederholung oder ein neues Gruppenmitglied ist eine Work Note, ein verlorener Zustand findet den offenen Incident über seine correlation_id; eine Bestätigung in AO ist eine Work Note (ein Alarm: `acknowledged`); ein `servicenow.*`-Ereignis oder eine Bestätigung durch `servicenow` wird nie gesendet (eine Schleife) | Event: Schweregrad 0 (Clear) desselben message_key; Incident: Zustand 6 mit `close_code` (Standard `Solved (Permanently)`) und Close Notes — wenn sich das letzte Mitglied löst |
 | `jira-sm` | die REST-API v2 von Jira (Cloud: `username` + API-`token`; Data Center: ein persönliches Access-`token`) | ein Issue des Service-`project`: `[AO <event>] <title>`, `issue_type` (Standard `[System] Incident`), die Priorität des Schweregrads (`priority` übersteuert), `fields` für das, was das Projekt verlangt; Notizen sind interne Kommentare | der Übergang in einen Status der Kategorie done (`transition` nennt einen), mit `resolution`, wo er eine verlangt |
-| `jira` | dieselbe API und dieselbe Anmeldung | dasselbe Issue in einem Projekt, das kein Service-Projekt ist: `issue_type` (Standard `Task`), Notizen sind einfache Kommentare | derselbe Übergang |
+| `jira` | dieselbe API und dieselbe Anmeldung | derselbe Vorgang in einem Projekt, das kein Service-Projekt ist: `issue_type` (Standard `Task`), Notizen sind einfache Kommentare | derselbe Übergang |
 | `bmc` | die REST-API der Plattform BMC Helix; ein Token aus `username` + `password`, nach dem Aufruf zurückgegeben | ein Incident für die Person `first_name` `last_name`, Auswirkung und Dringlichkeit des Schweregrads, `values` für das, was der Desk verlangt (Firma, Support-Gruppe); Notizen sind Work-Log-Einträge | Status Resolved mit `status_reason` und einer Lösung |
 
 EIN TICKET PRO ALARM: Der Benachrichtiger hält einen Datensatz pro Alarm und lässt jeweils eine Benachrichtigung dazu durch; ein neues Ticket wird nur geöffnet, wenn weder der Datensatz noch der Desk selbst ein offenes hat.
@@ -235,7 +314,7 @@ from = "AO <noreply@aomation.net>"
 to = ["ops@example.com"]
 ```
 
-- Ein smtp-Kanal, der keinen `host` nennt, übergibt an das lokale Mail-Relay des Knotens (Familie mail, `ao-mail`): 127.0.0.1:2525, kein TLS, keine Anmeldung; das Relay stellt direkt oder über den Provider des Bestands zu.
+- Ein smtp-Kanal, der keinen `host` nennt, übergibt an das lokale Mail-Relay des Knotens (Familie mail, `mail`): 127.0.0.1:2525, kein TLS, keine Anmeldung; das Relay stellt direkt oder über den Provider des Bestands zu.
 - `--mail-to` ohne einen smtp-Kanal nutzt ebenfalls das Relay, mit Absender `AO <noreply@<node>>`.
 - Eine Anmeldung (`username`, `password`) braucht einen `host`: Das Relay nimmt keine an.
 
@@ -363,6 +442,16 @@ transport = "tls"
 format = "cef"
 facility = "local3"
 
+[channel.nms]
+kind = "snmp"
+address = "nms.example.com:162"
+version = "3"
+user = "ao"
+auth_protocol = "sha256"
+auth_password = "env:AO_NOTIFY_SNMP_AUTH"
+priv_password = "env:AO_NOTIFY_SNMP_PRIV"
+enterprise_oid = "1.3.6.1.4.1.32473.1"
+
 [channel.icsm]
 kind = "icsf"
 via = "rest"
@@ -463,6 +552,11 @@ Eine Fallback-Zustellung nennt den Kanal, für den sie eingesprungen ist; die Zu
 `AO_NOTIFY_LOG_DAYS` Tage werden aufbewahrt (Standard 30); ältere Tagesdateien werden entfernt, wenn die Datei eines neuen Tages begonnen wird.
 `aoex ntfr list deliveries` zeigt das Protokoll (`--failed`, `--channel`, `--since`).
 
+Die Ereignisse des Enterprise Asset Management (plnt, aspm, asrm, mntc, work, wlph) werden ebenfalls aufbewahrt, ob eine Route sie nahm oder nicht: eine JSON-Zeile in `events/events-YYYY-MM-DD.jsonl` neben der Zustandsdatei.
+Eine Zeile ist ein Ereignis des Korrelators, `{id, at, attrs}`: `aoex eamp list correlations` faltet sie, und `aoex crlt correlate` liest die Datei, wie sie ist.
+Sie enthält Name, Schweregrad, Titel, Dedup-Schlüssel und benannte Fakten des Ereignisses, nicht seinen Body.
+`AO_NOTIFY_EVENT_FAMILIES` nennt andere Familien; die Ereignisse einer nicht genannten Familie werden nicht aufbewahrt, denn ihre Fakten können für eine einzelne Person bestimmt sein (ein Einladungslink).
+
 Eine Route kann `fallback = ["<channel>", …]` nennen: Wenn eine ihrer Zustellungen fehlschlägt, geht die Benachrichtigung auch an die Fallback-Kanäle, an jeden einmal; die fehlgeschlagene Zustellung wird trotzdem gemeldet (Exit 1).
 
 Der Zustand zählt die Fehlschläge jedes Kanals in Folge; eine gelungene Zustellung beendet die Folge.
@@ -517,6 +611,79 @@ min_severity = "error"
 escalation = "ops"
 ```
 
+### Die eigenen Regeln einer Person: Dringlichkeit, Verzögerung, Ruhezeiten
+
+Ohne Regeln wird eine Person über `channels` benachrichtigt, sofort.
+Mit Regeln nennt jede Regel Kanäle, eine `min_severity` und optional `after`: Die Eskalationsstufe eines Dienstplans benachrichtigt die Person über die Regeln, die der Schweregrad des Ereignisses erreicht — die ohne `after` sofort, die anderen über `aoex ntfr escalate notices`, sobald `after` vergangen ist, seit die Stufe die Person erreicht hat, solange niemand bestätigt hat (jede einmal).
+Ruhezeiten (`from`, `to` lokal `HH:MM`, über Mitternacht, wenn `to` vor `from` liegt; `timezone`; `min_severity`, Standard critical): Ein Ereignis darunter wird der Person dann nicht gesendet; die eigenen Kanäle der Route bekommen es trotzdem.
+
+```toml
+[[person.alice.rule]]
+channels = ["alice-push"]
+min_severity = "warning"
+[[person.alice.rule]]
+channels = ["alice-sms"]
+min_severity = "critical"
+after = "5m"
+
+[person.alice.quiet]
+from = "22:00"
+to = "07:00"
+timezone = "Europe/Berlin"
+min_severity = "critical"
+```
+
+Die Person pflegt sie auch per Kommando, ohne die Datei: `aoex ntfr add contact-rule --person alice --channel alice-sms --min-severity critical --after 5m`, `remove contact-rule --id cr-1`, `list contact-rules [--person alice]`, `add quiet-hours --person alice --from 22:00 --to 07:00 --timezone Europe/Berlin`, `remove quiet-hours --person alice`.
+Sie liegen neben dem Zustand des Benachrichtigers (`contact-rules.json`): So gehaltene Regeln stehen neben denen der Datei, so gehaltene Ruhezeiten ersetzen die der Datei.
+Ihre Bearbeitung in der Personenansicht der GUI ist nicht gebaut.
+
+### Vom Telefon aus bestätigen: der signierte Link
+
+Mit `[acklink]` in der zentralen Datei trägt ein Trigger, der eine Meldung öffnet, das Feld `acknowledge`: einen Link `<base_url>?t=<token>`.
+Mail, Chat und SMS zeigen ihn unter den Feldern; eine ntfy-Nachricht bekommt eine Schaltfläche *Acknowledge*.
+Eine später benachrichtigte Eskalationsstufe bekommt einen eigenen Link, für ihre Person.
+
+```toml
+[acklink]
+base_url = "https://ao.example.net/ntfr/ack"   # https (plain http only on the loopback)
+key = "file:$AO_HOME/config/ntfr/ack.key"       # by reference; at least 32 bytes
+ttl = "4h"                                      # how long a link works (default 4h)
+```
+
+- Das Token ist `<payload>.<signature>` in base64url: Die Nutzlast nennt den Dedup-Schlüssel, die benachrichtigte Person und das Ende seiner Gültigkeit; die Signatur ist HMAC-SHA256 mit dem Schlüssel.
+- Ein Token, dessen Signatur nicht stimmt oder dessen Zeit vorbei ist, bestätigt nichts.
+- `aoex ntfr acknowledge link --token T` bestätigt jede offene Meldung des Dedup-Schlüssels im Token, durch die Person, die der Link nennt (oder `--by`); `--dry-run true` prüft es und zeigt die Meldungen.
+- Der Listener (`aoex ntfr serve`) beantwortet den Link: `GET /ack?t=…` zeigt eine Seite, die nachfragt, ihr `POST` bestätigt — die Linkvorschau eines Chats bestätigt nie.
+- Die Beantwortung des Links im GUI-Daemon (`/api/v1/notify/ack`) ist nicht gebaut.
+
+## Alarmannahme: Alarme fremder Werkzeuge in die Routen
+
+Ein `[intake.<name>]` lässt ein anderes Werkzeug seine Alarme an dieselben Routen, Dienstpläne, Eskalationen, Stummschaltungen und Vorlagen übergeben wie die eigenen Ereignisse von AO.
+
+```toml
+[intake.prom]
+format = "alertmanager"                 # alertmanager | json | mail
+source = "prom"                         # the name its events carry (routes: "prom.*")
+key = "env:AO_NOTIFY_INTAKE_PROM"       # by reference: the listener's shared secret
+
+[intake.zabbix-mail]
+format = "mail"
+source = "zbx"
+```
+
+| Format | was eine Nachricht enthält | die Ereignisse |
+|---|---|---|
+| `alertmanager` | der Webhook des Alertmanagers (Version 4) | eines pro Alarm: `<source>.alert.firing` oder `.alert.resolved`; Schweregrad aus dem Label `severity` (sonst warning); Titel = die Annotation `summary` (sonst der alertname); Text = `description`; die Labels als Label-Felder; der Link = `generatorURL`; Dedup-Schlüssel `<source>.alert:<fingerprint>` |
+| `json` | ein Ereignis oder eine Liste: `title` (Pflicht), `kind` (Standard `alert.firing`), `severity`, `text`, `fields`, `labels`, `link`, `action`, `dedup_key` | die Quelle ist immer die der Annahme — ein Absender kann nicht für eine AO-Familie sprechen; ein `dedup_key` bleibt unter dem Namen der Annahme |
+| `mail` | eine Mail nach RFC 5322, reiner Text | `<source>.mail.received` (ein Betreff, der mit `RESOLVED` oder `[RESOLVED]` beginnt: `.mail.resolved`); der Betreff ist der Titel, `[critical]`, `[error]`, `[warning]`, `[info]` darin der Schweregrad; der Body der Text; `from` ein Feld; Dedup-Schlüssel = der Betreff ohne seine Marken |
+
+Zwei Wege hinein:
+
+- `aoex ntfr receive alerts --intake NAME --file F` (`-` = stdin): kein Daemon — die Pipe eines Mailservers (`| aoex ntfr receive alerts --intake zabbix-mail`), ein Cron-Job, ein Test; `--dry-run true` zeigt die Ereignisse und wohin sie gehen würden.
+- Der Listener `aoex ntfr serve` (Loopback, Standard `127.0.0.1:7894`; der Eingang leitet an ihn weiter): `POST /intake/<name>` mit `Authorization: Bearer <key>` (Alertmanager: `http_config.authorization.credentials`), `GET /healthz`. Ein falscher Schlüssel ergibt 401, eine unbekannte Annahme 404, eine Nachricht über `max_bytes` (Standard 1 MiB) 413.
+
+Der Listener ist AUS: Der Benachrichtiger betreibt keinen Daemon, solange ein Betreiber ihn nicht einschaltet; `specs/deploy/systemd/ao-ntfr-serve.service` wird mitgeliefert und von keiner Installation aktiviert.
+
 ## Secrets per Referenz
 
 Ein Passwort, Token oder Schlüssel steht **nie im Klartext** in der Datei: Es ist `env:NAME` oder `file:PATH` (`$AO_HOME`, `$AO_DATA` und andere `$NAME` werden expandiert).
@@ -566,7 +733,7 @@ Die Ereignisse von migr: [migr configs.md §8](../../../../cl/migr/docs/md/confi
 Ein `--label` ist ein Feld, das auch den Alarm identifiziert — ein eigenes Alertmanager-Label, gleich am Trigger und an seiner Lösung (ein Job, eine Quelle, eine Phase; nie ein Messwert oder eine Lauf-ID).
 Die Antwort auf stdout ist `{"event", "action", "dedup_key", "delivered": [{"channel", "kind", "ok", "detail"}], "decisions": [{"route", "file", "verdict", "channels"}], "problems", "ok"}`; Exit 1, wenn eine Zustellung fehlschlug.
 Ein Host ohne den Benachrichtiger benachrichtigt niemanden — die Familien bleiben ohne ihn baubar und lauffähig; die Familien starten ihn als optionalen Prozess.
-Die Crate `ntfr-lib` ist dieselbe Implementierung als Bibliothek; eine Familie bindet sie ein, sobald ntfr mit einem Schnitt getaggt ist.
+Die Crate `ntfr-lib` ist dieselbe Implementierung als Bibliothek.
 
 ## Testsendungen
 
@@ -584,6 +751,10 @@ Der guip-Daemon stellt es unter `GET /api/v1/notify/routes?family=F`, `PUT /api/
 Die Unit-Tests treiben jedes Ziel gegen lokale Mock-HTTP-Server (Form der Nutzlast, Signatur, Auth-Header, Wiederholungen), einen Syslog-Listener (UDP, TCP) und einen geskripteten SMTP-Server.
 Das Szenario `notify` führt Mail, Webhook und Chat gegen lokale Senken aus (`fixtures/notify/sink.py`: ein SMTP-Server und ein HTTP-Empfänger auf freien Loopback-Ports); mit gesetztem `MAILPIT_SMTP=host:port` und `MAILPIT_API=http://…` geht die Mail an ein mailpit und wird über dessen API zurückgelesen.
 Das Szenario `notify-more-channels` stellt Google Chat, Rocket.Chat, Discord, Telegram, Splunk On-Call und Splunk HEC an eine lokale HTTP-Senke zu, die für den Endpunkt jedes Produkts steht: Form der Nutzlast, der Thread-Schlüssel, das Token im Telegram-Pfad und die HEC-`Authorization`, eine Lösung, die als RECOVERY derselben Entity-ID gesendet wird, und kein Secret in irgendeiner Ausgabe.
+Das Szenario `notify-snmp` sendet einen Trigger und seine Lösung an `snmptrapd` von net-snmp auf dem Loopback, einen echten Empfänger: einen SNMPv2c-Trap, ein SNMPv2c-Inform, das `snmptrapd` bestätigt, einen mit HMAC-SHA-256 authentifizierten SNMPv3-Trap und einen mit AES-128 verschlüsselten; ein Trap mit falschem Passwort wird nicht angenommen, ein unbeantwortetes Inform schlägt fehl, kein Secret steht in irgendeiner Ausgabe; es wird übersprungen, wo `snmptrapd` nicht installiert ist.
+- Die Unit-Tests für snmp prüfen die BER-Kodierung, die Schlüssellokalisierung nach RFC 3414 gegen den eigenen Vektor des RFC, den Authentifizierungscode und die AES-128-CFB-Entschlüsselung der Scoped PDU.
+- Ein SNMPv3-Inform wird beim Lesen des Kanals abgewiesen: Sein Empfänger ist die autoritative Engine und muss zuerst ermittelt werden.
+- Kein Lauf gegen das Netzwerkmanagementsystem eines Herstellers ist aufgezeichnet.
 Das Szenario `notify-routes` löst Routen pro Familie auf (ersetzen, aus, forced, Produktschicht, Zeitfenster, eine Kandidatendatei), sendet Tests über sie und drosselt einen flatternden Lauf.
 Die Live-Prüfungen (`scripts/notify-live.sh [aoex-ntfr]`) laufen gegen Container auf dem Loopback und entfernen sie am Ende: mailpit (`docker.io/axllent/mailpit`) für smtp, ntfy (`docker.io/binwiederhier/ntfy`), Alertmanager (`quay.io/prometheus/alertmanager`, firing und resolved), Gotify (`docker.io/gotify/server`), ein Matrix-Homeserver (`docker.io/matrixconduit/matrix-conduit`, ein Raum-Alias aufgelöst), Syslog-Listener für UDP, TCP (CEF) und TLS mit einer privaten CA und icsf über `aoex-icsf` auf einem Scratch-Speicher (ein Incident geöffnet und gelöst).
 Die Szenarien `notify-servicenow` und `notify-service-desks` laufen gegen Stellvertreter von ServiceNow, Jira Service Management und BMC Helix mit den dokumentierten Antworten: Fünf Benachrichtigungen gleichzeitig öffnen ein Ticket, sein Zustand kommt zurück, das Ende des Alarms schließt es. Keine Instanz dieser drei wurde erreicht.

@@ -1,5 +1,5 @@
 ---
-translated_from: {source: ../README.md, sha256: 02cc963f8ff20ea6a1122300bf3f7cb870529f83f5d80755b1d5442c74c90b38, lang: de}
+translated_from: {source: ../README.md, sha256: 6dfc43e18778f5acc5a527d0a0c7d17ef98b5d0d0a64aca0c720b3813d882ee5, lang: de}
 ---
 
 # ntfr — der Benachrichtiger
@@ -7,8 +7,6 @@ translated_from: {source: ../README.md, sha256: 02cc963f8ff20ea6a1122300bf3f7cb8
 **Ein Benachrichtiger, dem jede Familie übergibt, was die Aufmerksamkeit von jemandem braucht: die Kanäle, die Routen je Familie, die Kalender, Drosselung, Secrets per Referenz.** Eine Familie löst ein Event aus (`wfen.run.failed`, `moni.problem.opened`, `prot.restore.refused`, `mftr.transfer.failed`, `ctpl.approval.requested`); der Benachrichtiger entscheidet nach den für diese Familie geltenden Routen, wohin es geht — Mail, Webhook, Chat (Slack, Teams, Mattermost, Matrix), Bereitschaft (PagerDuty, Opsgenie / Jira Service Management, Alertmanager), SMS (Twilio, AWS SNS), Push (ntfy, Gotify), Syslog / CEF und ein Ticket je Alarm in einem Service Desk (das eigene icsf von AO, ServiceNow, Jira Service Management, BMC Helix: das Add-on `ntfr.enterprise`), dessen Nummer und Zustand zum AO-Problem zurückkommen (`sync tickets`).
 
 > **Substrat · Dienst** · Oberflächen: **CLI** (`aoex-ntfr`) + **Bibliothek** (`ntfr-lib`)
-
-Die Bibliothek und ihre Historie stammen aus der Familie ao (`ao/lib/notify`, Crate `ao-notify`).
 
 ## Das Kommando
 
@@ -21,6 +19,9 @@ Die Bibliothek und ihre Historie stammen aus der Familie ao (`ao/lib/notify`, Cr
 | `aoex ntfr channels` | die Kanäle, Kalender und Standardrouten der zentralen Datei — nie ein Secret — und was daran falsch ist |
 | `aoex ntfr list tickets [--channel C]…` | die offenen Tickets in den Service Desks: die Alarme, für die jedes steht, sein Zustand, ob AO die Antwort kennt |
 | `aoex ntfr sync tickets [--channel C]… [--dry-run true]` | ihr Zustand zurückgelesen; das AO-Problem wird bestätigt, sobald jemand an seinem Ticket arbeitet |
+| `aoex ntfr list notices`, `acknowledge notice`, `escalate notices` | die Meldungen der Dienstpläne: offene, bestätigte, an die nächste Stufe übergebene |
+| `aoex ntfr list deliveries`, `list failing-channels` | das Zustellprotokoll und die Kanäle, die mehrmals in Folge fehlschlagen |
+| `aoex ntfr serve` | der Listener für die Alarmannahme und die Bestätigungslinks; standardmäßig aus |
 | `aoex ntfr show config` | woher die zentrale Datei und die Zustandsdatei gelesen werden |
 | `aoex ntfr set \| get policy` | die Parameterrichtlinien der Flotte (clap) |
 

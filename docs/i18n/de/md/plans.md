@@ -1,7 +1,7 @@
 ---
 kind: reference
 topic: plans
-translated_from: {source: md/plans.md, sha256: fbabe54168e38b9d562c4a620667c1805b5aa337d03865ad379684b11f63678c, lang: de}
+translated_from: {source: md/plans.md, sha256: 8f2589b1f75a88b4fef0c4a70446c32752af7df0add9147acf51265a3668eba7, lang: de}
 ---
 
 # NTFR-Pläne
@@ -24,4 +24,4 @@ aoex wfen plan --hours 24      # every planned run, ntfr's stored commands among
 
 ## Projekte
 
-- Ein Projekt mit manuellen Schritten wird in `ao-proj` geplant und läuft auf der Workflow-Engine ([`../../../proj/docs/md/commands.md`](../../../../cl/proj/docs/md/commands.md)); ein fehlgeschlagener oder angehaltener Lauf davon erreicht ntfr als Ereignisse der Engine (`wfen.run.failed`, `wfen.run.held`).
+- Ein Projekt mit manuellen Schritten wird in `proj` geplant und läuft auf der Workflow-Engine ([`../../../proj/docs/md/commands.md`](../../../../cl/proj/docs/md/commands.md)); ein fehlgeschlagener oder angehaltener Lauf davon erreicht ntfr als Ereignisse der Engine (`wfen.run.failed`, `wfen.run.held`).

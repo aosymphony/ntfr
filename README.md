@@ -15,7 +15,7 @@
 | `aoex ntfr channels` | the channels, calendars and default routes of the central file — never a secret — and what is wrong with it |
 | `aoex ntfr list tickets [--channel C]…` | the open tickets in the service desks: the alerts each stands for, its state, whether AO knows of the answer |
 | `aoex ntfr sync tickets [--channel C]… [--dry-run true]` | their state read back; the AO problem acknowledged once somebody works on its ticket |
-| `aoex ntfr list notices`, `ack notice`, `escalate notices` | the notices of the on-call rotas: open ones, acknowledged, handed to the next level |
+| `aoex ntfr list notices`, `acknowledge notice`, `escalate notices` | the notices of the on-call rotas: open ones, acknowledged, handed to the next level |
 | `aoex ntfr list deliveries`, `list failing-channels` | the delivery log and the channels that fail in a row |
 | `aoex ntfr serve` | the listener for alert intake and acknowledge links; off by default |
 | `aoex ntfr show config` | where the central file and the state file are read from |
