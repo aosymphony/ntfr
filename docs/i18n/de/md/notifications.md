@@ -122,7 +122,7 @@ to = ["requester", "assignee", "approvers"]
 
 ### Ein Brief an eine Person außerhalb
 
-`send --letter-file DATEI` sendet einen Brief an eine Person, die kein Konto der Umgebung ist, zum Beispiel an einen Kunden des Shops, der seine E-Mail-Adresse bestätigt.
+`send --letter-file FILE` sendet einen Brief an eine Person, die kein Konto der Umgebung ist, zum Beispiel an einen Kunden des Shops, der seine E-Mail-Adresse bestätigt.
 Die Datei ist JSON, `{to, subject, text}`; `-` liest sie von der Standardeingabe, so steht weder die Adresse noch der Text in einer Befehlszeile.
 Die E-Mail ist allein dieser Betreff und dieser Text: kein Schweregrad, kein Ereignis, kein Rechnername der Umgebung.
 Sie geht über den `smtp`-Kanal, den `--mail-via` nennt, sonst über den ersten; das eigene `to` des Kanals wird nicht gelesen, und keine Route wird gefragt.
