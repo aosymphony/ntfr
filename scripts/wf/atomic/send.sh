@@ -9,7 +9,7 @@
 # --notify-text, --notify-severity, --notify-field, --notify-label,
 # --notify-link, --notify-action, --dedup-key, --notify-message-id,
 # --notify-at, --notify-channel, --webhook-url, --mail-to, --mail-via,
-# --output, --dry-run, --time-limit, --memory-limit
+# --letter-file, --output, --dry-run, --time-limit, --memory-limit
 # Generated from the wfen workflow by ao/gen-wf-scripts.py — edit the yaml.
 
 set -euo pipefail
@@ -32,6 +32,7 @@ NOTIFY_CHANNEL="${NOTIFY_CHANNEL:-}"
 WEBHOOK_URL="${WEBHOOK_URL:-}"
 MAIL_TO="${MAIL_TO:-}"
 MAIL_VIA="${MAIL_VIA:-}"
+LETTER_FILE="${LETTER_FILE:-}"
 OUTPUT="${OUTPUT:-text}"
 DRY_RUN="${DRY_RUN:-false}"
 TIME_LIMIT="${TIME_LIMIT:-}"
@@ -54,6 +55,7 @@ while [ $# -gt 0 ]; do
     --webhook-url) WEBHOOK_URL="$2"; shift 2 ;;
     --mail-to) MAIL_TO="$2"; shift 2 ;;
     --mail-via) MAIL_VIA="$2"; shift 2 ;;
+    --letter-file) LETTER_FILE="$2"; shift 2 ;;
     --output) OUTPUT="$2"; shift 2 ;;
     --dry-run) DRY_RUN="$2"; shift 2 ;;
     --time-limit) TIME_LIMIT="$2"; shift 2 ;;
@@ -66,6 +68,6 @@ done
 log() { printf '[%s] %s\n' "$(date -u +%FT%TZ)" "$*" >&2; }
 
 log "Step 1/1: send"
-${TIME_LIMIT:+timeout ${TIME_LIMIT}} aoex ntfr send --event "${NOTIFY_EVENT}" --title "${NOTIFY_TITLE}" --text "${NOTIFY_TEXT}" --severity "${NOTIFY_SEVERITY}" --field "${NOTIFY_FIELD}" --label "${NOTIFY_LABEL}" --link "${NOTIFY_LINK}" --action "${NOTIFY_ACTION}" --dedup-key "${DEDUP_KEY}" --message-id "${NOTIFY_MESSAGE_ID}" --at "${NOTIFY_AT}" --channel "${NOTIFY_CHANNEL}" --webhook-url "${WEBHOOK_URL}" --mail-to "${MAIL_TO}" --mail-via "${MAIL_VIA}" --output "${OUTPUT}" --dry-run "${DRY_RUN}"
+${TIME_LIMIT:+timeout ${TIME_LIMIT}} aoex ntfr send --event "${NOTIFY_EVENT}" --title "${NOTIFY_TITLE}" --text "${NOTIFY_TEXT}" --severity "${NOTIFY_SEVERITY}" --field "${NOTIFY_FIELD}" --label "${NOTIFY_LABEL}" --link "${NOTIFY_LINK}" --action "${NOTIFY_ACTION}" --dedup-key "${DEDUP_KEY}" --message-id "${NOTIFY_MESSAGE_ID}" --at "${NOTIFY_AT}" --channel "${NOTIFY_CHANNEL}" --webhook-url "${WEBHOOK_URL}" --mail-to "${MAIL_TO}" --mail-via "${MAIL_VIA}" --letter-file "${LETTER_FILE}" --output "${OUTPUT}" --dry-run "${DRY_RUN}"
 
 log "send complete."
