@@ -20,6 +20,11 @@ jira, bmc = [], []          # the marks of the tickets, in the order they were o
 
 
 class H(http.server.BaseHTTPRequestHandler):
+    def end_headers(self):
+        # HTTP/1.0 without it: the caller may use the connection again before it sees the close
+        self.send_header("Connection", "close")
+        super().end_headers()
+
     def log_message(self, *a):
         pass
 

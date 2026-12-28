@@ -60,6 +60,11 @@ class Smtp(socketserver.StreamRequestHandler):
 
 
 class Http(http.server.BaseHTTPRequestHandler):
+    def end_headers(self):
+        # HTTP/1.0 without it: the caller may use the connection again before it sees the close
+        self.send_header("Connection", "close")
+        super().end_headers()
+
     def do_POST(self) -> None:
         n = int(self.headers.get("Content-Length", "0"))
         body = self.rfile.read(n)

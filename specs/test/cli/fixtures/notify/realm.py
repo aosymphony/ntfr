@@ -18,6 +18,11 @@ os.makedirs(base, exist_ok=True)
 
 
 class Realm(http.server.BaseHTTPRequestHandler):
+    def end_headers(self):
+        # HTTP/1.0 without it: the caller may use the connection again before it sees the close
+        self.send_header("Connection", "close")
+        super().end_headers()
+
     def answer(self, code: int, doc) -> None:
         body = json.dumps(doc).encode()
         self.send_response(code)
