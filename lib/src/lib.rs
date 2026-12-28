@@ -90,7 +90,7 @@ pub use chat::chat_payload;
 pub use http::post_json;
 pub use oncall::pagerduty_payload;
 pub use routes::{Calendar, Dispatch, Effective, EffectiveRoute, FamilyRoutes, Route, When};
-pub use smtp::send as send_mail;
+pub use smtp::{send as send_mail, send_letter, Letter};
 pub use state::State;
 pub use toml;
 

@@ -1,6 +1,6 @@
 ---
 kind: architecture
-translated_from: {source: md/notifications.md, sha256: 986cf44ca67cdacb202b6a70c2c5b50518552a3de0e44c32c0331482f0546e22, lang: de}
+translated_from: {source: md/notifications.md, sha256: db6297a345636022e993c97ad246391099d9be4a81cd12fe69e629fe18c5ff50, lang: de}
 ---
 
 # Benachrichtigungen — der gemeinsame Benachrichtiger, Familie ntfr
@@ -119,6 +119,15 @@ events = ["desk.opened", "desk.assigned", "desk.resolved", "desk.approval-asked"
 channels = ["ops-mail"]
 to = ["requester", "assignee", "approvers"]
 ```
+
+### Ein Brief an eine Person außerhalb
+
+`send --letter-file DATEI` sendet einen Brief an eine Person, die kein Konto der Umgebung ist, zum Beispiel an einen Kunden des Shops, der seine E-Mail-Adresse bestätigt.
+Die Datei ist JSON, `{to, subject, text}`; `-` liest sie von der Standardeingabe, so steht weder die Adresse noch der Text in einer Befehlszeile.
+Die E-Mail ist allein dieser Betreff und dieser Text: kein Schweregrad, kein Ereignis, kein Rechnername der Umgebung.
+Sie geht über den `smtp`-Kanal, den `--mail-via` nennt, sonst über den ersten; das eigene `to` des Kanals wird nicht gelesen, und keine Route wird gefragt.
+Weder die Antwort noch ein Fehler enthält die Adresse oder den Text; lehnt ein Server ab, werden der Schritt und der Code gezeigt (`RCPT TO: 550`).
+Ein Brief steht in keinem Zustellprotokoll und wird nicht erneut versucht: Darüber entscheidet, wer ihn gesendet hat.
 
 ### Eine erneut gesendete Nachricht
 
