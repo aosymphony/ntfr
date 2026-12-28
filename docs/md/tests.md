@@ -18,13 +18,13 @@ The gate `check-command-tests` reads the same model; the rules are in [`command-
 | CLI scenarios, tier journey-fake | `specs/test/cli/scenarios.tab` | 7 |
 | CLI scenarios, tier single | `specs/test/cli/scenarios.tab` | 1 |
 | unit tests | `#[test]` in the crates' `src/` | 137 |
-| integration tests | `#[test]` in the crates' `tests/` | 5 |
+| integration tests | `#[test]` in the crates' `tests/` | 7 |
 
 ### Rust tests per crate
 
 | crate | unit | integration | ignored |
 |---|---|---|---|
-| `aoex-ntfr` | 8 | 4 | 0 |
+| `aoex-ntfr` | 8 | 6 | 0 |
 | `aoex-ntfr-enterprise` | 1 | 0 | 0 |
 | `ntfr-dest-itsm` | 26 | 1 | 0 |
 | `ntfr-lib` | 102 | 0 | 0 |
@@ -95,9 +95,11 @@ A scenario with cases names them; `exit` in the check column means only the exit
 | `list contact-rules` | unit | `ntfr-lib` `kept_rules_stand_beside_the_files_and_are_taken_out_by_id` | test | kept rules stand beside the files and are taken out by id |
 | `list deliveries` | cli | `notify-oncall` | asserted | aoex ntfr — show on-call, a route with escalation and fallback, list deliveries, list notices, escalate notices, sync acknowledgements from a PagerDuty stand-in, list failing-channels, the resolution closes the notice |
 | `list deliveries` | cli | `notify-people` | asserted | aoex ntfr send — a route with `to` mails the requester and the assignee at their accounts' addresses, which are in no log, state or answer |
+| `list deliveries` | cli | `pkgm:notifications` (notifications) | asserted | pkgm's own notices — a differing restore, a refused expiry, expired packages and a pack refused by the encryption rule each reach the notifier's route |
 | `list deliveries` | unit | `aoex-ntfr` `the_former_forms_run_with_a_warning_until_their_release` | test | the former forms run with a warning until their release |
 | `list deliveries` | unit | `ntfr-lib` `records_are_appended_per_day_read_back_since_and_old_days_pruned` | test | records are appended per day read back since and old days pruned |
 | `list deliveries` | integration | `icsf:desk-messages` (desk-messages) | exit | opened, assigned, commented, resolved, closed, an SLA clock at risk and breached, an approval asked and decided — each is a standard event of aoex ntfr events and reaches mail, chat and sms by its routes |
+| `list deliveries` | integration | `pkgm:notifications` (notifications) | asserted | pkgm's own notices — a differing restore, a refused expiry, expired packages and a pack refused by the encryption rule each reach the notifier's route |
 | `list failing-channels` | cli | `notify-oncall` | asserted | aoex ntfr — show on-call, a route with escalation and fallback, list deliveries, list notices, escalate notices, sync acknowledgements from a PagerDuty stand-in, list failing-channels, the resolution closes the notice |
 | `list failing-channels` | unit | `ntfr-lib` `a_channel_keeps_failing_until_a_delivery_gets_through` | test | a channel keeps failing until a delivery gets through |
 | `list notices` | cli | `notify-intake-acklink` | asserted | aoex ntfr — receive alerts (Alertmanager webhook, mail from stdin), the signed acknowledge link (acknowledge link, a forged token refused), the listener serve on the loopback for three requests, a person's contact rules… |
@@ -131,6 +133,7 @@ A scenario with cases names them; `exit` in the check column means only the exit
 | `routes` | cli | `notify-servicenow` | asserted | ntfr's servicenow channel against a fake instance — route moni-servicenow, dry-run payload, incident opened once, sync tickets acknowledges the AO problem with number and state, resolution, event mode |
 | `routes` | cli | `icsf:moni-incident` (moni-incident) | asserted | moni problems through ntfr's icsf channel — one incident per correlated group, noted per member, resolved by the last member. |
 | `routes` | cli | `mobs:set-policy-through-the-suite` (set-policy-through-the-suite) | asserted | aoex mobs ntfr set policy + get policy + delete policy and routes --policy through the suite — the routes of the workflow engine stored as the policy wfen-routes (dry run first, then version 1 in the member's store), re… |
+| `routes` | cli | `pkgm:notifications` (notifications) | asserted | pkgm's own notices — a differing restore, a refused expiry, expired packages and a pack refused by the encryption rule each reach the notifier's route |
 | `routes` | unit | `ntfr-lib` `routes_match_by_name_prefix_and_severity` | test | routes match by name prefix and severity |
 | `routes` | unit | `ntfr-lib` `plain_secrets_and_dangling_routes_are_refused` | test | plain secrets and dangling routes are refused |
 | `routes` | unit | `ntfr-lib` `family_route_files_sit_next_to_the_central_one` | test | family route files sit next to the central one |
@@ -140,6 +143,7 @@ A scenario with cases names them; `exit` in the check column means only the exit
 | `routes` | unit | 16 more in `ntfr-lib` | test | |
 | `routes` | integration | `icsf:moni-incident` (moni-incident) | asserted | moni problems through ntfr's icsf channel — one incident per correlated group, noted per member, resolved by the last member. |
 | `routes` | integration | `mobs:set-policy-through-the-suite` (set-policy-through-the-suite) | asserted | aoex mobs ntfr set policy + get policy + delete policy and routes --policy through the suite — the routes of the workflow engine stored as the policy wfen-routes (dry run first, then version 1 in the member's store), re… |
+| `routes` | integration | `pkgm:notifications` (notifications) | asserted | pkgm's own notices — a differing restore, a refused expiry, expired packages and a pack refused by the encryption rule each reach the notifier's route |
 | `send` | cli | `notify-hlth-route` | asserted | ntfr's shipped route hlth-alertmanager — silent without an alertmanager channel, with one a health check's fail and its recovery arrive at POST /api/v2/alerts with node, component and check as labels |
 | `send` | cli | `notify-migr-route` | asserted | ntfr's shipped route migr-alertmanager — silent without an alertmanager channel, with one a migr event and its resolution arrive at POST /api/v2/alerts with the --label fields as labels |
 | `send` | cli | `notify-more-channels` | asserted | aoex ntfr — google-chat, rocketchat, discord, telegram, splunk-oncall and splunk-hec deliver to a local HTTP sink |
@@ -161,6 +165,8 @@ A scenario with cases names them; `exit` in the check column means only the exit
 | `send` | unit | `ntfr-lib` `a_route_mails_the_accounts_the_event_names_and_never_shows_an_address` | test | a route mails the accounts the event names and never shows an address |
 | `send` | unit | 7 more in `ntfr-dest-itsm`, `ntfr-lib` | test | |
 | `send` | integration | `icsf:moni-incident` (moni-incident) | asserted | moni problems through ntfr's icsf channel — one incident per correlated group, noted per member, resolved by the last member. |
+| `send` | integration | `aoex-ntfr` `a_letter_is_its_subject_and_its_text_and_the_answer_names_neither_the_reader_nor_the_link` | test | a letter is its subject and its text and the answer names neither the reader nor the link |
+| `send` | integration | `aoex-ntfr` `a_letter_that_is_refused_says_the_step_and_the_code_alone` | test | a letter that is refused says the step and the code alone |
 | `send` | integration | `ntfr-dest-itsm` `a_problem_opens_an_incident_comes_back_acknowledged_and_is_resolved` | test | a problem opens an incident comes back acknowledged and is resolved |
 | `serve` | cli | `notify-intake-acklink` | asserted | aoex ntfr — receive alerts (Alertmanager webhook, mail from stdin), the signed acknowledge link (acknowledge link, a forged token refused), the listener serve on the loopback for three requests, a person's contact rules… |
 | `serve` | unit | `aoex-ntfr` `the_listener_takes_a_keyed_intake_and_asks_before_it_acknowledges` | test | the listener takes a keyed intake and asks before it acknowledges |
