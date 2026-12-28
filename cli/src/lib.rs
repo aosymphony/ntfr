@@ -461,9 +461,19 @@ enum NotifyCmd {
         /// local mail relay, 127.0.0.1:2525). Repeatable.
         #[arg(long = "mail-to", value_name = "MAIL_TO")]
         mail_to: Vec<String>,
-        /// The smtp channel whose server `--mail-to` uses.
+        /// The smtp channel whose server `--mail-to` and `--letter-file` use.
         #[arg(long = "mail-via", value_name = "MAIL_VIA")]
         mail_via: Option<String>,
+        /// Send ONE LETTER to a person outside the estate and nothing else:
+        /// a JSON file `{to, subject, text}`, or `-` for standard input — so
+        /// neither the address nor the text (which may hold a link that is
+        /// for its reader alone) stands on a command line. The letter is
+        /// that subject and that text alone, from the sender of the smtp
+        /// channel (`--mail-via`, else the first one; without one nothing is
+        /// sent). The routes are not asked; the answer and an error hold
+        /// neither the address nor the text.
+        #[arg(long = "letter-file", value_name = "LETTER_FILE", conflicts_with_all = ["channels", "webhook_urls", "mail_to", "text", "fields", "labels", "link", "message_id"])]
+        letter_file: Option<PathBuf>,
         /// The form of the answer: text or json.
         #[arg(long = "output", value_name = "OUTPUT", default_value = "text", action = clap::ArgAction::Set, value_parser = crate::output_json())]
         json: bool,
@@ -670,7 +680,10 @@ fn run(cli: Cli) -> Result<ExitCode, String> {
                 .dedup(&format!("ntfr.test:{}", ntfr_lib::now_rfc3339()));
             Ok(report(&cfg.deliver(&ev, &names), json))
         }
-        Top::Notify(NotifyCmd::Send { event, title, text, severity, fields, labels, link, action, dedup_key, message_id, at, channels, webhook_urls, mail_to, mail_via, json, dry_run }) => {
+        Top::Notify(NotifyCmd::Send { event, title, text, severity, fields, labels, link, action, dedup_key, message_id, at, channels, webhook_urls, mail_to, mail_via, letter_file, json, dry_run }) => {
+            if let Some(f) = &letter_file {
+                return letter(&path, &event, f, mail_via.as_deref(), json, dry_run);
+            }
             let (source, kind) = event.split_once('.').filter(|(s, k)| !s.is_empty() && !k.is_empty()).ok_or_else(|| format!("--event {event}: <source>.<kind>, e.g. wfen.run.failed"))?;
             let mut ev = Event::new(source, kind, Severity::parse(&severity)?, &title).text(&text);
             ev = fields_into(ev, &fields)?;
@@ -832,6 +845,37 @@ fn run(cli: Cli) -> Result<ExitCode, String> {
             Ok(report(&ds, json))
         }
     }
+}
+
+/// ONE LETTER (`send --letter-file`): what it says and whom it goes to are
+/// in no answer, no log and no error.
+fn letter(path: &Path, event: &str, file: &Path, via: Option<&str>, json: bool, dry_run: bool) -> Result<ExitCode, String> {
+    use std::io::Read;
+    if event.split_once('.').is_none_or(|(s, k)| s.is_empty() || k.is_empty()) {
+        return Err(format!("--event {event}: <source>.<kind>, e.g. shpp.account.confirm"));
+    }
+    let mut text = String::new();
+    if file == Path::new("-") { std::io::stdin().read_to_string(&mut text) } else { std::fs::File::open(file).and_then(|mut f| f.read_to_string(&mut text)) }.map_err(|e| format!("--letter-file {}: {e}", file.display()))?;
+    let l = ntfr_lib::Letter::read(&text).map_err(|e| format!("--letter-file {}: {e}", file.display()))?;
+    let cfg = load(path)?;
+    let (name, channel) = match via {
+        Some(v) => (v.to_string(), cfg.channel.get(v).ok_or_else(|| format!("--mail-via {v}: no such channel"))?),
+        None => cfg.channel.iter().find(|(_, c)| matches!(c, ntfr_lib::Channel::Smtp(_))).map(|(n, c)| (n.clone(), c)).ok_or_else(|| format!("{}: no smtp channel — a letter needs one", path.display()))?,
+    };
+    let ntfr_lib::Channel::Smtp(m) = channel else { return Err("--mail-via names a channel that is not smtp".into()) };
+    if dry_run {
+        if json {
+            println!("{}", json!({ "dry_run": true, "event": event, "channels": [name], "letter": true, "sent": false }));
+        } else {
+            println!("DRY RUN — {event}: one letter through {name}\n  nothing sent");
+        }
+        return Ok(ExitCode::SUCCESS);
+    }
+    let (ok, detail) = match ntfr_lib::send_letter(m, &l) {
+        Ok(d) => (true, d),
+        Err(d) => (false, d),
+    };
+    Ok(report(&[Delivery { channel: name, kind: "smtp".into(), ok, detail }], json))
 }
 
 /// Nothing delivered: said, exit 0 (a problem in a family file is said too).

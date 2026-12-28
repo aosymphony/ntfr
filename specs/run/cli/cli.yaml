@@ -1079,9 +1079,23 @@ commands:
         repeatable: true
       mail-via:
         help: |-
-          The smtp channel whose server `--mail-to` uses
+          The smtp channel whose server `--mail-to` and
+          `--letter-file` use
         type: string
         value: MAIL_VIA
+      letter-file:
+        help: |-
+          Send ONE LETTER to a person outside the estate and
+          nothing else: a JSON file `{to, subject, text}`, or `-`
+          for standard input — so neither the address nor the
+          text (which may hold a link that is for its reader
+          alone) stands on a command line. The letter is that
+          subject and that text alone, from the sender of the smtp
+          channel (`--mail-via`, else the first one; without one
+          nothing is sent). The routes are not asked; the answer
+          and an error hold neither the address nor the text
+        type: path
+        value: LETTER_FILE
       output:
         help: |-
           The form of the answer: text or json
@@ -1421,6 +1435,7 @@ commands:
             - webhook-url
             - mail-to
             - mail-via
+            - letter-file
             - output
           serve:
             about: |-

@@ -38,6 +38,8 @@ impl Stream {
 struct Conn {
     s: Stream,
     buf: Vec<u8>,
+    /// a letter's conversation: an error gives the server's code, never its words
+    private: bool,
 }
 
 impl Conn {
@@ -61,7 +63,7 @@ impl Conn {
     fn reply(&mut self) -> Result<(u16, String), String> {
         loop {
             let l = self.line()?;
-            let code: u16 = l.get(..3).and_then(|c| c.parse().ok()).ok_or_else(|| format!("not an SMTP reply: {l}"))?;
+            let code: u16 = l.get(..3).and_then(|c| c.parse().ok()).ok_or_else(|| if self.private { "not an SMTP reply".to_string() } else { format!("not an SMTP reply: {l}") })?;
             if l.as_bytes().get(3) != Some(&b'-') {
                 return Ok((code, l));
             }
@@ -73,7 +75,7 @@ impl Conn {
         if want.contains(&code) {
             Ok(l)
         } else {
-            Err(format!("{what}: {l}"))
+            Err(if self.private { format!("{what}: {code}") } else { format!("{what}: {l}") })
         }
     }
 
@@ -132,13 +134,7 @@ pub(crate) fn message(s: &Smtp, ev: &Event) -> String {
         ev.name(),
         ev.severity.word(),
     );
-    for l in ev.body().lines() {
-        if l.starts_with('.') {
-            m.push('.');
-        }
-        m.push_str(l);
-        m.push_str("\r\n");
-    }
+    stuffed(&mut m, &ev.body());
     m
 }
 
@@ -152,6 +148,98 @@ fn rfc2822(at: &str) -> String {
 
 /// Send `ev` as one mail through `s`: `Ok(the server's answer to DATA)`.
 pub fn send(s: &Smtp, ev: &Event) -> Result<String, String> {
+    deliver(s, &message(s, ev), false)
+}
+
+/// A LETTER: a mail to ONE PERSON OUTSIDE the estate. Its subject and its
+/// text are the whole mail — no severity, no event, no host of the estate.
+/// It may hold what is for its reader alone (a link that confirms an
+/// address), so neither its text nor its address stands in an answer.
+#[derive(Debug, Clone, PartialEq, Eq, serde::Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Letter {
+    /// one mail address, bare (`ada@example.org`)
+    pub to: String,
+    /// one line
+    pub subject: String,
+    pub text: String,
+}
+
+impl Letter {
+    /// The letter of a JSON document `{to, subject, text}`. What is wrong
+    /// is said without its content.
+    pub fn read(json: &str) -> Result<Letter, String> {
+        let l: Letter = serde_json::from_str(json).map_err(|e| format!("it is no {{to, subject, text}} (line {}, column {})", e.line(), e.column()))?;
+        let bad = |c: char| c.is_whitespace() || c.is_control() || "<>\"(),;:\\[]".contains(c);
+        if l.to.chars().any(bad) || l.to.split_once('@').is_none_or(|(n, h)| n.is_empty() || h.is_empty() || h.contains('@')) {
+            return Err("`to` is not one mail address".into());
+        }
+        if l.subject.trim().is_empty() || l.subject.chars().any(char::is_control) {
+            return Err("`subject` is one line".into());
+        }
+        if l.text.trim().is_empty() {
+            return Err("`text` is empty".into());
+        }
+        Ok(l)
+    }
+}
+
+/// Send `l` through the server and from the sender of `s` (its `to` is not
+/// read). An error names the step and the server's code alone: a server
+/// that refuses may repeat the address or the text.
+pub fn send_letter(s: &Smtp, l: &Letter) -> Result<String, String> {
+    let to = Smtp { to: vec![l.to.clone()], ..s.clone() };
+    deliver(&to, &letter(&to, l), true)
+}
+
+/// A header's text: as it is, or as encoded words (RFC 2047) where it is
+/// not plain ASCII; at most 45 bytes of a character boundary in one word.
+fn header_text(t: &str) -> String {
+    if t.is_ascii() {
+        return t.to_string();
+    }
+    let mut words: Vec<String> = vec![String::new()];
+    for c in t.chars() {
+        if words.last().map_or(0, String::len) + c.len_utf8() > 45 {
+            words.push(String::new());
+        }
+        words.last_mut().expect("one word").push(c);
+    }
+    words.iter().map(|w| format!("=?utf-8?B?{}?=", b64(w.as_bytes()))).collect::<Vec<_>>().join("\r\n ")
+}
+
+/// The letter as a message: From, To, Subject, Date, an id of random
+/// digits at the sender's domain, and the text.
+fn letter(s: &Smtp, l: &Letter) -> String {
+    let mut id = [0u8; 16];
+    let _ = std::fs::File::open("/dev/urandom").and_then(|mut f| f.read_exact(&mut id));
+    let id: String = id.iter().map(|b| format!("{b:02x}")).collect();
+    let domain = bare(&s.from).rsplit('@').next().unwrap_or("localhost");
+    let mut m = format!(
+        "From: {}\r\nTo: {}\r\nSubject: {}\r\nDate: {}\r\nMessage-ID: <{id}@{domain}>\r\nAuto-Submitted: auto-generated\r\nMIME-Version: 1.0\r\nContent-Type: text/plain; charset=utf-8\r\nContent-Transfer-Encoding: 8bit\r\n\r\n",
+        s.from,
+        l.to,
+        header_text(&l.subject),
+        rfc2822(&crate::now_rfc3339()),
+    );
+    stuffed(&mut m, &l.text);
+    m
+}
+
+/// The text's lines with CRLF line ends and leading dots doubled.
+fn stuffed(m: &mut String, text: &str) {
+    for l in text.lines() {
+        if l.starts_with('.') {
+            m.push('.');
+        }
+        m.push_str(l);
+        m.push_str("\r\n");
+    }
+}
+
+/// One conversation with the server of `s`: the message `msg` to `s.to`.
+/// `private`: what the server says is given as its code alone.
+fn deliver(s: &Smtp, msg: &str, private: bool) -> Result<String, String> {
     let t: Duration = timeout(s.timeout_secs);
     let host = s.host();
     let relay = if s.via_relay() { " (the local mail relay — is ao-mail running? `aoex mail show status`)" } else { "" };
@@ -167,7 +255,7 @@ pub fn send(s: &Smtp, ev: &Event) -> Result<String, String> {
         Tls::Tls => tls_wrap(tcp, host)?,
         _ => Stream::Plain(tcp),
     };
-    let mut c = Conn { s: stream, buf: Vec::new() };
+    let mut c = Conn { s: stream, buf: Vec::new(), private };
     c.expect(&[220], "greeting")?;
     let me = super::hostname();
     c.cmd(&format!("EHLO {me}"), &[250], "EHLO")?;
@@ -190,14 +278,13 @@ pub fn send(s: &Smtp, ev: &Event) -> Result<String, String> {
     }
     c.cmd(&format!("MAIL FROM:<{}>", bare(&s.from)), &[250], "MAIL FROM")?;
     for r in &s.to {
-        c.cmd(&format!("RCPT TO:<{}>", bare(r)), &[250, 251], &format!("RCPT TO {r}"))?;
+        c.cmd(&format!("RCPT TO:<{}>", bare(r)), &[250, 251], &if private { "RCPT TO".to_string() } else { format!("RCPT TO {r}") })?;
     }
     c.cmd("DATA", &[354], "DATA")?;
-    let msg = message(s, ev);
     c.s.write_all(msg.as_bytes()).map_err(|e| format!("DATA: {e}"))?;
     let said = c.cmd(".", &[250], "end of DATA")?;
     let _ = c.cmd("QUIT", &[221], "QUIT");
-    Ok(said)
+    Ok(if private { said.chars().take(3).collect() } else { said })
 }
 
 #[cfg(test)]

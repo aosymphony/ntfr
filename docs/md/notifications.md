@@ -119,6 +119,15 @@ channels = ["ops-mail"]
 to = ["requester", "assignee", "approvers"]
 ```
 
+### A letter to one person outside
+
+`send --letter-file FILE` sends one letter to a person who is no account of the estate, for example a customer of the shop who confirms a mail address.
+The file is JSON, `{to, subject, text}`; `-` reads it from standard input, so neither the address nor the text stands on a command line.
+The mail is that subject and that text alone: no severity, no event, no host of the estate.
+It goes through the `smtp` channel `--mail-via` names, else the first one; the channel's own `to` is not read, and no route is asked.
+The answer and an error hold neither the address nor the text; a server that refuses is shown by its step and its code (`RCPT TO: 550`).
+A letter is in no delivery log and is not tried again: whoever sent it decides.
+
 ### A message sent again
 
 `send --message-id ID` gives the message an id, the same at every attempt.
