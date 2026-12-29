@@ -46,6 +46,10 @@ impl Mock {
                 }
                 let mut parts = first.split_whitespace();
                 let (method, path) = (parts.next().unwrap_or_default().to_string(), parts.next().unwrap_or_default().to_string());
+                // no request: a stranger's connection to this port (another program's test)
+                if !path.starts_with('/') {
+                    continue;
+                }
                 let mut headers = Vec::new();
                 let mut len = 0usize;
                 loop {
