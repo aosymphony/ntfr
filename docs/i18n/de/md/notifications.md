@@ -150,7 +150,7 @@ Der Benachrichtiger liefert eigene Routen mit; sie kommen zur Schicht der Famili
 | `moni-jira` | `moni.problem.*` | `channel_kinds = ["jira"]` | dasselbe für ein Jira-Projekt, das kein Service-Projekt ist |
 | `moni-bmc` | `moni.problem.*` | `channel_kinds = ["bmc"]` | dasselbe für BMC Helix |
 | `hlth-alertmanager` | `hlth.*` | `channel_kinds = ["alertmanager"]` | Health in Prometheus Alertmanager, beide Bereiche: AO-Health (`hlth.ao.check.warn`, `hlth.ao.check.fail`, die Erholung `hlth.ao.check.pass`, eine Lösung) und Provider-Health (`hlth.provider.check.*`); jeder `alertmanager`-Kanal der zentralen Datei; ist keiner konfiguriert, wird nichts gesendet und nichts gesagt; die Familiendatei von hlth sendet jeden Bereich über diese Namen auf seinem eigenen Weg (`hlth.ao.*` an die Bereitschaft der Plattform, `hlth.provider.*` an den Betrieb des Bestands) |
-| `hlth-admission` | `hlth.admission.*` | `channel_kinds` = jede Art | ein Knoten, der keine neue Arbeit annimmt (`hlth.admission.fail`, wiederholt, solange es dauert), ein Dateisystem nahe dieser Grenze (`hlth.admission.warn`), die Erholung (`hlth.admission.pass`, eine Lösung): jeder Kanal der zentralen Datei, gleich welcher Art; eine Route desselben Namens in der zentralen Datei oder in der von hlth schränkt sie ein |
+| `hlth-admission` | `hlth.admission.*` | `channel_kinds` = jede Art | ein Knoten, der keine neue Arbeit annimmt (`hlth.admission.fail`, wiederholt, solange es dauert), ein Dateisystem nahe dieser Grenze (`hlth.admission.warn`), die Erholung (`hlth.admission.pass`, eine Lösung): jeder Kanal der zentralen Datei, gleich welcher Art; per Mail (`smtp`) nur das Kritische und sein Ende, höchstens eine Mail pro Ursache und Stunde (`mail_min_severity = "critical"`, `mail_every = "1h"`); eine Route desselben Namens in der zentralen Datei oder in der von hlth ersetzt sie |
 
 Die Alertmanager-URL ist die `url` eines `[channel.<name>]` mit `kind = "alertmanager"` in der zentralen Datei:
 
@@ -178,6 +178,23 @@ Zwei Routen für dasselbe Ereignis, eine `in-hours` an Mail und eine `out-of-hou
 `throttle` hält eine Route davon ab, denselben Schlüssel innerhalb des Fensters erneut zu senden: Ein flatternder Lauf erreicht einen Kanal höchstens einmal pro Fenster.
 Der Schlüssel ist der Name und Gegenstand des Ereignisses (`wfen.run.failed:r7`) oder die Werte der `throttle_key`-Felder.
 Die Drosselung gilt pro Route: Eine andere Route desselben Ereignisses zählt für sich.
+
+Zwei Felder halten nur die Mail der Route zurück, ihre anderen Kanäle erfahren alles wie bisher:
+
+```toml
+[[route]]
+name = "node-news"
+events = ["hlth.admission.*"]
+channels = ["ops-mail", "ops-chat"]
+mail_min_severity = "critical"         # Mail erst ab diesem Schweregrad
+mail_every = "1h"                      # höchstens eine Mail pro Ursache und Stunde
+```
+
+- Die Ursache ist der Dedup-Schlüssel des Ereignisses.
+- Das Ende wird nur gemailt, wenn der Beginn gemailt wurde.
+- Die erste Nachricht einer Ursache wird sofort gemailt; was innerhalb des Fensters folgt, wartet und kommt danach als eine Mail (`2 more messages: …`), gesendet von `aoex ntfr deliver digests`. Mit dieser Mail beginnt das nächste Fenster.
+- Der Agent von hlth sendet, was von seinen eigenen Nachrichten wartet; für Routen anderer Familien mit `mail_every` läuft `deliver digests` nach Zeitplan.
+
 Die Zustandsdatei hält die Drosselungen über Prozesse hinweg (jedes `send` ist ein eigener Prozess); eine Sperrdatei daneben bringt die Schreiber in eine Reihenfolge.
 
 Jedes Ereignis hat einen **Dedup-Schlüssel**: `--dedup-key K`, sonst `<source>.<stem>:<subject>`.

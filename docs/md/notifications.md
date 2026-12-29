@@ -149,7 +149,7 @@ The notifier ships routes of its own; they join family ao's layer unless the cen
 | `moni-jira` | `moni.problem.*` | `channel_kinds = ["jira"]` | the same for a project of Jira that is no service project |
 | `moni-bmc` | `moni.problem.*` | `channel_kinds = ["bmc"]` | the same for BMC Helix |
 | `hlth-alertmanager` | `hlth.*` | `channel_kinds = ["alertmanager"]` | health in Prometheus Alertmanager, both scopes: AO health (`hlth.ao.check.warn`, `hlth.ao.check.fail`, the recovery `hlth.ao.check.pass`, a resolution) and provider health (`hlth.provider.check.*`); every `alertmanager` channel of the central file; none configured, nothing is sent and nothing is said; hlth's family file sends each scope its own way by those names (`hlth.ao.*` to the platform's on-call, `hlth.provider.*` to the estate's operations) |
-| `hlth-admission` | `hlth.admission.*` | `channel_kinds` = every kind | a node that takes no new work (`hlth.admission.fail`, repeated while it lasts), a file system near that limit (`hlth.admission.warn`), the recovery (`hlth.admission.pass`, a resolution): every channel of the central file, whatever its kind; a route of the same name in the central file or in hlth's narrows it |
+| `hlth-admission` | `hlth.admission.*` | `channel_kinds` = every kind | a node that takes no new work (`hlth.admission.fail`, repeated while it lasts), a file system near that limit (`hlth.admission.warn`), the recovery (`hlth.admission.pass`, a resolution): every channel of the central file, whatever its kind; by mail (`smtp`) only what is critical and its end, at most one mail per cause and hour (`mail_min_severity = "critical"`, `mail_every = "1h"`); a route of the same name in the central file or in hlth's replaces it |
 
 The Alertmanager URL is the `url` of a `[channel.<name>]` with `kind = "alertmanager"` in the central file:
 
@@ -177,6 +177,23 @@ Two routes for the same event, one `in-hours` to mail and one `out-of-hours` to 
 `throttle` holds a route back from sending the same key again inside the window: a flapping run reaches a channel at most once per window.
 The key is the event's name and subject (`wfen.run.failed:r7`), or the values of the `throttle_key` fields.
 The throttle is per route: another route of the same event counts on its own.
+
+Two fields hold back only the route's mail, its other channels are told as ever:
+
+```toml
+[[route]]
+name = "node-news"
+events = ["hlth.admission.*"]
+channels = ["ops-mail", "ops-chat"]
+mail_min_severity = "critical"         # mail only from this severity on
+mail_every = "1h"                      # at most one mail per cause and hour
+```
+
+- The cause is the event's dedup key.
+- The end of something is mailed only when its beginning was.
+- The first news of a cause is mailed at once; what follows within the window waits and comes as one mail when it is over (`2 more messages: …`), sent by `aoex ntfr deliver digests`. That mail starts the next window.
+- hlth's agent sends what waits for its own news; for other families' routes with `mail_every`, run `deliver digests` on a schedule.
+
 The state file keeps the throttles across processes (each `send` is its own process); a lock file next to it serialises writers.
 
 Every event has a **dedup key**: `--dedup-key K`, else `<source>.<stem>:<subject>`.

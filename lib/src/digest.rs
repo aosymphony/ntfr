@@ -25,6 +25,10 @@
 //! gathered like a trigger (the line says `resolved`). A route with
 //! `digest` or `group_by` sends nothing at once; its silences, time window
 //! and throttle are judged when the event arrives.
+//!
+//! A route with `mail_every = "1h"` mails the first news of a cause at once
+//! and gathers what follows about the same cause within the hour; that mail
+//! starts the cause's next hour.
 
 use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
@@ -59,6 +63,49 @@ pub struct Digest {
     pub first: i64,
     pub due: i64,
     pub items: Vec<Item>,
+    /// the cause whose further mail this is ([`mail_now`]), its key in the
+    /// state's `mailed`
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub cause: Option<String>,
+}
+
+/// What was mailed of one cause: when last, and whether its end is still owed.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+pub struct Mailed {
+    /// unix seconds
+    pub at: i64,
+    pub open: bool,
+}
+
+/// MAY `ev` BE MAILED NOW by the route `label`? `Err` says why not: it is
+/// below the route's `mail_min_severity`, it ends something nobody was mailed
+/// about, or the cause had its mail within `mail_every` and this one waits
+/// for the end of that window.
+pub fn mail_now(st: &mut State, label: &str, r: &Route, mail: &[String], ev: &Event, now: DateTime<Utc>) -> Result<(), String> {
+    let cause = format!("{label}|{}", ev.dedup_key());
+    let (now_s, resolve) = (now.timestamp(), ev.action == Action::Resolve);
+    let before = st.mailed.get(&cause).cloned();
+    if resolve && !before.as_ref().is_some_and(|m| m.open) {
+        return Err("no mail: nobody was mailed that it began".into());
+    }
+    if let Some(min) = r.mail_min_severity.filter(|m| !resolve && ev.severity < *m) {
+        return Err(format!("no mail below {}", min.word()));
+    }
+    let due = before.as_ref().map_or(now_s, |m| m.at + r.mail_secs().unwrap_or(0));
+    st.dirty = true;
+    if due <= now_s {
+        st.mailed.insert(cause, Mailed { at: now_s, open: !resolve });
+        return Ok(());
+    }
+    st.mailed.insert(cause.clone(), Mailed { at: before.map_or(now_s, |m| m.at), open: !resolve });
+    let d = st.digests.entry(cause.clone()).or_insert_with(|| Digest { route: label.into(), channels: mail.to_vec(), template: r.template.clone(), first: now_s, due, cause: Some(cause), ..Default::default() });
+    d.items.push(item(ev));
+    let when = DateTime::from_timestamp(d.due, 0).map(|t| t.to_rfc3339_opts(chrono::SecondsFormat::Secs, true)).unwrap_or_default();
+    Err(format!("its mail waits, one per cause and {} (due {when})", r.mail_every.as_deref().unwrap_or("window")))
+}
+
+fn item(ev: &Event) -> Item {
+    Item { at: ev.at.clone(), event: ev.name(), severity: ev.severity, action: ev.action.word().into(), title: ev.title.clone(), subject: ev.subject() }
 }
 
 /// At most this many events in one digest (the newer are counted, not listed).
@@ -87,13 +134,13 @@ pub fn gather(st: &mut State, label: &str, r: &Route, channels: &[String], ev: &
     let w = window_secs(r).unwrap_or(60);
     let group: Vec<(String, String)> = r.group_by.iter().map(|f| (f.clone(), ev.fields.get(f).cloned().unwrap_or_default())).collect();
     let key = if group.is_empty() { label.to_string() } else { format!("{label}|{}", group.iter().map(|(k, v)| format!("{k}={v}")).collect::<Vec<_>>().join(",")) };
-    let d = st.digests.entry(key.clone()).or_insert_with(|| Digest { route: label.into(), group, channels: channels.to_vec(), template: r.template.clone(), first: now.timestamp(), due: now.timestamp() + w, items: Vec::new() });
+    let d = st.digests.entry(key.clone()).or_insert_with(|| Digest { route: label.into(), group, channels: channels.to_vec(), template: r.template.clone(), first: now.timestamp(), due: now.timestamp() + w, items: Vec::new(), cause: None });
     for c in channels {
         if !d.channels.contains(c) {
             d.channels.push(c.clone());
         }
     }
-    d.items.push(Item { at: ev.at.clone(), event: ev.name(), severity: ev.severity, action: ev.action.word().into(), title: ev.title.clone(), subject: ev.subject() });
+    d.items.push(item(ev));
     let (n, due) = (d.items.len(), d.due);
     st.dirty = true;
     let when = DateTime::from_timestamp(due, 0).map(|t| t.to_rfc3339_opts(chrono::SecondsFormat::Secs, true)).unwrap_or_default();
@@ -106,7 +153,11 @@ impl Digest {
         let n = self.items.len();
         let sev = self.items.iter().map(|i| i.severity).max().unwrap_or_default();
         let of = if self.group.is_empty() { String::new() } else { format!(" for {}", self.group.iter().map(|(k, v)| format!("{k}={v}")).collect::<Vec<_>>().join(", ")) };
-        let title = format!("{n} event{}{of} (route {})", if n == 1 { "" } else { "s" }, self.route);
+        let title = match (&self.cause, self.items.last()) {
+            // what a reader wants to know is how it stands now
+            (Some(_), Some(last)) => format!("{n} more message{}: {}", if n == 1 { "" } else { "s" }, last.title),
+            _ => format!("{n} event{}{of} (route {})", if n == 1 { "" } else { "s" }, self.route),
+        };
         let mut text = String::new();
         for i in self.items.iter().take(MAX_ITEMS) {
             let resolved = if i.action == Action::Resolve.word() { " resolved" } else { "" };
@@ -161,7 +212,10 @@ pub fn deliver_due(cfg: &Config, st_path: &std::path::Path, now: DateTime<Utc>, 
     if !done.is_empty() {
         crate::state::with(st_path, now.timestamp(), |st| {
             for k in &done {
-                st.digests.remove(k);
+                // this was the cause's mail of the hour
+                if let Some(m) = st.digests.remove(k).and_then(|d| d.cause).and_then(|c| st.mailed.get_mut(&c)) {
+                    m.at = now.timestamp();
+                }
             }
             st.dirty = true;
         });
@@ -222,5 +276,29 @@ mod tests {
         assert_eq!(sent.iter().map(|s| (s.route.as_str(), s.ok)).collect::<Vec<_>>(), [("dead", false), ("night", true)]);
         assert_eq!(State::read(&st_path).digests.keys().collect::<Vec<_>>(), ["dead"], "the failed one is kept");
         assert!(m.requests().iter().any(|g| g.body.contains("1 event (route night)")));
+    }
+
+    /// What waits for a cause's hour is one mail when it is over, and that
+    /// mail begins the next hour.
+    #[test]
+    fn the_rest_of_a_causes_hour_is_one_mail_and_starts_the_next_hour() {
+        let d = tempfile::tempdir().unwrap();
+        let st_path = d.path().join("state.json");
+        let m = crate::testkit::Mock::ok();
+        let cfg = Config::parse(&format!("[channel.a]\nkind = \"webhook\"\nurl = \"{}\"\nretries = 0\n", m.url("/a"))).unwrap();
+        let now = DateTime::parse_from_rfc3339("2026-12-23T10:00:00Z").unwrap().with_timezone(&Utc);
+        let r = route("mail_every = \"1h\"");
+        let ev = |t: &str| Event::new("hlth", "admission.fail", Severity::Critical, t).dedup("k");
+        let try_at = |t: &str, min: i64| crate::state::with(&st_path, now.timestamp(), |st| mail_now(st, "adm", &r, &["a".into()], &ev(t), now + chrono::Duration::minutes(min))).0;
+        assert!(try_at("first", 0).is_ok());
+        assert!(try_at("second", 5).unwrap_err().contains("due 2026-12-23T11:00:00Z"));
+        assert!(try_at("third", 50).is_err());
+        assert!(deliver_due(&cfg, &st_path, now + chrono::Duration::minutes(59), false).is_empty());
+        assert_eq!(deliver_due(&cfg, &st_path, now + chrono::Duration::minutes(61), false).len(), 1);
+        assert_eq!(m.requests().len(), 1);
+        assert!(m.requests()[0].body.contains("2 more messages: third"), "{}", m.requests()[0].body);
+        assert!(try_at("fourth", 90).unwrap_err().contains("due 2026-12-23T12:01:00Z"), "the mail of 11:01 counts");
+        assert!(try_at("fifth", 125).is_ok());
+        assert!(route("mail_every = \"soon\"").mail_secs().unwrap_err().contains("mail_every `soon`"));
     }
 }

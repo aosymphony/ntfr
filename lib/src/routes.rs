@@ -15,6 +15,9 @@
 //! throttle = "5m"                   # at most one message per key per 5 minutes
 //! throttle_key = ["run"]            # the fields of the key (default: event + subject)
 //! channels = ["oncall-pd", "ops-mail"]
+//! mail_min_severity = "critical"    # its smtp channels only from here on
+//! mail_every = "1h"                 # at most one mail per cause and hour, the
+//!                                   #   rest together when the hour is over
 //! channel_kinds = ["alertmanager"]  # and every channel of these kinds the
 //!                                   #   central file has (none: nowhere, no problem)
 //! ```
@@ -26,7 +29,8 @@
 //! `alertmanager` channel there is, `moni-servicenow`, `moni-jira-sm`, `moni-jira` and `moni-bmc` every `moni.problem.*`
 //! event to every channel of that kind — none configured, they send nowhere
 //! and say nothing. `hlth-admission` sends every `hlth.admission.*` event (a
-//! node takes no new work) to every channel there is, of every kind.
+//! node takes no new work) to every channel there is, of every kind; by mail
+//! only what is critical, and at most one mail per cause and hour.
 //!
 //! An event pattern is a glob over the event's full name (`wfen.run.failed`)
 //! or its kind (`run.failed`); a standard event ([`crate::STANDARD_EVENTS`])
@@ -145,6 +149,15 @@ pub struct Route {
     /// how long a group gathers (default 30s)
     #[serde(default)]
     pub group_wait: Option<String>,
+    /// MAIL ONLY FROM THIS SEVERITY ON; the route's other channels are told
+    /// from `min_severity` on. A resolution is mailed when what it ends was.
+    #[serde(default)]
+    pub mail_min_severity: Option<Severity>,
+    /// at most one mail per cause (the event's dedup key) in this window
+    /// (`1h`): the first news at once, the rest in one mail when the window
+    /// is over ([`crate::digest`])
+    #[serde(default)]
+    pub mail_every: Option<String>,
     /// THE RUNBOOK of what this route tells about: an http(s) link every
     /// notification of the route carries as its field `runbook` (a mail's
     /// and a chat line's body, a template's `fields.runbook`). `{name}` in
@@ -227,7 +240,9 @@ pub const CHANNEL_KINDS: &[&str] = &["smtp", "webhook", "chat", "slack", "teams"
 /// - `hlth-admission`: every `hlth.admission.*` event (a node takes no new
 ///   work, or a file system nears the limit at which it stops) to EVERY
 ///   channel of the central file, whatever its kind: the work of a node
-///   stands still, so whoever can be told is told.
+///   stands still, so whoever can be told is told. By mail only what is
+///   critical, its end when its beginning was mailed, and at most one mail
+///   per cause and hour, the rest together.
 pub fn builtin_routes() -> Vec<Route> {
     let mut routes: Vec<Route> = ["migr", "hlth"]
         .into_iter()
@@ -248,6 +263,8 @@ pub fn builtin_routes() -> Vec<Route> {
         name: Some("hlth-admission".into()),
         events: vec!["hlth.admission.*".into()],
         channel_kinds: crate::channels::KINDS.split(" | ").map(str::to_string).collect(),
+        mail_min_severity: Some(Severity::Critical),
+        mail_every: Some("1h".into()),
         ..Default::default()
     });
     routes
@@ -387,6 +404,16 @@ impl Route {
     /// The throttle window in seconds.
     pub fn throttle_secs(&self) -> Result<Option<i64>, String> {
         self.throttle.as_deref().map(duration_secs).transpose()
+    }
+
+    /// The window of `mail_every` in seconds (0: every mail at once).
+    pub fn mail_secs(&self) -> Result<i64, String> {
+        self.mail_every.as_deref().map_or(Ok(0), |d| duration_secs(d).map_err(|e| e.replace("throttle", "mail_every")))
+    }
+
+    /// Does the route hold mail back that its other channels are sent?
+    pub fn holds_mail(&self) -> bool {
+        self.mail_min_severity.is_some() || self.mail_every.is_some()
     }
 
     /// The key the throttle counts per: the `throttle_key` fields' values,
@@ -649,6 +676,9 @@ pub(crate) fn route_problems(routes: &[Route], layer: &str, cfg: &Config, is_ao:
             }
         }
         if let Err(e) = r.throttle_secs() {
+            out.push(format!("{at}: {e}"));
+        }
+        if let Err(e) = r.mail_secs() {
             out.push(format!("{at}: {e}"));
         }
         if let Some(p) = r.runbook.as_deref().and_then(runbook_problem) {
@@ -939,6 +969,9 @@ impl<'c> Effective<'c> {
                     }
                 }
             }
+            if apply_throttle && r.route.holds_mail() {
+                self.hold_mail(&r.route, &r.label(), ev, &mut d, st, now);
+            }
             // A DIGEST, A GROUP: gathered now, sent by `deliver digests`
             if crate::digest::gathers(&r.route) && !d.channels.is_empty() {
                 d.verdict = crate::digest::gather(st, &r.label(), &r.route, &d.channels, ev, now);
@@ -947,6 +980,25 @@ impl<'c> Effective<'c> {
             out.push(d);
         }
         out
+    }
+
+    /// A route with `mail_min_severity` or `mail_every`: the mail it does not
+    /// send now leaves the decision, which says why.
+    fn hold_mail(&self, r: &Route, label: &str, ev: &Event, d: &mut Decision, st: &mut State, now: DateTime<Utc>) {
+        let is_mail = |c: &String| {
+            let base = self.person_of(c).map_or_else(|| c.clone(), |(b, _)| b);
+            !d.escalated.contains(c) && matches!(self.cfg.channel.get(&base), Some(crate::Channel::Smtp(_)))
+        };
+        let (mail, rest): (Vec<String>, Vec<String>) = d.channels.iter().cloned().partition(is_mail);
+        if mail.is_empty() {
+            return;
+        }
+        let why = match crate::digest::mail_now(st, label, r, &mail, ev, now) {
+            Ok(()) => return,
+            Err(why) => why,
+        };
+        d.verdict = if rest.is_empty() { why } else { format!("{}, {why}", d.verdict) };
+        d.channels = rest;
     }
 
     /// A route with `to`: its smtp channels become one target per account
@@ -1036,6 +1088,7 @@ impl<'c> Effective<'c> {
         let needs_state = acked
             || ev.id.is_some()
             || !self.cfg.inhibit.is_empty()
+            || routes.iter().any(|r| r.route.holds_mail() && r.route.matches(ev))
             || routes.iter().any(|r| r.route.throttle.is_some() || r.route.escalation.is_some() || crate::digest::gathers(&r.route))
             || self.cfg.channel.values().any(|c| c.stateful());
         // phase 1, under the lock: the decisions (and the throttles they
@@ -1305,7 +1358,7 @@ forced = true
 
     fn sent(e: &Effective, ev: &Event, at: DateTime<Utc>) -> Vec<String> {
         let mut st = State::default();
-        let mut v: Vec<String> = e.decide(ev, at, &mut st, true).into_iter().filter(|d| d.verdict == "sent").flat_map(|d| d.channels).collect();
+        let mut v: Vec<String> = e.decide(ev, at, &mut st, true).into_iter().filter(|d| d.verdict.starts_with("sent")).flat_map(|d| d.channels).collect();
         v.dedup();
         v
     }
@@ -1838,7 +1891,9 @@ escalation = "ops"
         let e = Effective::with_layers(&cfg, layers.clone(), PathBuf::from("/nonexistent/state.json"));
         let ev = Event::new("hlth", "admission.fail", Severity::Critical, "ao01 takes no new work");
         assert_eq!(sent(&e, &ev, monday_10()), vec!["chat", "mail"]);
-        assert_eq!(sent(&e, &Event::new("hlth", "admission.pass", Severity::Info, "x").action(Action::Resolve), monday_10()), vec!["chat", "mail"]);
+        // a warning is no mail, and the end of something nobody was mailed about is none either
+        assert_eq!(sent(&e, &Event::new("hlth", "admission.warn", Severity::Warning, "ao01 is near its limit"), monday_10()), vec!["chat"]);
+        assert_eq!(sent(&e, &Event::new("hlth", "admission.pass", Severity::Info, "x").action(Action::Resolve), monday_10()), vec!["chat"]);
         assert!(sent(&e, &Event::new("hlth", "ao.check.fail", Severity::Critical, "x"), monday_10()).is_empty());
         // every kind the notifier has is one the route names
         let kinds = builtin_routes().into_iter().find(|r| r.name.as_deref() == Some("hlth-admission")).unwrap().channel_kinds;
@@ -1847,5 +1902,41 @@ escalation = "ops"
         let mut off = layers;
         off.push(layer("hlth", "family", "[[route]]\nname = \"hlth-admission\"\noff = true\n"));
         assert!(sent(&Effective::with_layers(&cfg, off, PathBuf::from("/nonexistent/state.json")), &ev, monday_10()).is_empty());
+    }
+
+    /// ONE MAIL PER CAUSE AND HOUR: the shipped route `hlth-admission` mails
+    /// the first critical news of a cause at once; what follows within the
+    /// hour, its end too, comes as one mail when the hour is over. A chat
+    /// channel hears everything as it happens.
+    #[test]
+    fn a_cause_is_mailed_once_an_hour_and_the_rest_together() {
+        let m = crate::testkit::Mock::ok();
+        let cfg = Config::parse(&format!("[channel.mail]\nkind = \"smtp\"\nhost = \"127.0.0.1\"\nfrom = \"ao@example.com\"\nto = [\"ops@example.com\"]\n[channel.chat]\nkind = \"webhook\"\nurl = \"{}\"\nretries = 0\n", m.url("/c"))).unwrap();
+        let layers = vec![Layer { family: "ao".into(), role: "ao", path: None, routes: defaults_layer(&cfg.route) }];
+        let e = Effective::with_layers(&cfg, layers, PathBuf::from("/nonexistent/state.json"));
+        let mut st = State::default();
+        let at = |min: i64| monday_10() + chrono::Duration::minutes(min);
+        let ev = |kind: &str, sev: Severity, cause: &str| {
+            let v = Event::new("hlth", kind, sev, &format!("ao01 {kind}")).dedup(&format!("hlth.admission:ao01:{cause}"));
+            if kind == "admission.pass" { v.action(Action::Resolve) } else { v }
+        };
+        let mut told = |ev: &Event, min: i64| e.decide(ev, at(min), &mut st, true).into_iter().flat_map(|d| d.channels).collect::<Vec<_>>();
+        let (fail, pass) = (ev("admission.fail", Severity::Critical, "admission"), ev("admission.pass", Severity::Info, "admission"));
+        assert_eq!(told(&fail, 0), ["chat", "mail"]);
+        assert_eq!(told(&pass, 10), ["chat"], "the end waits for the hour");
+        assert_eq!(told(&fail, 20), ["chat"]);
+        assert_eq!(told(&ev("admission.fail", Severity::Critical, "other"), 21), ["chat", "mail"], "another cause has its own hour");
+        assert_eq!(told(&ev("admission.warn", Severity::Warning, "node:disk:/"), 22), ["chat"]);
+        assert_eq!(told(&ev("admission.pass", Severity::Info, "node:disk:/"), 23), ["chat"], "nobody was mailed that it began");
+        assert_eq!(st.digests.len(), 1, "{:?}", st.digests);
+        let d = st.digests.values().next().unwrap().clone();
+        assert_eq!((d.items.len(), d.due, d.channels.clone()), (2, at(60).timestamp(), vec!["mail".to_string()]));
+        assert!(d.event().title.starts_with("2 more messages: "), "{}", d.event().title);
+        // after the hour the end is mailed at once, and only once
+        let mut st = State::default();
+        let mut told = |ev: &Event, min: i64| e.decide(ev, at(min), &mut st, true).into_iter().flat_map(|d| d.channels).collect::<Vec<_>>();
+        assert_eq!(told(&fail, 0), ["chat", "mail"]);
+        assert_eq!(told(&pass, 90), ["chat", "mail"]);
+        assert_eq!(told(&pass, 200), ["chat"]);
     }
 }
