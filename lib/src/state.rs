@@ -66,6 +66,9 @@ pub struct State {
     /// `<route>[|<group>]` → the digest it gathers ([`crate::digest`])
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub digests: BTreeMap<String, crate::digest::Digest>,
+    /// `<route>|<dedup key>` → what was mailed of the cause ([`crate::digest::mail_now`])
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub mailed: BTreeMap<String, crate::digest::Mailed>,
     #[serde(skip)]
     pub dirty: bool,
     /// where the state file lies, when it was read from one
@@ -223,6 +226,8 @@ impl State {
             let oldest = self.sent.iter().min_by_key(|(_, t)| **t).map(|(k, _)| k.clone()).unwrap_or_default();
             self.sent.remove(&oldest);
         }
+        // a cause whose end was mailed, or that nobody spoke of for a month
+        self.mailed.retain(|_, m| now - m.at < if m.open { MESSAGE_SECS } else { 86_400 * 7 });
         let before = self.messages.len();
         self.messages.retain(|_, m| now - m.at < MESSAGE_SECS);
         self.dirty |= before != self.messages.len();
