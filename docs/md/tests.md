@@ -17,7 +17,7 @@ The gate `check-command-tests` reads the same model; the rules are in [`command-
 | CLI scenarios, tier journey | `specs/test/cli/scenarios.tab` | 7 |
 | CLI scenarios, tier journey-fake | `specs/test/cli/scenarios.tab` | 7 |
 | CLI scenarios, tier single | `specs/test/cli/scenarios.tab` | 1 |
-| unit tests | `#[test]` in the crates' `src/` | 137 |
+| unit tests | `#[test]` in the crates' `src/` | 139 |
 | integration tests | `#[test]` in the crates' `tests/` | 7 |
 
 ### Rust tests per crate
@@ -27,7 +27,7 @@ The gate `check-command-tests` reads the same model; the rules are in [`command-
 | `aoex-ntfr` | 8 | 6 | 0 |
 | `aoex-ntfr-enterprise` | 1 | 0 | 0 |
 | `ntfr-dest-itsm` | 26 | 1 | 0 |
-| `ntfr-lib` | 102 | 0 | 0 |
+| `ntfr-lib` | 104 | 0 | 0 |
 
 ## 2. The commands and their tests
 
@@ -140,7 +140,7 @@ A scenario with cases names them; `exit` in the check column means only the exit
 | `routes` | unit | `ntfr-lib` `an_event_and_a_route_under_the_old_name_meet_those_under_the_new_one` | test | an event and a route under the old name meet those under the new one |
 | `routes` | unit | `ntfr-lib` `a_route_mails_the_accounts_the_event_names_and_never_shows_an_address` | test | a route mails the accounts the event names and never shows an address |
 | `routes` | unit | `ntfr-lib` `a_waiting_message_is_judged_by_the_hour_it_happened` | test | a waiting message is judged by the hour it happened |
-| `routes` | unit | 16 more in `ntfr-lib` | test | |
+| `routes` | unit | 17 more in `ntfr-lib` | test | |
 | `routes` | integration | `icsf:moni-incident` (moni-incident) | asserted | moni problems through ntfr's icsf channel — one incident per correlated group, noted per member, resolved by the last member. |
 | `routes` | integration | `mobs:set-policy-through-the-suite` (set-policy-through-the-suite) | asserted | aoex mobs ntfr set policy + get policy + delete policy and routes --policy through the suite — the routes of the workflow engine stored as the policy wfen-routes (dry run first, then version 1 in the member's store), re… |
 | `routes` | integration | `pkgm:notifications` (notifications) | asserted | pkgm's own notices — a differing restore, a refused expiry, expired packages and a pack refused by the encryption rule each reach the notifier's route |
