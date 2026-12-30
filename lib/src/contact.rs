@@ -191,17 +191,10 @@ pub fn change<T>(p: &Path, dry_run: bool, f: impl FnOnce(&mut Kept) -> Result<T,
     if dry_run {
         return f(&mut load(p)?);
     }
-    let say = |e: std::io::Error| format!("{}: {e}", p.display());
-    if let Some(d) = p.parent() {
-        std::fs::create_dir_all(d).map_err(say)?;
-    }
-    let lock = std::fs::OpenOptions::new().create(true).truncate(false).write(true).open(p.with_extension("json.lock")).map_err(say)?;
-    lock.lock().map_err(say)?;
+    let _lock = crate::state::locked(p).map_err(|e| format!("{}: {e}", p.display()))?;
     let mut k = load(p)?;
     let out = f(&mut k)?;
-    let tmp = p.with_extension("json.tmp");
-    std::fs::write(&tmp, serde_json::to_vec_pretty(&k).map_err(|e| e.to_string())?).map_err(say)?;
-    std::fs::rename(&tmp, p).map_err(say)?;
+    crate::state::store(p, &k)?;
     Ok(out)
 }
 

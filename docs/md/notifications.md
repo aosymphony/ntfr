@@ -276,13 +276,32 @@ group_wait = "1m"                      # gathered for a minute (default 30s)
 - The message: the title says how many events and of which group (`3 events for asset=h1 (route by-asset)`), the text lists them (time, severity, event, title; at most 200, the rest counted), the severity is the highest of them; a group's message carries the group's fields; the route's `template` words it.
 - A resolution is gathered like a trigger (its line says `resolved`).
 - Silences, the time window and the throttle are judged when an event arrives; `send` says `gathered into its digest (2 so far, due …)`.
-- A digest whose every delivery failed is kept and tried at the next run; `deliver digests --dry-run true` shows the ones due.
+- A digest is kept for the channels it did not reach and tried at the next run, up to 35 days; a channel it reached does not get it again; `deliver digests --dry-run true` shows the ones due.
 - `digest` and `group_by` exclude each other; a gathering route cannot escalate.
+
+### Told later
+
+What a silence, a maintenance window, an inhibiting alert or the route's own hours hold back is not told.
+A route with `later = true` tells it when that is over, if the problem is still open: neither its resolution nor an acknowledgement has come.
+
+```toml
+[[route]]
+name = "db"
+events = ["moni.problem.*"]
+channels = ["ops-chat"]
+later = true                           # told when the silence ends
+```
+
+- `aoex ntfr deliver digests` (every minute) sends it, once, by this route alone; `--dry-run true` shows what is due.
+- Set it for events that have an end. A report or a failed run has none: it would come late.
+- An event waits up to 35 days.
 
 ## Destinations
 
 Every destination is a `[channel.<name>]` with a `kind`.
-A secret is a reference; every web destination takes `timeout_secs` (default 10) and `retries` (default 2: a connection error, 408, 429 or a 5xx is tried again with a growing pause, `Retry-After` up to 5 s honoured).
+A secret is a reference; every web destination takes `timeout_secs` (default 10) and `retries` (default 2, with a growing pause, `Retry-After` up to 5 s honoured): a connection that was not made, 408, 429 and a 5xx are tried again.
+After a time-out, a broken connection, 502 or 504 the message may have arrived: it is sent again only where the destination takes a key against doubles (PagerDuty, Opsgenie, Splunk On-Call, Alertmanager, a PUT, a webhook with an `Idempotency-Key`).
+A redirect is an error: write the new address into the file.
 A missing key is named when the file is read (`missing field routing_key`, `` `from` (a sending number) or `messaging_service_sid` is missing ``).
 
 | kind | transport | payload | resolve |
@@ -604,6 +623,8 @@ A rota: `timezone`, `members` (in turn), `turn` (`week` or `day`), `handover` (l
 The turns follow the wall clock: a hand-over stays at its local time across a daylight-saving change.
 A policy's levels: each a `rota` (its person on duty at the time it is told) or `channels`, and `after` (since the notice opened; `0m` = at once); the waits rise from level to level.
 A route names a policy with `escalation = "<policy>"`: a trigger goes to level 0 at once and opens a NOTICE (one per policy and dedup key); `aoex ntfr escalate notices` (on a schedule, every minute) tells the next level once its wait is over, while nobody acknowledged.
+A level that reached nobody (every delivery failed, nobody on duty) is told again at the next run; the next levels keep their times.
+A notice whose policy is not in the file any more is an error of every run until the policy is back or the notice is closed.
 An acknowledgement stops it: `aoex ntfr acknowledge notice --dedup-key K`, an event of the same dedup key whose kind ends in `.acknowledged` (moni's `moni.problem.acknowledged`), or one read back by `sync acknowledgements`.
 The resolution goes to every level the notice told and closes it; a resolved notice is kept a week.
 A stand-in needs no edit of the file: `aoex ntfr add override --rota ops --member bob --from 2026-12-24T00:00 --to 2026-12-27T00:00` takes the duty at once, `aoex ntfr list overrides` shows every stand-in with who put it in, `aoex ntfr remove override --id ovr-1` gives the duty back.

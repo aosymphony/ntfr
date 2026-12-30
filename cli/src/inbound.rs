@@ -190,7 +190,10 @@ pub fn handle(cfg: &Config, method: &str, path: &str, query: &str, headers: &[(S
             match ntfr_lib::intake::events(i, body) {
                 Ok(evs) => {
                     let rows = take(cfg, &evs, false);
-                    (200, J, json!({ "intake": name, "events": rows.len(), "ok": rows.iter().all(|r| r["ok"] == true) }).to_string())
+                    let ok = rows.iter().all(|r| r["ok"] == true);
+                    // an alert nobody was told is not taken: the sender
+                    // brings it again
+                    (if ok { 200 } else { 502 }, J, json!({ "intake": name, "events": rows.len(), "ok": ok }).to_string())
                 }
                 Err(e) => (400, J, json!({ "error": e }).to_string()),
             }

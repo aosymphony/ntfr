@@ -125,7 +125,7 @@ pub(crate) fn message(s: &Smtp, ev: &Event) -> String {
     let prefix = s.subject_prefix.clone().unwrap_or_else(|| "[AO]".into());
     let tag = if ev.action == crate::Action::Resolve { "resolved" } else { ev.severity.word() };
     let subject = format!("{prefix} [{tag}] {}", ev.title).replace(['\r', '\n'], " ");
-    let id = format!("<ao-notify-{}-{}@{}>", std::process::id(), ev.at.replace([':', '-'], ""), ev.host);
+    let id = format!("<ao-notify-{}@{}>", random_id(), ev.host);
     let mut m = format!(
         "From: {}\r\nTo: {}\r\nSubject: {subject}\r\nDate: {}\r\nMessage-ID: {id}\r\nMIME-Version: 1.0\r\nContent-Type: text/plain; charset=utf-8\r\nContent-Transfer-Encoding: 8bit\r\nX-AO-Event: {}\r\nX-AO-Severity: {}\r\n\r\n",
         s.from,
@@ -208,12 +208,23 @@ fn header_text(t: &str) -> String {
     words.iter().map(|w| format!("=?utf-8?B?{}?=", b64(w.as_bytes()))).collect::<Vec<_>>().join("\r\n ")
 }
 
+/// The random part of a Message-ID: two mails under one id are one mail to
+/// a server that drops doubles.
+fn random_id() -> String {
+    let mut id = [0u8; 16];
+    if std::fs::File::open("/dev/urandom").and_then(|mut f| f.read_exact(&mut id)).is_err() {
+        static N: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+        let n = N.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+        let t = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_nanos()).unwrap_or(0);
+        return format!("{}-{t}-{n}", std::process::id());
+    }
+    id.iter().map(|b| format!("{b:02x}")).collect()
+}
+
 /// The letter as a message: From, To, Subject, Date, an id of random
 /// digits at the sender's domain, and the text.
 fn letter(s: &Smtp, l: &Letter) -> String {
-    let mut id = [0u8; 16];
-    let _ = std::fs::File::open("/dev/urandom").and_then(|mut f| f.read_exact(&mut id));
-    let id: String = id.iter().map(|b| format!("{b:02x}")).collect();
+    let id = random_id();
     let domain = bare(&s.from).rsplit('@').next().unwrap_or("localhost");
     let mut m = format!(
         "From: {}\r\nTo: {}\r\nSubject: {}\r\nDate: {}\r\nMessage-ID: <{id}@{domain}>\r\nAuto-Submitted: auto-generated\r\nMIME-Version: 1.0\r\nContent-Type: text/plain; charset=utf-8\r\nContent-Transfer-Encoding: 8bit\r\n\r\n",
@@ -243,12 +254,17 @@ fn deliver(s: &Smtp, msg: &str, private: bool) -> Result<String, String> {
     let t: Duration = timeout(s.timeout_secs);
     let host = s.host();
     let relay = if s.via_relay() { " (the local mail relay — is ao-mail running? `aoex mail show status`)" } else { "" };
-    let addr = (host, s.port())
-        .to_socket_addrs()
-        .map_err(|e| format!("smtp {host}:{}: {e}", s.port()))?
-        .next()
-        .ok_or_else(|| format!("smtp {host}: no address"))?;
-    let tcp = TcpStream::connect_timeout(&addr, t).map_err(|e| format!("smtp {host}:{}: {e}{relay}", s.port()))?;
+    let addrs = (host, s.port()).to_socket_addrs().map_err(|e| format!("smtp {host}:{}: {e}", s.port()))?;
+    // the first of its addresses that answers (a host may have one nobody
+    // reaches from here)
+    let mut tcp = Err(format!("smtp {host}: no address"));
+    for a in addrs {
+        tcp = TcpStream::connect_timeout(&a, t).map_err(|e| format!("smtp {host}:{}: {e}{relay}", s.port()));
+        if tcp.is_ok() {
+            break;
+        }
+    }
+    let tcp = tcp?;
     tcp.set_read_timeout(Some(t)).ok();
     tcp.set_write_timeout(Some(t)).ok();
     let stream = match s.tls() {
@@ -277,14 +293,27 @@ fn deliver(s: &Smtp, msg: &str, private: bool) -> Result<String, String> {
         c.cmd(&format!("AUTH PLAIN {token}"), &[235], "AUTH")?;
     }
     c.cmd(&format!("MAIL FROM:<{}>", bare(&s.from)), &[250], "MAIL FROM")?;
+    // one refused recipient does not keep the mail from the others
+    let (mut taken, mut refused) = (0, Vec::new());
     for r in &s.to {
-        c.cmd(&format!("RCPT TO:<{}>", bare(r)), &[250, 251], &if private { "RCPT TO".to_string() } else { format!("RCPT TO {r}") })?;
+        let what = if private { "RCPT TO".to_string() } else { format!("RCPT TO {r}") };
+        c.s.write_all(format!("RCPT TO:<{}>\r\n", bare(r)).as_bytes()).map_err(|e| format!("{what}: {e}"))?;
+        let (code, l) = c.reply()?;
+        if matches!(code, 250 | 251) {
+            taken += 1;
+        } else {
+            refused.push(if private { format!("{what}: {code}") } else { format!("{what}: {l}") });
+        }
+    }
+    if taken == 0 {
+        return Err(if refused.is_empty() { "the channel names no recipient".into() } else { refused.join("; ") });
     }
     c.cmd("DATA", &[354], "DATA")?;
     c.s.write_all(msg.as_bytes()).map_err(|e| format!("DATA: {e}"))?;
     let said = c.cmd(".", &[250], "end of DATA")?;
     let _ = c.cmd("QUIT", &[221], "QUIT");
-    Ok(if private { said.chars().take(3).collect() } else { said })
+    let said: String = if private { said.chars().take(3).collect() } else { said };
+    Ok(if refused.is_empty() { said } else { format!("{said}; REFUSED for {} of {}: {}", refused.len(), s.to.len(), refused.join("; ")) })
 }
 
 #[cfg(test)]
@@ -390,5 +419,46 @@ mod tests {
         });
         let e = send(&smtp(port), &Event::new("ao", "test", Severity::Info, "t")).unwrap_err();
         assert!(e.contains("550 no such user"), "{e}");
+    }
+
+    /// The mailbox of one who left is refused: the others get the mail, and
+    /// the delivery says who did not.
+    #[test]
+    fn one_refused_recipient_does_not_keep_the_mail_from_the_others() {
+        let l = TcpListener::bind("127.0.0.1:0").unwrap();
+        let port = l.local_addr().unwrap().port();
+        let h = std::thread::spawn(move || {
+            let (s, _) = l.accept().unwrap();
+            let mut r = BufReader::new(s.try_clone().unwrap());
+            let mut w = s;
+            w.write_all(b"220 hi\r\n").unwrap();
+            let mut said = String::new();
+            for answer in [&b"250 hi\r\n"[..], b"250 ok\r\n", b"550 no such user\r\n", b"250 ok\r\n", b"354 go\r\n"] {
+                let mut line = String::new();
+                r.read_line(&mut line).unwrap();
+                said.push_str(&line);
+                w.write_all(answer).unwrap();
+            }
+            loop {
+                let mut line = String::new();
+                if r.read_line(&mut line).unwrap() == 0 || line == ".\r\n" {
+                    break;
+                }
+            }
+            let _ = w.write_all(b"250 queued\r\n");
+            said
+        });
+        let mut s = smtp(port);
+        s.to = vec!["gone@test".into(), "ops@test".into()];
+        let said = send(&s, &Event::new("ao", "test", Severity::Info, "t")).unwrap();
+        assert!(said.contains("250 queued") && said.contains("REFUSED for 1 of 2: RCPT TO gone@test: 550 no such user"), "{said}");
+        assert!(h.join().unwrap().contains("RCPT TO:<ops@test>\r\nDATA"));
+    }
+
+    #[test]
+    fn two_mails_of_one_second_have_two_ids() {
+        let ev = Event::new("ao", "test", Severity::Info, "t");
+        let id = |m: String| m.lines().find(|l| l.starts_with("Message-ID:")).unwrap().to_string();
+        assert_ne!(id(message(&smtp(1), &ev)), id(message(&smtp(1), &ev)));
     }
 }

@@ -38,7 +38,7 @@ pub fn pagerduty_payload(routing_key: &str, ev: &Event) -> Value {
 pub(crate) fn pagerduty(p: &Pagerduty, ev: &Event) -> Result<String, String> {
     let key = resolve(&p.routing_key)?;
     let url = resolve(p.url.as_deref().unwrap_or(PAGERDUTY_URL))?;
-    let a = Req::json("POST", &url, &pagerduty_payload(&key, ev)).limits(timeout(p.timeout_secs), p.retries).send()?;
+    let a = Req::json("POST", &url, &pagerduty_payload(&key, ev)).limits(timeout(p.timeout_secs), p.retries).keyed().send()?;
     Ok(format!("http {} {} {}", a.status, if ev.action == Action::Resolve { "resolved" } else { "triggered" }, ev.dedup_key()))
 }
 
@@ -89,7 +89,7 @@ pub(crate) fn opsgenie(o: &Opsgenie, ev: &Event) -> Result<String, String> {
     } else {
         (join(&base, "v2/alerts"), opsgenie_payload(o, ev), "created")
     };
-    let a = Req::json("POST", &url, &body).limits(t, o.retries).header("Authorization", &auth).send()?;
+    let a = Req::json("POST", &url, &body).limits(t, o.retries).keyed().header("Authorization", &auth).send()?;
     let req: Value = serde_json::from_str(&a.body).unwrap_or_default();
     Ok(format!("http {} {did} {} {}", a.status, ev.dedup_key(), req["requestId"].as_str().unwrap_or_default()).trim().to_string())
 }
@@ -143,7 +143,7 @@ pub(crate) fn splunk_oncall(o: &SplunkOncall, ev: &Event) -> Result<String, Stri
     let url = join(&base, &format!("{}/{}", pct(&key), pct(&o.routing_key)));
     // the API key is part of the URL: never in a message
     let hide = |e: String| if key.is_empty() { e } else { e.replace(&key, "<api_key>").replace(&pct(&key), "<api_key>") };
-    let a = Req::json("POST", &url, &splunk_oncall_payload(ev)).limits(timeout(o.timeout_secs), o.retries).send().map_err(hide)?;
+    let a = Req::json("POST", &url, &splunk_oncall_payload(ev)).limits(timeout(o.timeout_secs), o.retries).keyed().send().map_err(hide)?;
     Ok(format!("http {} {} {}", a.status, if ev.action == Action::Resolve { "recovered" } else { "triggered" }, ev.dedup_key()))
 }
 
@@ -201,7 +201,7 @@ pub(crate) fn alertmanager(a: &Alertmanager, ev: &Event, st: &mut State) -> Resu
     let opened = st.open_of(&name, &key).map(|o| o.severity);
     let body = alertmanager_payload(a, ev, if ev.action == Action::Resolve { opened } else { None }, now);
     let am_url = join(&base, "api/v2/alerts");
-    let mut r = Req::json("POST", &am_url, &body).limits(timeout(a.timeout_secs), a.retries);
+    let mut r = Req::json("POST", &am_url, &body).limits(timeout(a.timeout_secs), a.retries).keyed();
     if let Some(t) = opt(&a.token)? {
         r = r.header("Authorization", &format!("Bearer {t}"));
     } else if let Some(u) = &a.username {

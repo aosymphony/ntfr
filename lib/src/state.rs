@@ -5,11 +5,11 @@
 //!
 //! `AO_NOTIFY_STATE` names the file, else `$AO_DATA/state/ntfr/notify-state.json`
 //! (the fleet's state root). It is written only when a route throttles or a
-//! stateful destination is used; a lock file next to it serialises writers.
+//! stateful destination is used; a lock file next to it serialises writers,
+//! and is never held while another host is waited for.
 
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
-use std::time::Duration;
 
 use serde::{Deserialize, Serialize};
 
@@ -69,6 +69,9 @@ pub struct State {
     /// `<route>|<dedup key>` → what was mailed of the cause ([`crate::digest::mail_now`])
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub mailed: BTreeMap<String, crate::digest::Mailed>,
+    /// `<route>|<dedup key>` → what the route held back and tells later ([`crate::later`])
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub later: BTreeMap<String, crate::later::Later>,
     #[serde(skip)]
     pub dirty: bool,
     /// where the state file lies, when it was read from one
@@ -109,6 +112,9 @@ impl Left {
             escalation: None,
             person: None,
             escalated: Vec::new(),
+            begins: None,
+            held: false,
+            taken: Vec::new(),
         }
     }
 }
@@ -153,9 +159,54 @@ pub fn default_path() -> PathBuf {
 const KEEP: usize = 5000;
 
 impl State {
+    /// The state to look at; one that does not read is said and counts as
+    /// empty.
     pub fn read(p: &Path) -> Self {
-        let st: State = std::fs::read(p).ok().and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or_default();
-        State { dir: p.parent().map(Path::to_path_buf), ..st }
+        State::load(p).unwrap_or_else(|e| {
+            eprintln!("notify state {e}");
+            State { dir: p.parent().map(Path::to_path_buf), ..Default::default() }
+        })
+    }
+
+    /// The state of `p`: empty without a file, an error when the file does
+    /// not read back.
+    pub fn load(p: &Path) -> Result<Self, String> {
+        let st: State = match std::fs::read(p) {
+            Ok(b) => serde_json::from_slice(&b).map_err(|e| format!("{}: it does not read back: {e}", p.display()))?,
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => State::default(),
+            Err(e) => return Err(format!("{}: {e}", p.display())),
+        };
+        Ok(State { dir: p.parent().map(Path::to_path_buf), ..st })
+    }
+
+    /// Bring in what changed from `before` to `after`: the open alerts (their
+    /// members one by one, for another program may have added its own) and
+    /// the acknowledgements.
+    pub(crate) fn bring(&mut self, before: &State, after: &State) {
+        for (k, new) in after.open.iter().filter(|(k, o)| before.open.get(*k) != Some(*o)) {
+            let mut o = new.clone();
+            let was = before.open.get(k).map(|o| o.members.as_slice()).unwrap_or_default();
+            for m in self.open.get(k).map(|o| o.members.as_slice()).unwrap_or_default() {
+                if !was.contains(m) && !o.members.contains(m) {
+                    o.members.push(m.clone());
+                }
+            }
+            self.open.insert(k.clone(), o);
+            self.dirty = true;
+        }
+        for (k, was) in before.open.iter().filter(|(k, _)| !after.open.contains_key(*k)) {
+            // opened anew in the meantime: that one stays
+            if self.open.get(k).is_some_and(|o| o.at == was.at) {
+                self.open.remove(k);
+                self.dirty = true;
+            }
+        }
+        for (k, n) in after.notices.iter().filter(|(_, n)| n.acked.is_some()) {
+            if let Some(x) = self.notices.get_mut(k).filter(|x| x.acked.is_none() && x.opened == n.opened) {
+                x.acked = n.acked.clone();
+                self.dirty = true;
+            }
+        }
     }
 
     pub fn open_of(&self, channel: &str, key: &str) -> Option<&Open> {
@@ -210,7 +261,8 @@ impl State {
     pub fn throttle(&mut self, route: &str, key: &str, window_secs: i64, now: i64) -> Result<(), i64> {
         let k = format!("{route}|{key}");
         if let Some(&last) = self.sent.get(&k) {
-            if now - last < window_secs {
+            // a last sending in the future: the clock was set back
+            if (0..window_secs).contains(&(now - last)) {
                 return Err(last + window_secs - now);
             }
         }
@@ -227,10 +279,16 @@ impl State {
             self.sent.remove(&oldest);
         }
         // a cause whose end was mailed, or that nobody spoke of for a month
+        let old = |d: &crate::digest::Digest| d.left && now - d.first >= MESSAGE_SECS;
+        for (k, d) in self.digests.iter().filter(|(_, d)| old(d)) {
+            eprintln!("notify state: {} event(s) of {k} could not be delivered for 35 days, given up", d.items.len());
+        }
+        self.digests.retain(|_, d| !old(d));
         self.mailed.retain(|_, m| now - m.at < if m.open { MESSAGE_SECS } else { 86_400 * 7 });
         let before = self.messages.len();
         self.messages.retain(|_, m| now - m.at < MESSAGE_SECS);
         self.dirty |= before != self.messages.len();
+        self.prune_later(now);
         // a resolved notice is kept a week, to be shown
         let before = self.notices.len();
         self.notices.retain(|_, n| n.resolved.is_none_or(|r| now - r < 86_400 * 7));
@@ -242,47 +300,98 @@ impl State {
     }
 }
 
+/// The lock file of `p`, open: `flock` on it holds until it is closed, and
+/// a program that dies lets it go. Whoever may only read it can lock it too.
+fn lock_file(p: &Path) -> std::io::Result<std::fs::File> {
+    if let Some(d) = p.parent().filter(|d| !d.as_os_str().is_empty()) {
+        std::fs::create_dir_all(d)?;
+    }
+    match std::fs::OpenOptions::new().create(true).truncate(false).write(true).open(p) {
+        Err(e) if e.kind() == std::io::ErrorKind::PermissionDenied => std::fs::File::open(p),
+        r => r,
+    }
+}
+
+/// The lock of the store at `p` (`<p>.lock`), taken.
+pub(crate) fn locked(p: &Path) -> std::io::Result<std::fs::File> {
+    let mut l = p.as_os_str().to_owned();
+    l.push(".lock");
+    let f = lock_file(Path::new(&l))?;
+    f.lock()?;
+    Ok(f)
+}
+
+/// Replace the store at `p`, whole and on the disk.
+pub(crate) fn store(p: &Path, v: &impl Serialize) -> Result<(), String> {
+    let b = serde_json::to_vec_pretty(v).map_err(|e| e.to_string())?;
+    // the process's umask narrows the mode
+    fndn_prim::durable::atomic_write(p, &b, 0o666).map_err(|e| format!("{}: {e}", p.display()))
+}
+
+/// ONE AT A TIME FOR A CAUSE: held while the messages of one dedup key go
+/// out, so a second program that brings the same message, or the same tick,
+/// waits and then sees what the first one did. The keys share 64 lock files.
+pub struct Turn(#[allow(dead_code)] Option<std::fs::File>);
+
+pub fn turn(state: &Path, key: &str) -> Turn {
+    // FNV-1a: the same in every program and every release
+    let h = key.bytes().fold(0xcbf2_9ce4_8422_2325u64, |h, b| (h ^ b as u64).wrapping_mul(0x100_0000_01b3));
+    let dir = state.with_file_name("turns");
+    let f = lock_file(&dir.join(format!("{:02}.lock", h % 64))).and_then(|f| f.lock().map(|_| f));
+    Turn(f.ok())
+}
+
 /// Run `f` on the state of `p` under its lock, writing it back when `f`
-/// changed it. Without a lock in 2 s it runs on what it read (a
-/// notification is never held back by its bookkeeping).
+/// changed it. NOTHING THAT WAITS FOR ANOTHER HOST belongs into `f`: see
+/// [`outside`]. Where the lock cannot be had (no such folder may be made)
+/// `f` runs on what was read and nothing is written: a notification is never
+/// held back by its bookkeeping, and what another program wrote stays.
+///
+/// A file that does not read back is put aside under its own name
+/// (`….unreadable-<unix time>`) and said; it is never written over.
 pub fn with<T>(p: &Path, now: i64, f: impl FnOnce(&mut State) -> T) -> (T, Option<String>) {
-    let lock = p.with_extension("lock");
-    if let Some(d) = p.parent() {
-        let _ = std::fs::create_dir_all(d);
-    }
-    let mut held = false;
-    for _ in 0..100 {
-        match std::fs::OpenOptions::new().write(true).create_new(true).open(&lock) {
-            Ok(_) => {
-                held = true;
-                break;
-            }
-            Err(_) => {
-                // a lock older than 10 s is a dead writer's
-                let stale = std::fs::metadata(&lock).and_then(|m| m.modified()).ok().and_then(|t| t.elapsed().ok()).is_some_and(|e| e > Duration::from_secs(10));
-                if stale {
-                    let _ = std::fs::remove_file(&lock);
-                    continue;
-                }
-                std::thread::sleep(Duration::from_millis(20));
-            }
-        }
-    }
-    let mut st = State::read(p);
-    let out = f(&mut st);
     let mut problem = None;
-    if st.dirty {
+    let lock = locked(p).map_err(|e| problem = Some(format!("notify state {}: not locked, nothing kept: {e}", p.display()))).ok();
+    let mut writes = lock.is_some();
+    let mut st = match State::load(p) {
+        Ok(st) => st,
+        Err(e) => {
+            let mut why = e;
+            if writes {
+                let mut aside = p.as_os_str().to_owned();
+                aside.push(format!(".unreadable-{now}"));
+                match std::fs::rename(p, &aside) {
+                    Ok(()) => why = format!("{why}; kept as {}, begun anew", Path::new(&aside).display()),
+                    Err(e) => {
+                        writes = false;
+                        why = format!("{why}; not put aside ({e}), nothing kept");
+                    }
+                }
+            }
+            eprintln!("notify state {why}");
+            problem = Some(format!("notify state {why}"));
+            State { dir: p.parent().map(Path::to_path_buf), ..Default::default() }
+        }
+    };
+    let out = f(&mut st);
+    if st.dirty && writes {
         st.prune(now);
-        let tmp = p.with_extension("tmp");
-        let w = serde_json::to_vec_pretty(&st).map_err(|e| e.to_string()).and_then(|b| std::fs::write(&tmp, b).map_err(|e| e.to_string())).and_then(|_| std::fs::rename(&tmp, p).map_err(|e| e.to_string()));
-        if let Err(e) = w {
-            problem = Some(format!("notify state {}: {e}", p.display()));
+        if let Err(e) = store(p, &st) {
+            problem = Some(format!("notify state {e}"));
         }
     }
-    if held {
-        let _ = std::fs::remove_file(&lock);
-    }
+    drop(lock);
     (out, problem)
+}
+
+/// Run `f`, which talks to other hosts, on a COPY of the state, without its
+/// lock; what `f` changed is then brought into the state as it is by then.
+pub fn outside<T>(p: &Path, now: i64, f: impl FnOnce(&mut State) -> T) -> (T, Option<String>) {
+    let (before, first) = with(p, now, |st| st.clone());
+    let mut local = before.clone();
+    let out = f(&mut local);
+    let second = with(p, now, |st| st.bring(&before, &local)).1;
+    (out, first.or(second))
 }
 
 #[cfg(test)]
@@ -302,6 +411,83 @@ mod tests {
         let (r, _) = with(&p, 1301, |s| s.throttle("r", "wfen.run:r1", 300, 1301));
         assert!(r.is_ok(), "the window is over");
         assert!(!p.with_extension("lock").exists());
+        // the clock was set back by a day: the key is not held back until it
+        // has caught up
+        let (r, _) = with(&p, 1301, |s| s.throttle("r", "wfen.run:r1", 300, 1301 - 86_400));
+        assert!(r.is_ok());
+    }
+
+    /// Half a file (a full disk, a node that lost power): the open notices in
+    /// it are not written over.
+    #[test]
+    fn a_state_that_does_not_read_is_put_aside_and_said() {
+        let d = tempfile::tempdir().unwrap();
+        let p = d.path().join("s.json");
+        std::fs::write(&p, "{ \"notices\": { \"ops|k\": { \"pol").unwrap();
+        let (_, problem) = with(&p, 1000, |s| s.set_open("pd", "k", Open::default()));
+        let problem = problem.expect("it is said");
+        assert!(problem.contains("does not read back") && problem.contains("s.json.unreadable-1000"), "{problem}");
+        assert!(std::fs::read_to_string(d.path().join("s.json.unreadable-1000")).unwrap().contains("ops|k"));
+        assert!(State::load(&p).unwrap().open_of("pd", "k").is_some(), "the notifier goes on");
+    }
+
+    /// A program that holds the lock for longer than ten seconds of waiting
+    /// is waited for: nobody writes beside it.
+    #[test]
+    fn a_writer_waits_for_the_one_before_it() {
+        let d = tempfile::tempdir().unwrap();
+        let p = d.path().join("s.json");
+        let (started, go) = std::sync::mpsc::channel();
+        let (release, held) = std::sync::mpsc::channel::<()>();
+        std::thread::scope(|s| {
+            let q = p.clone();
+            s.spawn(move || {
+                with(&q, 1, |st| {
+                    st.set_open("a", "k", Open::default());
+                    started.send(()).unwrap();
+                    held.recv().unwrap();
+                })
+            });
+            go.recv().unwrap();
+            // what an old writer took for a dead one's
+            let q = p.clone();
+            let w = s.spawn(move || with(&q, 2, |st| st.set_open("b", "k", Open::default())));
+            std::thread::sleep(std::time::Duration::from_millis(2500));
+            assert!(!w.is_finished(), "it writes beside the holder");
+            release.send(()).unwrap();
+            w.join().unwrap();
+        });
+        assert_eq!(State::load(&p).unwrap().open.len(), 2, "both are kept");
+    }
+
+    /// Another host is asked without the lock, and what was written in the
+    /// meantime stays.
+    #[test]
+    fn what_talks_to_another_host_does_not_write_over_what_came_meanwhile() {
+        let d = tempfile::tempdir().unwrap();
+        let p = d.path().join("s.json");
+        let open = |m: &str| Open { at: 5, members: vec![m.into()], ..Default::default() };
+        with(&p, 1, |s| {
+            s.set_open("pd", "group", open("disk/h1"));
+            s.set_open("pd", "over", open("disk/h9"));
+        });
+        outside(&p, 2, |s| {
+            // another program's event, while this one waits for its answer
+            with(&p, 2, |o| {
+                let mut g = o.open_of("pd", "group").unwrap().clone();
+                g.members.push("disk/h2".into());
+                o.set_open("pd", "group", g);
+                o.set_open("pd", "new", open("disk/h3"));
+            });
+            let mut g = s.open_of("pd", "group").unwrap().clone();
+            g.remote_state = Some("acknowledged".into());
+            s.set_open("pd", "group", g);
+            s.close("pd", "over");
+        });
+        let st = State::load(&p).unwrap();
+        let g = st.open_of("pd", "group").unwrap();
+        assert_eq!((g.members.clone(), g.remote_state.as_deref()), (vec!["disk/h1".to_string(), "disk/h2".into()], Some("acknowledged")));
+        assert!(st.open_of("pd", "new").is_some() && st.open_of("pd", "over").is_none());
     }
 
     // tests: acknowledge notice

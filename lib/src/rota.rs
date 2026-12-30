@@ -291,6 +291,11 @@ pub struct Told {
     /// the person's delayed contact rules told since (their index)
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub followups: Vec<usize>,
+    /// Nobody was reached (every channel failed, the rota names nobody, the
+    /// program died while it sent): the level is told again at every tick
+    /// until somebody is, and the next one still comes at its own time.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub unreached: bool,
 }
 
 /// Who acknowledged, when, through what (`cli`, `event`, `pagerduty:<channel>` …).
@@ -356,91 +361,132 @@ pub struct EscRow {
 
 /// THE ESCALATION TICK: every open notice nobody acknowledged whose next
 /// level is due at `now` is sent to that level (`dry_run`: shown, nothing
-/// sent or kept). The level is claimed under the state's lock before it is
-/// sent, so two ticks never tell a level twice.
+/// sent or kept). One tick at a time has the turn of a notice's key and
+/// claims the level before it sends, so two ticks never tell a level twice.
 pub fn escalate(cfg: &Config, state_path: &std::path::Path, now: DateTime<Utc>, dry_run: bool) -> Vec<EscRow> {
     let t = now.timestamp();
-    let pick = |st: &mut crate::State| -> Vec<(EscRow, Option<crate::Event>)> {
-        let mut out = Vec::new();
-        for (k, n) in st.notices.iter_mut() {
-            let Some(policy) = cfg.escalation.get(&n.policy) else { continue };
-            let Some(level) = n.due(policy, t) else { continue };
-            let mut row = EscRow { policy: n.policy.clone(), dedup_key: n.dedup_key.clone(), level, person: None, channels: Vec::new(), action: if dry_run { "would escalate".into() } else { "escalated".into() }, detail: String::new() };
-            match targets(cfg, &policy.levels[level], now, sev_of(n)) {
-                Ok((who, chans)) => {
-                    row.person = who.clone();
-                    row.channels = chans.clone();
-                    if !dry_run {
-                        n.told.insert(level, Told { at: t, person: who, channels: chans, followups: Vec::new() });
-                    }
-                }
-                Err(e) => {
-                    row.action = "error".into();
-                    row.detail = format!("{k}: {e}");
-                }
-            }
-            let ev = crate::Event::from_json(&n.event, &n.labels).ok();
-            out.push((row, ev));
-        }
-        // THE PERSON'S DELAYED CONTACT RULES: told once their time has passed
-        // since the level reached the person, while nobody acknowledged
-        for n in st.notices.values_mut().filter(|n| n.acked.is_none() && n.open()) {
-            let sev = sev_of(n);
-            let ev = crate::Event::from_json(&n.event, &n.labels).ok();
-            let (policy, key) = (n.policy.clone(), n.dedup_key.clone());
-            for (level, told) in n.told.iter_mut() {
-                let Some(p) = told.person.as_ref().and_then(|w| cfg.person.get(w)) else { continue };
-                for (i, after, chans) in crate::contact::later(p, sev) {
-                    if t < told.at + after || told.followups.contains(&i) {
-                        continue;
-                    }
-                    if !dry_run {
-                        told.followups.push(i);
-                    }
-                    let row = EscRow { policy: policy.clone(), dedup_key: key.clone(), level: *level, person: told.person.clone(), channels: chans, action: if dry_run { "would follow up".into() } else { "followed up".into() }, detail: String::new() };
-                    out.push((row, ev.clone()));
-                }
-            }
-        }
-        if !dry_run && !out.is_empty() {
-            st.dirty = true;
-        }
-        out
-    };
-    let picked = if dry_run { pick(&mut crate::State::read(state_path)) } else { crate::state::with(state_path, t, pick).0 };
+    let seen = crate::State::read(state_path);
     let mut rows = Vec::new();
-    let mut all = Vec::new();
-    let mut recs = Vec::new();
-    for (mut row, ev) in picked {
-        if dry_run || row.action == "error" || row.channels.is_empty() {
-            rows.push(row);
+    for (k, n) in &seen.notices {
+        let picked = pick(cfg, k, &mut n.clone(), now, true);
+        if dry_run || picked.is_empty() {
+            rows.extend(picked.into_iter().map(|p| p.row));
             continue;
         }
-        let Some(ev) = ev else {
-            row.action = "error".into();
-            row.detail = "the kept event does not read back".into();
+        let _turn = crate::state::turn(state_path, &n.dedup_key);
+        // as it stands now that it is this tick's turn: another may have told it
+        let ((picked, before), _) = crate::state::with(state_path, t, |st| {
+            let mut picked = Vec::new();
+            if let Some(n) = st.notices.get_mut(k) {
+                picked = pick(cfg, k, n, now, false);
+                st.dirty |= !picked.is_empty();
+            }
+            (picked, st.clone())
+        });
+        for Picked { mut row, followup } in picked {
+            if row.action == "error" || row.channels.is_empty() {
+                rows.push(row);
+                continue;
+            }
+            let Ok(ev) = crate::Event::from_json(&n.event, &n.labels) else {
+                row.action = "error".into();
+                row.detail = "the kept event does not read back".into();
+                rows.push(row);
+                continue;
+            };
+            let mut local = before.clone();
+            let ev = crate::acklink::stamp(cfg, &ev, row.person.as_deref(), t);
+            let ds = cfg.deliver_with(&ev, &row.channels, &mut local);
+            row.detail = ds.iter().map(|d| if d.ok { format!("{} ok", d.channel) } else { format!("{} FAILED ({})", d.channel, d.detail) }).collect::<Vec<_>>().join(", ");
+            let mut recs = Vec::new();
+            for d in &ds {
+                let mut r = crate::log::Record::of(&ev, d, None, now);
+                r.escalation = Some(row.policy.clone());
+                r.level = Some(row.level);
+                r.person = row.person.clone();
+                recs.push(r);
+            }
+            let reached = ds.iter().any(|d| d.ok);
+            let _ = crate::state::with(state_path, t, |st| {
+                st.bring(&before, &local);
+                st.account(&ds, t);
+                if let Some(told) = st.notices.get_mut(k).and_then(|n| n.told.get_mut(&row.level)) {
+                    match followup {
+                        None => told.unreached = !reached,
+                        // told again at the next tick
+                        Some(i) if !reached => told.followups.retain(|x| *x != i),
+                        Some(_) => {}
+                    }
+                    st.dirty = true;
+                }
+            });
+            if let Err(e) = crate::log::append(&crate::log::dir_of(state_path), &recs) {
+                eprintln!("delivery log: {e}");
+            }
             rows.push(row);
-            continue;
-        };
-        let mut local = crate::State::read(state_path);
-        let ev = crate::acklink::stamp(cfg, &ev, row.person.as_deref(), t);
-        let ds = cfg.deliver_with(&ev, &row.channels, &mut local);
-        row.detail = ds.iter().map(|d| if d.ok { format!("{} ok", d.channel) } else { format!("{} FAILED ({})", d.channel, d.detail) }).collect::<Vec<_>>().join(", ");
-        for d in &ds {
-            let mut r = crate::log::Record::of(&ev, d, None, now);
-            r.escalation = Some(row.policy.clone());
-            r.level = Some(row.level);
-            r.person = row.person.clone();
-            recs.push(r);
         }
-        all.extend(ds);
-        rows.push(row);
-    }
-    if !all.is_empty() {
-        let _ = crate::state::with(state_path, t, |st| st.account(&all, t));
-        let _ = crate::log::append(&crate::log::dir_of(state_path), &recs);
     }
     rows
+}
+
+struct Picked {
+    row: EscRow,
+    /// the person's delayed rule it is, not the level itself
+    followup: Option<usize>,
+}
+
+/// What a notice has to say at `now`: its next level, or the last one again
+/// when it reached nobody, and the person's delayed rules. Each is claimed
+/// in `n`, a level as one that has reached nobody yet.
+fn pick(cfg: &Config, k: &str, n: &mut Notice, now: DateTime<Utc>, dry_run: bool) -> Vec<Picked> {
+    let mut out = Vec::new();
+    if n.acked.is_some() || !n.open() {
+        return out;
+    }
+    let t = now.timestamp();
+    let mut row = EscRow { policy: n.policy.clone(), dedup_key: n.dedup_key.clone(), level: n.level(), person: None, channels: Vec::new(), action: "error".into(), detail: String::new() };
+    match cfg.escalation.get(&n.policy) {
+        None => {
+            row.detail = format!("{k}: no escalation policy `{}` in the configuration (renamed or removed): nobody more is told until it is there, or the notice is acknowledged", n.policy);
+            out.push(Picked { row, followup: None });
+        }
+        Some(policy) => {
+            let next = n.due(policy, t);
+            let again = n.told.iter().next_back().filter(|(_, told)| told.unreached).map(|(l, _)| *l);
+            if let Some(level) = next.or(again).filter(|l| *l < policy.levels.len()) {
+                row.level = level;
+                let mut told = Told { at: n.told.get(&level).map_or(t, |x| x.at), unreached: true, followups: n.told.get(&level).map(|x| x.followups.clone()).unwrap_or_default(), ..Default::default() };
+                match targets(cfg, &policy.levels[level], now, sev_of(n)) {
+                    Ok((who, chans)) => {
+                        row.person = who.clone();
+                        row.channels = chans.clone();
+                        row.action = if dry_run { "would escalate".into() } else if next.is_none() { "told again".into() } else { "escalated".into() };
+                        // nobody is to be told now (quiet hours, delayed rules only)
+                        told.unreached = !chans.is_empty();
+                        (told.person, told.channels) = (who, chans);
+                    }
+                    Err(e) => row.detail = format!("{k}: {e}"),
+                }
+                n.told.insert(level, told);
+                out.push(Picked { row, followup: None });
+            }
+        }
+    }
+    // THE PERSON'S DELAYED CONTACT RULES: told once their time has passed
+    // since the level reached the person, while nobody acknowledged
+    let sev = sev_of(n);
+    for (level, told) in n.told.iter_mut() {
+        let Some(p) = told.person.as_ref().and_then(|w| cfg.person.get(w)) else { continue };
+        for (i, after, chans) in crate::contact::later(p, sev) {
+            if t < told.at + after || told.followups.contains(&i) {
+                continue;
+            }
+            told.followups.push(i);
+            let row = EscRow { policy: n.policy.clone(), dedup_key: n.dedup_key.clone(), level: *level, person: told.person.clone(), channels: chans, action: if dry_run { "would follow up".into() } else { "followed up".into() }, detail: String::new() };
+            out.push(Picked { row, followup: Some(i) });
+        }
+    }
+    out
 }
 
 #[cfg(test)]
@@ -519,7 +565,7 @@ levels = [ { rota = "ops", after = "0m" }, { channels = ["mail-lead"], after = "
         assert_eq!((who.as_deref(), ch), (Some("bob"), vec!["sms-bob".to_string()]));
         let mut n = Notice { policy: "ops".into(), dedup_key: "k".into(), opened: 1000, ..Default::default() };
         assert_eq!(n.due(p, 1000), Some(0));
-        n.told.insert(0, Told { at: 1000, person: Some("bob".into()), channels: vec!["sms-bob".into()], followups: Vec::new() });
+        n.told.insert(0, Told { at: 1000, person: Some("bob".into()), channels: vec!["sms-bob".into()], ..Default::default() });
         assert_eq!(n.due(p, 1000 + 899), None);
         assert_eq!(n.due(p, 1000 + 900), Some(1));
         n.acked = Some(Ack { by: "bob".into(), at: 1100, via: "cli".into(), comment: String::new() });
@@ -559,7 +605,7 @@ levels = [ { after = "5m", rota = "nope" }, { after = "1m", channels = ["none"] 
         let state = d.path().join("state.json");
         let ev = crate::Event::new("moni", "problem.opened", crate::Severity::Critical, "disk full").field("trigger", "disk").field("asset", "h1");
         let mut n = Notice { policy: "ops".into(), dedup_key: ev.dedup_key(), event: ev.to_json(), opened: at("2026-12-15T10:00:00Z").timestamp(), ..Default::default() };
-        n.told.insert(0, Told { at: n.opened, person: None, channels: vec!["lead".into()], followups: Vec::new() });
+        n.told.insert(0, Told { at: n.opened, channels: vec!["lead".into()], ..Default::default() });
         crate::state::with(&state, 0, |st| {
             st.notices.insert(notice_key("ops", &ev.dedup_key()), n);
             st.dirty = true;
@@ -576,5 +622,81 @@ levels = [ { after = "5m", rota = "nope" }, { after = "1m", channels = ["none"] 
         assert!(escalate(&c, &state, at("2026-12-15T10:30:00Z"), false).is_empty(), "the last level was told");
         let log = crate::log::read(&d.path().join("deliveries"), 0).unwrap();
         assert_eq!((log.len(), log[0].level, log[0].escalation.as_deref()), (1, Some(1), Some("ops")));
+    }
+
+    /// A notice under a policy of two levels; `lead` answers as told, `boss`
+    /// always.
+    fn two_levels(lead: Vec<(u16, String)>, dir: &std::path::Path) -> (Config, crate::testkit::Mock, crate::testkit::Mock, std::path::PathBuf, String) {
+        let (m, boss) = (crate::testkit::Mock::start(lead), crate::testkit::Mock::ok());
+        let c = Config::parse(&format!(
+            "[channel.lead]\nkind = \"webhook\"\nurl = \"{}\"\nretries = 0\n[channel.boss]\nkind = \"webhook\"\nurl = \"{}\"\n[escalation.ops]\nlevels = [ {{ channels = [\"lead\"] }}, {{ channels = [\"lead\"], after = \"15m\" }}, {{ channels = [\"boss\"], after = \"30m\" }} ]\n",
+            m.url("/lead"),
+            boss.url("/boss")
+        ))
+        .unwrap();
+        let state = dir.join("state.json");
+        let ev = crate::Event::new("moni", "problem.opened", crate::Severity::Critical, "disk full").field("trigger", "disk").field("asset", "h1");
+        let mut n = Notice { policy: "ops".into(), dedup_key: ev.dedup_key(), event: ev.to_json(), opened: at("2026-12-15T10:00:00Z").timestamp(), ..Default::default() };
+        n.told.insert(0, Told { at: n.opened, channels: vec!["lead".into()], ..Default::default() });
+        let k = notice_key("ops", &ev.dedup_key());
+        crate::state::with(&state, 0, |st| {
+            st.notices.insert(k.clone(), n);
+            st.dirty = true;
+        });
+        (c, m, boss, state, k)
+    }
+
+    // tests: escalate notices
+    #[test]
+    fn a_level_that_reached_nobody_is_told_again_and_the_next_one_still_comes() {
+        let d = tempfile::tempdir().unwrap();
+        let (c, lead, boss, state, k) = two_levels(vec![(400, "down".into()), (400, "down".into()), (200, "ok".into())], d.path());
+        let tick = |m: &str| escalate(&c, &state, at(m), false).into_iter().map(|r| (r.level, r.action)).collect::<Vec<_>>();
+        assert_eq!(tick("2026-12-15T10:15:00Z"), [(1, "escalated".to_string())]);
+        assert!(crate::State::read(&state).notices[&k].told[&1].unreached);
+        assert_eq!(tick("2026-12-15T10:16:00Z"), [(1, "told again".to_string())]);
+        assert_eq!(tick("2026-12-15T10:17:00Z"), [(1, "told again".to_string())]);
+        assert!(tick("2026-12-15T10:18:00Z").is_empty(), "somebody has it now");
+        assert_eq!(lead.requests().len(), 3);
+        assert_eq!(tick("2026-12-15T10:30:00Z"), [(2, "escalated".to_string())]);
+        assert_eq!(boss.requests().len(), 1);
+    }
+
+    // tests: escalate notices
+    #[test]
+    fn a_notice_whose_policy_is_gone_is_said() {
+        let d = tempfile::tempdir().unwrap();
+        let (mut c, _lead, _boss, state, _) = two_levels(vec![(200, "ok".into())], d.path());
+        let p = c.escalation.remove("ops").unwrap();
+        c.escalation.insert("operations".into(), p);
+        let rows = escalate(&c, &state, at("2026-12-15T10:15:00Z"), false);
+        assert_eq!(rows.len(), 1);
+        assert_eq!(rows[0].action, "error");
+        assert!(rows[0].detail.contains("no escalation policy `ops`"), "{}", rows[0].detail);
+    }
+
+    // tests: escalate notices
+    #[test]
+    fn two_ticks_at_once_tell_a_level_once() {
+        let d = tempfile::tempdir().unwrap();
+        let (c, lead, _boss, state, _) = two_levels(vec![(200, "ok".into())], d.path());
+        std::thread::scope(|s| {
+            for _ in 0..6 {
+                s.spawn(|| escalate(&c, &state, at("2026-12-15T10:15:00Z"), false));
+            }
+        });
+        assert_eq!(lead.requests().len(), 1);
+    }
+
+    // tests: escalate notices
+    #[test]
+    fn a_level_that_opens_an_incident_keeps_it_to_be_closed() {
+        let d = tempfile::tempdir().unwrap();
+        let (mut c, _lead, _boss, state, _) = two_levels(vec![(200, "ok".into())], d.path());
+        let pd = crate::testkit::Mock::ok();
+        let more = Config::parse(&format!("[channel.lead]\nkind = \"pagerduty\"\nrouting_key = \"env:PATH\"\nurl = \"{}\"\n", pd.url("/pd"))).unwrap();
+        c.channel.insert("lead".into(), more.channel["lead"].clone());
+        assert_eq!(escalate(&c, &state, at("2026-12-15T10:15:00Z"), false)[0].detail, "lead ok");
+        assert!(crate::State::read(&state).open_of("lead", "moni.problem:disk/h1").is_some());
     }
 }

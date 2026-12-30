@@ -27,7 +27,7 @@ pub(crate) fn twilio(t: &Twilio, ev: &Event) -> Result<String, String> {
     let sid = resolve(&t.account_sid)?;
     let url = join(t.url.as_deref().unwrap_or(TWILIO_URL), &format!("2010-04-01/Accounts/{}/Messages.json", pct(&sid)));
     let body = sms_text(ev);
-    let mut said = Vec::new();
+    let (mut said, mut refused) = (Vec::new(), Vec::new());
     for to in &t.to {
         let mut pairs = vec![("To", to.as_str()), ("Body", body.as_str())];
         match (&t.messaging_service_sid, &t.from) {
@@ -35,11 +35,28 @@ pub(crate) fn twilio(t: &Twilio, ev: &Event) -> Result<String, String> {
             (None, Some(f)) => pairs.push(("From", f.as_str())),
             (None, None) => return Err("twilio: `from` or `messaging_service_sid` is missing".into()),
         }
-        let a = Req::form(&url, &pairs).limits(timeout(t.timeout_secs), t.retries).basic(&sid, &token).send().map_err(|e| format!("{to}: {e}"))?;
+        let a = Req::form(&url, &pairs).limits(timeout(t.timeout_secs), t.retries).basic(&sid, &token).send();
+        let a = match a {
+            Ok(a) => a,
+            Err(e) => {
+                refused.push(format!("{to}: {e}"));
+                continue;
+            }
+        };
         let v: Value = serde_json::from_str(&a.body).unwrap_or_default();
         said.push(format!("{to} {}", v["sid"].as_str().unwrap_or(&format!("http {}", a.status))));
     }
-    Ok(said.join(", "))
+    all_of(said, refused)
+}
+
+/// One number that is refused does not stop the others; it is said. Nobody
+/// reached is the error.
+fn all_of(said: Vec<String>, refused: Vec<String>) -> Result<String, String> {
+    match (said.is_empty(), refused.is_empty()) {
+        (true, false) => Err(refused.join("; ")),
+        (_, true) => Ok(said.join(", ")),
+        _ => Ok(format!("{}; REFUSED for {} of {}: {}", said.join(", "), refused.len(), said.len() + refused.len(), refused.join("; "))),
+    }
 }
 
 // ── AWS SNS ────────────────────────────────────────────────────────────
@@ -69,7 +86,7 @@ pub(crate) fn sns(s: &Sns, ev: &Event) -> Result<String, String> {
         Some(t) => vec![("TopicArn", t.clone())],
         None => s.phone_numbers.iter().map(|p| ("PhoneNumber", p.clone())).collect(),
     };
-    let mut said = Vec::new();
+    let (mut said, mut refused) = (Vec::new(), Vec::new());
     for (what, target) in targets {
         let mut pairs: Vec<(&str, String)> = vec![("Action", "Publish".into()), ("Version", "2010-03-31".into()), (what, target.clone())];
         if what == "TopicArn" {
@@ -102,11 +119,17 @@ pub(crate) fn sns(s: &Sns, ev: &Event) -> Result<String, String> {
         if let Some(t) = &session {
             r = r.header("X-Amz-Security-Token", t);
         }
-        let a = r.send().map_err(|e| format!("{target}: {e}"))?;
+        let a = match r.send() {
+            Ok(a) => a,
+            Err(e) => {
+                refused.push(format!("{target}: {e}"));
+                continue;
+            }
+        };
         let id = a.body.split("<MessageId>").nth(1).and_then(|x| x.split("</MessageId>").next()).unwrap_or_default().to_string();
         said.push(format!("{target} {}", if id.is_empty() { format!("http {}", a.status) } else { id }));
     }
-    Ok(said.join(", "))
+    all_of(said, refused)
 }
 
 // ── ntfy ───────────────────────────────────────────────────────────────
@@ -187,6 +210,16 @@ mod tests {
 
     fn ev() -> Event {
         Event::new("moni", "problem.opened", Severity::Critical, "disk full on h1").field("trigger", "disk").field("asset", "h1")
+    }
+
+    #[test]
+    fn a_wrong_number_does_not_stop_the_message_to_the_others() {
+        let m = Mock::start(vec![(400, "{\"message\":\"not a mobile number\"}".into()), (201, "{\"sid\":\"SM2\"}".into())]);
+        std::env::set_var("AO_NOTIFY_TEST_TW2", "tw-token");
+        let t = Twilio { account_sid: "AC1".into(), auth_token: "env:AO_NOTIFY_TEST_TW2".into(), from: Some("+491".into()), messaging_service_sid: None, to: vec!["+492".into(), "+493".into()], url: Some(m.base()), timeout_secs: Some(5), retries: Some(0) };
+        let said = send(&Channel::Twilio(t), &ev()).unwrap();
+        assert!(said.contains("+493 SM2") && said.contains("REFUSED for 1 of 2: +492: http 400"), "{said}");
+        assert_eq!(m.requests().len(), 2);
     }
 
     #[test]

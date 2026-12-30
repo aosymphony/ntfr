@@ -67,6 +67,9 @@ pub struct Digest {
     /// state's `mailed`
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub cause: Option<String>,
+    /// what the other channels got already, for the ones that failed
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub left: bool,
 }
 
 /// What was mailed of one cause: when last, and whether its end is still owed.
@@ -91,7 +94,8 @@ pub fn mail_now(st: &mut State, label: &str, r: &Route, mail: &[String], ev: &Ev
     if let Some(min) = r.mail_min_severity.filter(|m| !resolve && ev.severity < *m) {
         return Err(format!("no mail below {}", min.word()));
     }
-    let due = before.as_ref().map_or(now_s, |m| m.at + r.mail_secs().unwrap_or(0));
+    // a mail in the future: the clock was set back
+    let due = before.as_ref().filter(|m| m.at <= now_s).map_or(now_s, |m| m.at + r.mail_secs().unwrap_or(0));
     st.dirty = true;
     if due <= now_s {
         st.mailed.insert(cause, Mailed { at: now_s, open: !resolve });
@@ -134,7 +138,7 @@ pub fn gather(st: &mut State, label: &str, r: &Route, channels: &[String], ev: &
     let w = window_secs(r).unwrap_or(60);
     let group: Vec<(String, String)> = r.group_by.iter().map(|f| (f.clone(), ev.fields.get(f).cloned().unwrap_or_default())).collect();
     let key = if group.is_empty() { label.to_string() } else { format!("{label}|{}", group.iter().map(|(k, v)| format!("{k}={v}")).collect::<Vec<_>>().join(",")) };
-    let d = st.digests.entry(key.clone()).or_insert_with(|| Digest { route: label.into(), group, channels: channels.to_vec(), template: r.template.clone(), first: now.timestamp(), due: now.timestamp() + w, items: Vec::new(), cause: None });
+    let d = st.digests.entry(key.clone()).or_insert_with(|| Digest { route: label.into(), group, channels: channels.to_vec(), template: r.template.clone(), first: now.timestamp(), due: now.timestamp() + w, items: Vec::new(), ..Default::default() });
     for c in channels {
         if !d.channels.contains(c) {
             d.channels.push(c.clone());
@@ -170,7 +174,9 @@ impl Digest {
         for (k, v) in &self.group {
             ev = ev.field(k, v);
         }
-        ev.dedup(&format!("ntfr.digest:{}:{}", self.route, self.first))
+        // two groups that began in one second are two matters
+        let group: String = self.group.iter().map(|(k, v)| format!(":{k}={v}")).collect();
+        ev.dedup(&format!("ntfr.digest:{}{group}:{}", self.route, self.first))
     }
 }
 
@@ -185,42 +191,83 @@ pub struct Sent {
     pub detail: String,
 }
 
+/// Between a digest's key and the channels it is still missing in.
+const LEFT: &str = "|left:";
+
 /// Send every digest whose window is over; a dry run only says which are due.
-/// A digest whose every delivery failed is kept and tried again.
+/// What was sent leaves the digest, what came in while it was sent stays for
+/// the next one; the channels whose delivery failed keep theirs and are tried
+/// again. One run at a time has the turn of a digest.
 pub fn deliver_due(cfg: &Config, st_path: &std::path::Path, now: DateTime<Utc>, dry_run: bool) -> Vec<Sent> {
-    let st = State::read(st_path);
-    let due: Vec<(String, Digest)> = st.digests.iter().filter(|(_, d)| d.due <= now.timestamp()).map(|(k, d)| (k.clone(), d.clone())).collect();
+    let now_s = now.timestamp();
+    // a window that began in the future: the clock was set back
+    let is_due = |d: &Digest| d.due <= now_s || d.first > now_s;
+    let seen = State::read(st_path);
     let mut out = Vec::new();
-    let mut done = Vec::new();
-    for (k, d) in due {
-        let ev = d.event();
+    for (k, d) in seen.digests.iter().filter(|(_, d)| is_due(d)) {
         if dry_run {
-            out.push(Sent { key: k, route: d.route.clone(), events: d.items.len(), channels: d.channels.clone(), ok: true, detail: format!("due: {}", ev.title) });
+            out.push(Sent { key: k.clone(), route: d.route.clone(), events: d.items.len(), channels: d.channels.clone(), ok: true, detail: format!("due: {}", d.event().title) });
             continue;
         }
-        let mut local = st.clone();
-        let ds: Vec<Delivery> = cfg.deliver_templated(&ev, &d.channels, &mut local, d.template.as_deref());
-        let ok = !ds.is_empty() && ds.iter().any(|x| x.ok);
-        let detail = ds.iter().map(|x| format!("{} {}", x.channel, if x.ok { "ok".to_string() } else { format!("FAILED {}", x.detail) })).collect::<Vec<_>>().join("; ");
-        let recs: Vec<crate::log::Record> = ds.iter().map(|x| crate::log::Record::of(&ev, x, Some(&d.route), now)).collect();
-        let _ = crate::log::append(&crate::log::dir_of(st_path), &recs);
-        if ok {
-            done.push(k.clone());
-        }
-        out.push(Sent { key: k, route: d.route.clone(), events: d.items.len(), channels: d.channels.clone(), ok, detail });
-    }
-    if !done.is_empty() {
-        crate::state::with(st_path, now.timestamp(), |st| {
-            for k in &done {
-                // this was the cause's mail of the hour
-                if let Some(m) = st.digests.remove(k).and_then(|d| d.cause).and_then(|c| st.mailed.get_mut(&c)) {
-                    m.at = now.timestamp();
-                }
+        let _turn = crate::state::turn(st_path, k);
+        // as it stands now that it is this run's turn: another may have sent it
+        let (before, _) = crate::state::with(st_path, now_s, |st| st.clone());
+        let Some(d) = before.digests.get(k).filter(|d| is_due(d)) else { continue };
+        let ev = d.event();
+        let mut local = before.clone();
+        // a person's channel (`mail to anna`) gets its address now
+        let mut of = crate::routes::Dispatch::default();
+        let mut direct = d.channels.clone();
+        let (cfg, addresses) = crate::routes::Effective::with_layers(cfg, Vec::new(), st_path.to_path_buf()).with_people(&mut direct, &mut of);
+        let mut ds: Vec<Delivery> = of.deliveries;
+        ds.extend(cfg.deliver_templated(&ev, &direct, &mut local, d.template.as_deref()));
+        for x in &mut ds {
+            if let Some((account, a)) = addresses.get(&x.channel) {
+                x.detail = crate::routes::hide(&x.detail, a, account);
             }
-            st.dirty = true;
+        }
+        let failed: Vec<String> = ds.iter().filter(|x| !x.ok).map(|x| x.channel.clone()).collect();
+        let detail = ds.iter().map(|x| format!("{} {}", x.channel, if x.ok { "ok".to_string() } else { format!("FAILED {}", x.detail) })).chain(of.problems).collect::<Vec<_>>().join("; ");
+        let recs: Vec<crate::log::Record> = ds.iter().map(|x| crate::log::Record::of(&ev, x, Some(&d.route), now)).collect();
+        if let Err(e) = crate::log::append(&crate::log::dir_of(st_path), &recs) {
+            eprintln!("delivery log: {e}");
+        }
+        crate::state::with(st_path, now_s, |st| {
+            st.bring(&before, &local);
+            settle(st, k, d, &failed, now_s);
         });
+        out.push(Sent { key: k.clone(), route: d.route.clone(), events: d.items.len(), channels: d.channels.clone(), ok: failed.is_empty(), detail });
     }
     out
+}
+
+/// What the state keeps after the digest `sent` went out under `k` and
+/// `failed` did not take it.
+fn settle(st: &mut State, k: &str, sent: &Digest, failed: &[String], now: i64) {
+    let all_failed = !failed.is_empty() && sent.channels.iter().all(|c| failed.contains(c));
+    if all_failed {
+        return;
+    }
+    st.dirty = true;
+    if let Some(mut d) = st.digests.remove(k) {
+        let n = sent.items.len().min(d.items.len());
+        d.items.drain(..n);
+        if !d.items.is_empty() {
+            // gathered while it was sent: the next window
+            d.due = now + (sent.due - sent.first).max(0);
+            d.first = now;
+            st.digests.insert(k.to_string(), d);
+        }
+    }
+    if !failed.is_empty() {
+        let base = k.split_once(LEFT).map_or(k, |(b, _)| b);
+        let d = st.digests.entry(format!("{base}{LEFT}{}", failed.join(","))).or_insert_with(|| Digest { channels: failed.to_vec(), items: Vec::new(), left: true, ..sent.clone() });
+        d.items.extend(sent.items.iter().cloned());
+    }
+    // this was the cause's mail of the hour
+    if let Some(m) = sent.cause.as_ref().filter(|_| !sent.left).and_then(|c| st.mailed.get_mut(c)) {
+        m.at = now;
+    }
 }
 
 #[cfg(test)]
@@ -300,5 +347,69 @@ mod tests {
         assert!(try_at("fourth", 90).unwrap_err().contains("due 2026-12-23T12:01:00Z"), "the mail of 11:01 counts");
         assert!(try_at("fifth", 125).is_ok());
         assert!(route("mail_every = \"soon\"").mail_secs().unwrap_err().contains("mail_every `soon`"));
+    }
+
+    /// Two channels, one takes nothing; an event comes in while the digest is
+    /// being sent; two runs at once.
+    #[test]
+    fn a_digest_loses_nothing_and_tells_nobody_twice() {
+        let d = tempfile::tempdir().unwrap();
+        let st_path = d.path().join("state.json");
+        let now = DateTime::parse_from_rfc3339("2026-12-23T10:00:00Z").unwrap().with_timezone(&Utc);
+        let r = route("digest = \"5m\"");
+        let ev = |t: &str| Event::new("wfen", "run.failed", Severity::Error, t);
+        let gather_one = |t: &str| {
+            crate::state::with(&st_path, now.timestamp(), |st| gather(st, "night", &r, &["a".into(), "b".into()], &ev(t), now));
+        };
+        gather_one("r1 failed");
+        // `a` answers only after another event was gathered
+        let l = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let addr = l.local_addr().unwrap();
+        let (asked, go) = std::sync::mpsc::channel::<()>();
+        let (answer, wait) = std::sync::mpsc::channel::<()>();
+        std::thread::spawn(move || {
+            use std::io::{Read, Write};
+            for mut s in l.incoming().flatten() {
+                let _ = s.read(&mut [0u8; 8192]);
+                let _ = asked.send(());
+                let _ = wait.recv();
+                let _ = s.write_all(b"HTTP/1.1 200 OK\r\nContent-Length: 0\r\nConnection: close\r\n\r\n");
+            }
+        });
+        let cfg = |b: &str| Config::parse(&format!("[channel.a]\nkind = \"webhook\"\nurl = \"http://{addr}/a\"\nretries = 0\n[channel.b]\nkind = \"webhook\"\nurl = \"{b}\"\nretries = 0\n")).unwrap();
+        let dead = cfg("http://127.0.0.1:1/b");
+        let later = now + chrono::Duration::minutes(5);
+        std::thread::scope(|s| {
+            let one = s.spawn(|| deliver_due(&dead, &st_path, later, false));
+            go.recv().unwrap();
+            gather_one("r2 failed");
+            // a second run while the first one sends
+            let two = s.spawn(|| deliver_due(&dead, &st_path, later, false));
+            answer.send(()).unwrap();
+            let sent = one.join().unwrap();
+            assert_eq!((sent.len(), sent[0].events, sent[0].ok), (1, 1, false), "b has not got it");
+            let again = two.join().unwrap();
+            assert!(again.iter().all(|s| !s.channels.contains(&"a".to_string())), "a got it already: {again:?}");
+        });
+        let st = State::read(&st_path);
+        let left: Vec<(&str, Vec<&str>)> = st.digests.iter().map(|(k, d)| (k.as_str(), d.items.iter().map(|i| i.title.as_str()).collect())).collect();
+        assert_eq!(left, [("night", vec!["r2 failed"]), ("night|left:b", vec!["r1 failed"])]);
+        // b is back: what it missed, and only there
+        let b = crate::testkit::Mock::ok();
+        let sent = deliver_due(&cfg(&b.url("/b")), &st_path, later, false);
+        assert_eq!(sent.iter().map(|s| (s.channels.clone(), s.ok)).collect::<Vec<_>>(), [(vec!["b".to_string()], true)]);
+        assert_eq!(State::read(&st_path).digests.keys().collect::<Vec<_>>(), ["night"]);
+    }
+
+    #[test]
+    fn two_groups_of_one_second_are_two_matters() {
+        let now = DateTime::parse_from_rfc3339("2026-12-23T10:00:00Z").unwrap().with_timezone(&Utc);
+        let mut st = State::default();
+        let r = route("group_by = [\"asset\"]");
+        for a in ["h1", "h2"] {
+            gather(&mut st, "by", &r, &["a".into()], &Event::new("wfen", "run.failed", Severity::Error, "x").field("asset", a), now);
+        }
+        let keys: std::collections::BTreeSet<String> = st.digests.values().map(|d| d.event().dedup_key()).collect();
+        assert_eq!(keys.len(), 2, "{keys:?}");
     }
 }

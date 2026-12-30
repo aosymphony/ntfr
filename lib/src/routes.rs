@@ -158,6 +158,11 @@ pub struct Route {
     /// is over ([`crate::digest`])
     #[serde(default)]
     pub mail_every: Option<String>,
+    /// what a silence, a maintenance window, an inhibiting alert or the
+    /// route's hours held back is told when that is over and nobody said it
+    /// ended ([`crate::later`])
+    #[serde(default)]
+    pub later: bool,
     /// THE RUNBOOK of what this route tells about: an http(s) link every
     /// notification of the route carries as its field `runbook` (a mail's
     /// and a chat line's body, a template's `fields.runbook`). `{name}` in
@@ -779,6 +784,8 @@ pub struct Effective<'c> {
     pub problems: Vec<String>,
     /// the state file (throttles, open alerts)
     pub state_path: PathBuf,
+    /// this route alone, judged by the time it is now ([`crate::later`])
+    pub only: Option<String>,
 }
 
 /// What one route did with one event.
@@ -797,6 +804,24 @@ pub struct Decision {
     pub escalation: Option<String>,
     pub person: Option<String>,
     pub escalated: Vec<String>,
+    /// a trigger that begins the escalation, though its level 0 may reach
+    /// nobody: `Some(true)` = nobody is to be told at once (quiet hours,
+    /// delayed rules), the level is not told again
+    pub begins: Option<bool>,
+    /// a silence, a window, an inhibition or the route's hours hold it back
+    pub held: bool,
+    /// what the decision took in the state for its message: given back when
+    /// nothing of it arrives
+    pub taken: Vec<Taken>,
+}
+
+/// What a decision took in the state, and what stood there before.
+#[derive(Debug, Clone, PartialEq)]
+pub enum Taken {
+    /// the throttle's window (`State::sent`)
+    Throttle { key: String, before: Option<i64> },
+    /// the cause's mail of its window (`State::mailed`), sent to these
+    Mail { key: String, before: Option<crate::digest::Mailed>, to: Vec<String> },
 }
 
 /// The outcome of a dispatch.
@@ -826,7 +851,7 @@ impl<'c> Effective<'c> {
     /// layer is left out — the defaults still deliver.
     pub fn load(cfg: &'c Config, family: &str, product: Option<&str>) -> Result<Self, String> {
         let central = cfg.path.clone().unwrap_or_else(crate::config_path);
-        let mut e = Effective { cfg, layers: vec![Layer { family: "ao".into(), role: "ao", path: cfg.path.clone(), routes: defaults_layer(&cfg.route) }], problems: Vec::new(), state_path: state::path() };
+        let mut e = Effective { cfg, layers: vec![Layer { family: "ao".into(), role: "ao", path: cfg.path.clone(), routes: defaults_layer(&cfg.route) }], problems: Vec::new(), state_path: state::path(), only: None };
         let add = |fam: &str, role: &'static str, e: &mut Effective| {
             let p = family_routes_path(&central, fam);
             match FamilyRoutes::read(&p, &central.display().to_string()) {
@@ -853,7 +878,7 @@ impl<'c> Effective<'c> {
 
     /// An `Effective` over the given layers (tests, a candidate file).
     pub fn with_layers(cfg: &'c Config, layers: Vec<Layer>, state_path: PathBuf) -> Self {
-        Effective { cfg, layers, problems: Vec::new(), state_path }
+        Effective { cfg, layers, problems: Vec::new(), state_path, only: None }
     }
 
     /// Every route of every layer, with how it stands.
@@ -888,15 +913,16 @@ impl<'c> Effective<'c> {
         let routes = self.routes();
         // a message with an id is judged by when it happened: one that had to
         // wait for the notifier still reaches the route of its hour
-        let happened = ev.id.as_ref().and_then(|_| DateTime::parse_from_rfc3339(&ev.at).ok()).map_or(now, |t| t.with_timezone(&Utc));
+        let happened = ev.id.as_ref().filter(|_| self.only.is_none()).and_then(|_| DateTime::parse_from_rfc3339(&ev.at).ok()).map_or(now, |t| t.with_timezone(&Utc));
         let matching: Vec<&EffectiveRoute> = routes.iter().filter(|r| r.status.active() && r.route.matches(ev)).collect();
+        let only = |r: &&&EffectiveRoute| self.only.as_ref().is_none_or(|o| *o == r.label());
         let top = matching.iter().filter(|r| r.status != Status::Forced).map(|r| r.rank).max();
         let resolve = ev.action == Action::Resolve;
         // SILENCES, MAINTENANCE WINDOWS, INHIBITION: before any route sends
         let held = crate::silence::held_back(self.cfg, st, ev, happened);
         let mut out = Vec::new();
-        for r in matching {
-            let mut d = Decision { route: r.label(), file: r.path.clone(), verdict: "sent".into(), channels: r.route.channels_in(self.cfg), fallback: r.route.fallback.clone(), escalation: r.route.escalation.clone(), person: None, escalated: Vec::new() };
+        for r in matching.iter().filter(only) {
+            let mut d = Decision { route: r.label(), file: r.path.clone(), verdict: "sent".into(), channels: r.route.channels_in(self.cfg), fallback: r.route.fallback.clone(), escalation: r.route.escalation.clone(), person: None, escalated: Vec::new(), begins: None, held: false, taken: Vec::new() };
             // THE ESCALATION'S TARGETS: level 0's person on duty now; a
             // resolution goes to every level its notice told
             if let Some(p) = &r.route.escalation {
@@ -904,8 +930,17 @@ impl<'c> Effective<'c> {
                     st.notices.get(&crate::rota::notice_key(p, &ev.dedup_key())).map(|n| (None, n.told_channels()))
                 } else {
                     match self.cfg.escalation.get(p).and_then(|pol| pol.levels.first()).map(|l| crate::rota::targets(self.cfg, l, now, ev.severity)) {
-                        Some(Ok(t)) => Some(t),
+                        Some(Ok(t)) => {
+                            d.begins = Some(t.1.is_empty());
+                            if t.1.is_empty() && d.channels.is_empty() {
+                                d.verdict = "its level 0 tells nobody now, the next one follows".into();
+                            }
+                            Some(t)
+                        }
                         Some(Err(e)) => {
+                            // nobody at level 0 is no reason to tell nobody
+                            // at the next
+                            d.begins = Some(false);
                             d.verdict = format!("escalation {p}: {e}");
                             None
                         }
@@ -922,21 +957,21 @@ impl<'c> Effective<'c> {
                     }
                 }
             }
-            if d.channels.is_empty() && d.escalation.is_some() {
+            if d.channels.is_empty() && d.escalation.is_some() && d.begins.is_none() {
                 if d.verdict == "sent" {
                     d.verdict = "no notice to resolve".into();
                 }
                 out.push(d);
                 continue;
             }
-            if d.channels.is_empty() {
+            if d.channels.is_empty() && d.begins.is_none() {
                 d.verdict = format!("no channel of kind {}", r.route.channel_kinds.join(" | "));
                 out.push(d);
                 continue;
             }
             if r.status != Status::Forced && Some(r.rank) != top {
                 d.verdict = format!("shadowed by {}", self.layers[top.unwrap_or(0)].family);
-                d.channels.clear();
+                d.nothing();
                 out.push(d);
                 continue;
             }
@@ -947,25 +982,35 @@ impl<'c> Effective<'c> {
                 match inside {
                     Ok(i) if i != want => {
                         d.verdict = format!("outside its window ({} by calendar {name})", if i { "in hours" } else { "out of hours" });
-                        d.channels.clear();
+                        d.nothing();
+                        d.held = true;
                     }
                     Ok(_) => {}
                     Err(e) => {
                         d.verdict = format!("window: {e}");
-                        d.channels.clear();
+                        d.nothing();
                     }
                 }
             }
-            if let Some(h) = held.as_ref().filter(|_| !d.channels.is_empty()) {
+            if let Some(h) = held.as_ref().filter(|_| d.acts()) {
                 d.verdict = h.clone();
-                d.channels.clear();
+                d.nothing();
+                d.held = true;
+            }
+            if d.held && r.route.later && ev.action == Action::Trigger {
+                st.keep_for_later(&d.route, ev, &d.verdict, now.timestamp());
+                d.verdict.push_str(", told later if it is still open then");
             }
             self.address(&r.route, ev, &mut d);
-            if !resolve && apply_throttle && !d.channels.is_empty() {
+            if !resolve && apply_throttle && d.acts() {
                 if let Ok(Some(w)) = r.route.throttle_secs() {
-                    if let Err(left) = st.throttle(&r.label(), &r.route.throttle_key_of(ev), w, now.timestamp()) {
+                    let key = r.route.throttle_key_of(ev);
+                    let before = st.sent.get(&format!("{}|{key}", r.label())).copied();
+                    if let Err(left) = st.throttle(&r.label(), &key, w, now.timestamp()) {
                         d.verdict = format!("throttled ({left} s to go)");
-                        d.channels.clear();
+                        d.nothing();
+                    } else {
+                        d.taken.push(Taken::Throttle { key: format!("{}|{key}", r.label()), before });
                     }
                 }
             }
@@ -974,8 +1019,18 @@ impl<'c> Effective<'c> {
             }
             // A DIGEST, A GROUP: gathered now, sent by `deliver digests`
             if crate::digest::gathers(&r.route) && !d.channels.is_empty() {
-                d.verdict = crate::digest::gather(st, &r.label(), &r.route, &d.channels, ev, now);
-                d.channels.clear();
+                // a route that mails people gathers for each of them apart
+                let (people, rest): (Vec<String>, Vec<String>) = std::mem::take(&mut d.channels).into_iter().partition(|c| self.person_of(c).is_some());
+                if !rest.is_empty() {
+                    d.verdict = crate::digest::gather(st, &r.label(), &r.route, &rest, ev, now);
+                }
+                for p in &people {
+                    let said = crate::digest::gather(st, &format!("{}|{p}", r.label()), &r.route, std::slice::from_ref(p), ev, now);
+                    if rest.is_empty() {
+                        d.verdict = said;
+                    }
+                }
+                d.taken.clear();
             }
             out.push(d);
         }
@@ -993,8 +1048,10 @@ impl<'c> Effective<'c> {
         if mail.is_empty() {
             return;
         }
+        let key = format!("{label}|{}", ev.dedup_key());
+        let before = st.mailed.get(&key).cloned();
         let why = match crate::digest::mail_now(st, label, r, &mail, ev, now) {
-            Ok(()) => return,
+            Ok(()) => return d.taken.push(Taken::Mail { key, before, to: mail }),
             Err(why) => why,
         };
         d.verdict = if rest.is_empty() { why } else { format!("{}, {why}", d.verdict) };
@@ -1026,7 +1083,7 @@ impl<'c> Effective<'c> {
     /// its address from the account plane; what cannot be sent to leaves
     /// `names`: a person without an address for good (a problem, said), one
     /// the account plane could not be asked about as a failed delivery.
-    fn with_people(&self, names: &mut Vec<String>, out: &mut Dispatch) -> (Config, BTreeMap<String, (String, String)>) {
+    pub(crate) fn with_people(&self, names: &mut Vec<String>, out: &mut Dispatch) -> (Config, BTreeMap<String, (String, String)>) {
         let mut cfg = self.cfg.clone();
         let mut addresses = BTreeMap::new();
         names.retain(|n| {
@@ -1088,9 +1145,13 @@ impl<'c> Effective<'c> {
         let needs_state = acked
             || ev.id.is_some()
             || !self.cfg.inhibit.is_empty()
+            || !self.cfg.escalation.is_empty()
             || routes.iter().any(|r| r.route.holds_mail() && r.route.matches(ev))
-            || routes.iter().any(|r| r.route.throttle.is_some() || r.route.escalation.is_some() || crate::digest::gathers(&r.route))
+            || routes.iter().any(|r| r.route.later || r.route.throttle.is_some() || r.route.escalation.is_some() || crate::digest::gathers(&r.route))
             || self.cfg.channel.values().any(|c| c.stateful());
+        // one program at a time for a cause: a second one with the same
+        // message waits and sees what the first one sent
+        let _turn = needs_state.then(|| state::turn(&self.state_path, &ev.dedup_key()));
         // phase 1, under the lock: the decisions (and the throttles they
         // take), the notices they open or resolve, an acknowledgement
         let (decisions, snapshot) = if needs_state {
@@ -1107,6 +1168,9 @@ impl<'c> Effective<'c> {
                     st.dirty = true;
                 }
                 notices_of(ev, &d, st, now);
+                if acked || ev.action == Action::Resolve {
+                    st.forget_later(&ev.dedup_key());
+                }
                 // the open alerts inhibition reads
                 if !self.cfg.inhibit.is_empty() {
                     crate::silence::track(st, ev, now.timestamp());
@@ -1201,23 +1265,26 @@ impl<'c> Effective<'c> {
             let stood_in = out.fallback_for.iter().filter(|(c, _)| ok.contains(&c.as_str())).map(|(_, f)| f.clone());
             ok.iter().map(|c| c.to_string()).chain(stood_in).chain(out.nobody.iter().cloned()).collect()
         };
-        let opened_changed = needs_state && local.dirty;
-        let before = snapshot.open;
-        let after = local.open;
         let (_, p) = state::with(&self.state_path, now.timestamp(), |st| {
-            if opened_changed {
-                for (k, o) in &after {
-                    if before.get(k) != Some(o) {
-                        st.open.insert(k.clone(), o.clone());
+            if needs_state {
+                st.bring(&snapshot, &local);
+            }
+            st.account(&deliveries, now.timestamp());
+            for d in &out.decisions {
+                // level 0 has reached somebody
+                if d.escalated.iter().any(|c| arrived.contains(c)) && ev.action == Action::Trigger {
+                    let key = d.escalation.as_ref().map(|p| crate::rota::notice_key(p, &ev.dedup_key())).unwrap_or_default();
+                    if let Some(t) = st.notices.get_mut(&key).filter(|n| n.open()).and_then(|n| n.told.get_mut(&0)).filter(|t| t.unreached) {
+                        t.unreached = false;
                         st.dirty = true;
                     }
                 }
-                for k in before.keys().filter(|k| !after.contains_key(*k)) {
-                    st.open.remove(k);
-                    st.dirty = true;
+                // nothing arrived: the next report of the cause is not held
+                // back. (A message with an id is brought again by its sender.)
+                if ev.id.is_none() {
+                    give_back(st, d, &arrived, now.timestamp());
                 }
             }
-            st.account(&deliveries, now.timestamp());
             if let Some(m) = ev.id.as_ref().and_then(|i| st.messages.get_mut(i)) {
                 for l in &mut m.left {
                     l.channels.retain(|c| !arrived.contains(c));
@@ -1236,8 +1303,44 @@ impl<'c> Effective<'c> {
     }
 }
 
+/// What a decision of which nothing arrived had taken: back as it was.
+fn give_back(st: &mut State, d: &Decision, arrived: &[String], now: i64) {
+    let none = |to: &[String]| !to.iter().any(|c| arrived.contains(c));
+    for t in &d.taken {
+        match t {
+            Taken::Throttle { key, before } if none(&d.channels) && st.sent.get(key) == Some(&now) => {
+                match before {
+                    Some(b) => st.sent.insert(key.clone(), *b),
+                    None => st.sent.remove(key),
+                };
+                st.dirty = true;
+            }
+            Taken::Mail { key, before, to } if none(to) && st.mailed.get(key).is_some_and(|m| m.at == now) => {
+                match before {
+                    Some(b) => st.mailed.insert(key.clone(), b.clone()),
+                    None => st.mailed.remove(key),
+                };
+                st.dirty = true;
+            }
+            _ => {}
+        }
+    }
+}
+
+impl Decision {
+    /// Does it send, or begin an escalation?
+    fn acts(&self) -> bool {
+        !self.channels.is_empty() || self.begins.is_some()
+    }
+    /// It does neither.
+    fn nothing(&mut self) {
+        self.channels.clear();
+        self.begins = None;
+    }
+}
+
 /// `text` without the address `a` (any case): the account instead.
-fn hide(text: &str, a: &str, account: &str) -> String {
+pub(crate) fn hide(text: &str, a: &str, account: &str) -> String {
     let (low, a) = (text.to_ascii_lowercase(), a.to_ascii_lowercase());
     let mut out = String::new();
     let mut at = 0;
@@ -1250,27 +1353,26 @@ fn hide(text: &str, a: &str, account: &str) -> String {
     out
 }
 
-/// The notices a dispatch opens (a trigger through a route with an
-/// escalation policy: level 0 told) or resolves.
+/// The notices a dispatch opens (a trigger that begins an escalation; its
+/// level 0 has reached nobody until a delivery says so) or resolves: every
+/// notice of the cause, whatever its route is called by now.
 fn notices_of(ev: &Event, ds: &[Decision], st: &mut State, now: DateTime<Utc>) {
-    for d in ds.iter().filter(|d| !d.escalated.is_empty() && d.channels.iter().any(|c| d.escalated.contains(c))) {
-        let Some(p) = &d.escalation else { continue };
-        let key = crate::rota::notice_key(p, &ev.dedup_key());
-        match ev.action {
-            Action::Trigger => {
-                if st.notices.get(&key).is_none_or(|n| !n.open()) {
-                    let mut n = crate::rota::Notice { policy: p.clone(), dedup_key: ev.dedup_key(), route: d.route.clone(), event: ev.to_json(), labels: ev.labels.clone(), opened: now.timestamp(), ..Default::default() };
-                    n.told.insert(0, crate::rota::Told { at: now.timestamp(), person: d.person.clone(), channels: d.escalated.clone(), followups: Vec::new() });
-                    st.notices.insert(key, n);
-                    st.dirty = true;
-                }
-            }
-            Action::Resolve => {
-                if let Some(n) = st.notices.get_mut(&key).filter(|n| n.open()) {
-                    n.resolved = Some(now.timestamp());
-                    st.dirty = true;
-                }
-            }
+    let dedup = ev.dedup_key();
+    if ev.action == Action::Resolve {
+        for n in st.notices.values_mut().filter(|n| n.dedup_key == dedup && n.open()) {
+            n.resolved = Some(now.timestamp());
+            st.dirty = true;
+        }
+        return;
+    }
+    for d in ds {
+        let (Some(p), Some(quiet)) = (&d.escalation, d.begins) else { continue };
+        let key = crate::rota::notice_key(p, &dedup);
+        if st.notices.get(&key).is_none_or(|n| !n.open()) {
+            let mut n = crate::rota::Notice { policy: p.clone(), dedup_key: dedup.clone(), route: d.route.clone(), event: ev.to_json(), labels: ev.labels.clone(), opened: now.timestamp(), ..Default::default() };
+            n.told.insert(0, crate::rota::Told { at: now.timestamp(), person: d.person.clone(), channels: d.escalated.clone(), followups: Vec::new(), unreached: !quiet });
+            st.notices.insert(key, n);
+            st.dirty = true;
         }
     }
 }
@@ -1304,8 +1406,13 @@ mod tests {
     use chrono::TimeZone;
 
     fn cfg() -> Config {
+        cfg_at("http://127.0.0.1:1")
+    }
+
+    /// the same with its channels at `base`
+    fn cfg_at(base: &str) -> Config {
         Config::parse(
-            r#"
+            &r#"
 [channel.mail]
 kind = "webhook"
 url = "http://127.0.0.1:1/mail"
@@ -1341,7 +1448,8 @@ name = "audit"
 events = ["access.refused", "legal-hold.*"]
 channels = ["audit"]
 forced = true
-"#,
+"#
+            .replace("http://127.0.0.1:1", base),
         )
         .unwrap()
     }
@@ -1789,14 +1897,17 @@ channels = ["ops"]
     #[test]
     fn dispatch_keeps_the_throttle_in_the_state_file() {
         let d = tempfile::tempdir().unwrap();
-        let c = cfg();
+        // (its channel answered nothing and the second notice was held back all the same: nobody had been told. That is
+        // `a_throttle_is_given_back_when_nothing_arrived` now; here the first one arrives)
+        let hook = crate::testkit::Mock::ok();
+        let c = cfg_at(&hook.base());
         let wfen = layer("wfen", "family", "[[route]]\nname = \"failures\"\nevents = [\"run.failed\"]\nthrottle = \"5m\"\nchannels = [\"pd\"]\n");
         let mut layers = vec![Layer { family: "ao".into(), role: "ao", path: None, routes: c.route.clone() }];
         layers.push(wfen);
         let e = Effective::with_layers(&c, layers, d.path().join("state.json"));
         let ev = Event::new("wfen", "run.failed", Severity::Error, "x").field("run", "r1");
         let first = e.dispatch_at(&ev, monday_10(), true);
-        assert_eq!(first.deliveries.len(), 1, "one failed delivery to pd (nothing listens)");
+        assert!(first.deliveries.len() == 1 && first.deliveries[0].ok, "{:?}", first.deliveries);
         let second = e.dispatch_at(&ev, monday_10() + chrono::Duration::seconds(10), true);
         assert!(second.deliveries.is_empty());
         let mine = second.decisions.iter().find(|d| d.route == "wfen:failures").unwrap();
@@ -1938,5 +2049,97 @@ escalation = "ops"
         assert_eq!(told(&fail, 0), ["chat", "mail"]);
         assert_eq!(told(&pass, 90), ["chat", "mail"]);
         assert_eq!(told(&pass, 200), ["chat"]);
+    }
+
+    /// A route with an escalation of its own channels and nobody at level 0;
+    /// `more` goes to the front of the file.
+    fn escalating(level0: &str, more: &str, dir: &Path) -> (Config, crate::testkit::Mock, PathBuf) {
+        let m = crate::testkit::Mock::ok();
+        let c = Config::parse(&format!(
+            "[channel.boss]\nkind = \"webhook\"\nurl = \"{}\"\nretries = 0\n[channel.dead]\nkind = \"webhook\"\nurl = \"http://127.0.0.1:1/x\"\nretries = 0\n{more}\n[person.alice]\nchannels = []\n[rota.empty]\ntimezone = \"Europe/Berlin\"\nmembers = [\"alice\"]\nstart = \"2026-11-02\"\n[escalation.ops]\nlevels = [ {{ {level0} }}, {{ channels = [\"boss\"], after = \"15m\" }} ]\n[[route]]\nname = \"failures\"\nevents = [\"run.failed\"]\nescalation = \"ops\"\nthrottle = \"1h\"\n",
+            m.url("/boss")
+        ))
+        .unwrap();
+        (c, m, dir.join("state.json"))
+    }
+
+    fn failed_run() -> Event {
+        Event::new("wfen", "run.failed", Severity::Error, "r1 failed").field("run", "r1")
+    }
+
+    // tests: send, escalate notices
+    #[test]
+    fn an_escalation_whose_first_level_reaches_nobody_goes_on_to_the_next() {
+        let d = tempfile::tempdir().unwrap();
+        let (mut c, m, state) = escalating("rota = \"empty\"", "", d.path());
+        // the person on duty left; nobody took the name out of the rota
+        c.person.clear();
+        let layers = vec![Layer { family: "ao".into(), role: "ao", path: None, routes: c.route.clone() }];
+        let e = Effective::with_layers(&c, layers, state.clone());
+        let out = e.dispatch_at(&failed_run(), monday_10(), true);
+        assert!(out.deliveries.is_empty() && out.decisions[0].verdict.starts_with("escalation ops:"), "{:?}", out.decisions);
+        let rows = crate::rota::escalate(&c, &state, monday_10() + chrono::Duration::minutes(15), false);
+        assert_eq!(rows.iter().map(|r| (r.level, r.action.as_str())).collect::<Vec<_>>(), [(1, "escalated")]);
+        assert_eq!(m.requests().len(), 1);
+        // it is over: nobody is told after that, though level 0 told no channel
+        let end = Event::new("wfen", "run.resolved", Severity::Info, "fine").field("run", "r1");
+        e.dispatch_at(&end, monday_10() + chrono::Duration::minutes(20), true);
+        assert!(!State::read(&state).notices.values().next().unwrap().open());
+    }
+
+    // tests: send
+    #[test]
+    fn a_throttle_is_given_back_when_nothing_arrived() {
+        let d = tempfile::tempdir().unwrap();
+        let (c, _m, state) = escalating("channels = [\"dead\"]", "", d.path());
+        let layers = vec![Layer { family: "ao".into(), role: "ao", path: None, routes: c.route.clone() }];
+        let e = Effective::with_layers(&c, layers, state.clone());
+        assert!(!e.dispatch_at(&failed_run(), monday_10(), true).deliveries[0].ok);
+        assert!(State::read(&state).notices.values().next().unwrap().told[&0].unreached);
+        let again = e.dispatch_at(&failed_run(), monday_10() + chrono::Duration::minutes(1), true);
+        assert_eq!(again.deliveries.len(), 1, "not held back: {:?}", again.decisions);
+    }
+
+    // tests: send
+    #[test]
+    fn a_message_brought_by_two_programs_at_once_is_sent_once() {
+        let d = tempfile::tempdir().unwrap();
+        let (c, m, state) = escalating("channels = [\"boss\"]", "", d.path());
+        let mut ev = failed_run();
+        ev.id = Some("m1".into());
+        let sent: usize = std::thread::scope(|s| {
+            let go: Vec<_> = (0..6)
+                .map(|_| {
+                    s.spawn(|| {
+                        let layers = vec![Layer { family: "ao".into(), role: "ao", path: None, routes: c.route.clone() }];
+                        Effective::with_layers(&c, layers, state.clone()).dispatch_at(&ev, monday_10(), true).deliveries.len()
+                    })
+                })
+                .collect();
+            go.into_iter().map(|h| h.join().unwrap()).sum()
+        });
+        assert_eq!((sent, m.requests().len()), (1, 1));
+    }
+
+    // tests: send, deliver digests
+    #[test]
+    fn a_digest_for_people_reaches_each_of_them_with_their_own() {
+        let (port, got) = mail_server("");
+        let dir = tempfile::tempdir().unwrap();
+        let c = desk_cfg(port, "digest = \"5m\"\n");
+        let mut e = eff(&c, vec![]);
+        e.state_path = dir.path().join("state.json");
+        let now = Utc::now();
+        for (who, id) in [("anna", "d1"), ("bob", "d2")] {
+            let mut ev = opened(who, "");
+            ev.id = Some(id.into());
+            e.dispatch_at(&ev, now, true);
+        }
+        let sent = crate::digest::deliver_due(&c, &e.state_path, now + chrono::Duration::minutes(6), false);
+        assert_eq!(sent.iter().map(|s| (s.events, s.ok)).collect::<Vec<_>>(), [(1, true), (1, true)], "{sent:?}");
+        let mut to = got.lock().unwrap().clone();
+        to.sort();
+        assert_eq!(to, ["anna@example.org", "bob@example.org"]);
+        assert!(!format!("{sent:?}").contains("@example.org"));
     }
 }

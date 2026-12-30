@@ -29,7 +29,7 @@ pub fn read(o: &SplunkOncall, key: &str) -> Result<Remote, String> {
         return Err("no api_id and api_token (a read-only API key of Splunk On-Call, by reference) — nothing to read back with".into());
     };
     let url = join(&resolve(o.api_url.as_deref().unwrap_or(API_URL))?, "api-public/v1/incidents");
-    let r = Req { method: "GET", url: &url, headers: vec![("Accept".into(), "application/json".into()), ("X-VO-Api-Id".into(), id), ("X-VO-Api-Key".into(), token)], body: Vec::new(), content_type: "application/json", timeout: timeout(o.timeout_secs), retries: o.retries.unwrap_or(crate::http::RETRIES) };
+    let r = Req { method: "GET", url: &url, headers: vec![("Accept".into(), "application/json".into()), ("X-VO-Api-Id".into(), id), ("X-VO-Api-Key".into(), token)], body: Vec::new(), content_type: "application/json", timeout: timeout(o.timeout_secs), retries: o.retries.unwrap_or(crate::http::RETRIES), keyed: false };
     let v: Value = serde_json::from_str(&r.send()?.body).map_err(|e| format!("splunk on-call: not JSON ({e})"))?;
     Ok(of(&v, key))
 }

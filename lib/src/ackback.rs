@@ -69,19 +69,25 @@ pub struct AckRow {
 }
 
 fn get(url: &str, t: std::time::Duration, retries: Option<u32>) -> Req<'_> {
-    Req { method: "GET", url, headers: vec![("Accept".into(), "application/json".into())], body: Vec::new(), content_type: "application/json", timeout: t, retries: retries.unwrap_or(crate::http::RETRIES) }
+    Req { method: "GET", url, headers: vec![("Accept".into(), "application/json".into())], body: Vec::new(), content_type: "application/json", timeout: t, retries: retries.unwrap_or(crate::http::RETRIES), keyed: false }
+}
+
+/// THE incident of a key among all it ever had: the open one, else the one
+/// created last. (The key comes back with every new trouble of the cause.)
+fn latest(list: &[Value]) -> Option<&Value> {
+    list.iter().max_by_key(|i| (i["status"].as_str() != Some("resolved"), i["created_at"].as_str().unwrap_or_default().to_string()))
 }
 
 /// PagerDuty: the incident of the dedup key.
 pub fn pagerduty(p: &Pagerduty, key: &str) -> Result<Remote, String> {
     let token = opt(&p.api_token)?.ok_or("no api_token (a REST API key with read access, by reference) — nothing to read back with")?;
     let base = resolve(p.api_url.as_deref().unwrap_or(PAGERDUTY_API_URL))?;
-    let url = join(&base, &format!("incidents?incident_key={}&date_range=all", pct(key)));
+    let url = join(&base, &format!("incidents?incident_key={}&date_range=all&limit=100", pct(key)));
     let mut r = get(&url, timeout(p.timeout_secs), p.retries);
     r.headers = vec![("Accept".into(), "application/vnd.pagerduty+json;version=2".into()), ("Authorization".into(), format!("Token token={token}"))];
     let a = r.send()?;
     let v: Value = serde_json::from_str(&a.body).map_err(|e| format!("pagerduty: not JSON ({e})"))?;
-    let Some(inc) = v["incidents"].as_array().and_then(|l| l.first()) else {
+    let Some(inc) = v["incidents"].as_array().and_then(|l| latest(l)) else {
         return Ok(Remote { state: "gone".into(), by: None, comment: None, id: None });
     };
     let state = inc["status"].as_str().unwrap_or("triggered").to_string();
@@ -301,6 +307,17 @@ mod tests {
     use crate::testkit::Mock;
     use crate::{Event, Severity};
     use std::cell::RefCell;
+
+    #[test]
+    fn an_old_incident_does_not_answer_for_the_open_one() {
+        let inc = |id: &str, status: &str, at: &str| serde_json::json!({"id": id, "status": status, "created_at": at});
+        let old = inc("Q1", "resolved", "2026-12-01T10:00:00Z");
+        let open = inc("Q3", "acknowledged", "2026-12-14T10:00:00Z");
+        let late = inc("Q2", "resolved", "2026-12-20T10:00:00Z");
+        assert_eq!(latest(&[old.clone(), open.clone(), late.clone()]).unwrap()["id"], "Q3");
+        assert_eq!(latest(&[old, late]).unwrap()["id"], "Q2");
+        assert!(latest(&[]).is_none());
+    }
 
     fn cfg(pd: &Mock, og: &Mock, am: &Mock) -> Config {
         Config::parse(&format!(
