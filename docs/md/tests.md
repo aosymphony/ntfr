@@ -18,13 +18,13 @@ The gate `check-command-tests` reads the same model; the rules are in [`command-
 | CLI scenarios, tier journey-fake | `specs/test/cli/scenarios.tab` | 7 |
 | CLI scenarios, tier single | `specs/test/cli/scenarios.tab` | 1 |
 | unit tests | `#[test]` in the crates' `src/` | 139 |
-| integration tests | `#[test]` in the crates' `tests/` | 7 |
+| integration tests | `#[test]` in the crates' `tests/` | 8 |
 
 ### Rust tests per crate
 
 | crate | unit | integration | ignored |
 |---|---|---|---|
-| `aoex-ntfr` | 8 | 6 | 0 |
+| `aoex-ntfr` | 8 | 7 | 0 |
 | `aoex-ntfr-enterprise` | 1 | 0 | 0 |
 | `ntfr-dest-itsm` | 26 | 1 | 0 |
 | `ntfr-lib` | 104 | 0 | 0 |
@@ -167,6 +167,7 @@ A scenario with cases names them; `exit` in the check column means only the exit
 | `send` | integration | `icsf:moni-incident` (moni-incident) | asserted | moni problems through ntfr's icsf channel — one incident per correlated group, noted per member, resolved by the last member. |
 | `send` | integration | `aoex-ntfr` `a_letter_is_its_subject_and_its_text_and_the_answer_names_neither_the_reader_nor_the_link` | test | a letter is its subject and its text and the answer names neither the reader nor the link |
 | `send` | integration | `aoex-ntfr` `a_letter_that_is_refused_says_the_step_and_the_code_alone` | test | a letter that is refused says the step and the code alone |
+| `send` | integration | `aoex-ntfr` `a_step_started_again_sends_the_same_message` | test | a step started again sends the same message |
 | `send` | integration | `ntfr-dest-itsm` `a_problem_opens_an_incident_comes_back_acknowledged_and_is_resolved` | test | a problem opens an incident comes back acknowledged and is resolved |
 | `serve` | cli | `notify-intake-acklink` | asserted | aoex ntfr — receive alerts (Alertmanager webhook, mail from stdin), the signed acknowledge link (acknowledge link, a forged token refused), the listener serve on the loopback for three requests, a person's contact rules… |
 | `serve` | unit | `aoex-ntfr` `the_listener_takes_a_keyed_intake_and_asks_before_it_acknowledges` | test | the listener takes a keyed intake and asks before it acknowledges |
