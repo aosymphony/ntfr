@@ -5,6 +5,7 @@
 name: list silences
 kind: atomic
 group: execute
+after_loss: repeatable
 description: |-
   The silences: what they hold back, from when to when, active, planned or ended
 runner: shell

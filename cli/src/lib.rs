@@ -705,6 +705,10 @@ fn run(cli: Cli) -> Result<ExitCode, String> {
                 ev.at = t.with_timezone(&chrono::Utc).to_rfc3339_opts(chrono::SecondsFormat::Secs, true);
             }
             ev.id = message_id.map(|i| i.trim().to_string()).filter(|i| !i.is_empty());
+            // a step that says it recognises itself: one message, at every start of the step
+            if ev.id.is_none() {
+                ev.id = fndn_prim::once::Work::here(&format!("ntfr send {event}")).map(|w| w.foreign_key());
+            }
             let adhoc = !webhook_urls.is_empty() || !mail_to.is_empty();
             // THE DRY RUN: rendered, routed, nothing sent
             if dry_run {

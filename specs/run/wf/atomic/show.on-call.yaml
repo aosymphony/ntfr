@@ -5,6 +5,7 @@
 name: show on-call
 kind: atomic
 group: execute
+after_loss: repeatable
 description: |-
   Who is on duty: the person each rota names now (or at --at), and why
 runner: shell

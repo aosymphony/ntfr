@@ -22,6 +22,8 @@ path = "src/main.rs"
 ntfr-lib = { path = "../lib" }
 # THE FLEET POLICY and the CLI surface spec (gen-specs-cli), as every family
 command-spec = { git = "https://github.com/aosymphony/clap.git", tag = "v1.1.88", features = ["clap-bridge"] }
+# one message at every start of a workflow step (fndn_prim::once)
+fndn-prim = { git = "https://github.com/aosymphony/fndn.git", tag = "v1.1.88" }
 clap = { version = "4", features = ["derive", "env", "string"] }
 clap_mangen = "0.2"
 serde_json = "1"

@@ -46,6 +46,10 @@ pub(crate) fn webhook(w: &Webhook, ev: &Event) -> Result<String, String> {
         r = r.header("X-AO-Timestamp", &ts).header("X-AO-Signature", &signature(&secret, &ts, &body));
     }
     r = r.header("X-AO-Event", &ev.name());
+    // the receiver takes a message that is sent again under its id for the same one
+    if let Some(id) = ev.id.as_deref().filter(|i| i.bytes().all(|b| b.is_ascii_graphic())) {
+        r = r.header("Idempotency-Key", id);
+    }
     r.send().map(|a| format!("http {}", a.status))
 }
 
@@ -283,7 +287,11 @@ pub(crate) fn matrix(m: &Matrix, ev: &Event) -> Result<String, String> {
         m.room.clone()
     };
     // the transaction id makes a retried PUT one message
-    let txn = format!("ao-{}", chrono::Utc::now().timestamp_nanos_opt().unwrap_or_default());
+    // (of a message with an id also when another process sends it again)
+    let txn = match &ev.id {
+        Some(id) => format!("ao-{}", pct(id)),
+        None => format!("ao-{}", chrono::Utc::now().timestamp_nanos_opt().unwrap_or_default()),
+    };
     let url = join(&hs, &format!("_matrix/client/v3/rooms/{}/send/m.room.message/{txn}", pct(&room)));
     let got = Req::json("PUT", &url, &matrix_payload(ev)).limits(t, m.retries).header("Authorization", &auth).send()?;
     let id: Value = serde_json::from_str(&got.body).unwrap_or_default();

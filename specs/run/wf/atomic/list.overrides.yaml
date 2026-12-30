@@ -5,6 +5,7 @@
 name: list overrides
 kind: atomic
 group: execute
+after_loss: repeatable
 description: |-
   The stand-ins of the on-call rotas: who, for which rota, from when to when
 runner: shell

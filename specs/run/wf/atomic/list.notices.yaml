@@ -5,6 +5,7 @@
 name: list notices
 kind: atomic
 group: execute
+after_loss: repeatable
 description: |-
   The notices under an escalation policy: the level told, the person, acknowledged by whom
 runner: shell

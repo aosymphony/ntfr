@@ -5,6 +5,7 @@
 name: list tickets
 kind: atomic
 group: execute
+after_loss: repeatable
 description: |-
   The open tickets: which alert has which ticket in which service desk
 runner: shell

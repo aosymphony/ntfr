@@ -5,6 +5,7 @@
 name: list deliveries
 kind: atomic
 group: execute
+after_loss: repeatable
 description: |-
   The delivery log: one line per delivery — when, the event, the route, the channel, ok or why it failed
 runner: shell
