@@ -26,6 +26,9 @@ pub const RENAMED: &[(&str, &str)] = &[
     ("icaf", "asfm"),
     ("sprm", "asrm"),
     ("invt", "estm"),
+    // the document families (user 2026-12-29)
+    ("dmsp", "docp"),
+    ("docs", "docu"),
 ];
 
 /// The family's name today: of a pair, the name this program is built with
