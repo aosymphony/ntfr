@@ -5,6 +5,7 @@
 name: channels
 kind: atomic
 group: execute
+after_loss: repeatable
 description: |-
   List the configured channels, calendars and default routes
 runner: shell

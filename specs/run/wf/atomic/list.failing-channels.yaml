@@ -5,6 +5,7 @@
 name: list failing-channels
 kind: atomic
 group: execute
+after_loss: repeatable
 description: |-
   The channels whose last deliveries failed: since when, how often in a row, why
 runner: shell

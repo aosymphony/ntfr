@@ -5,6 +5,7 @@
 name: show config
 kind: atomic
 group: execute
+after_loss: repeatable
 description: |-
   Where the central file and the state file are read from
 runner: shell

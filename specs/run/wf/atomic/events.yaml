@@ -5,6 +5,7 @@
 name: events
 kind: atomic
 group: execute
+after_loss: repeatable
 description: |-
   The standard events a route names without a family, and the kinds the families raise for each
 runner: shell

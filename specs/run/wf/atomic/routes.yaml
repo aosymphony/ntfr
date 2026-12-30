@@ -5,6 +5,7 @@
 name: routes
 kind: atomic
 group: execute
+after_loss: repeatable
 description: |-
   Show the notification routes in force for a family
 runner: shell

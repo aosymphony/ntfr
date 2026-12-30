@@ -5,6 +5,7 @@
 name: list contact-rules
 kind: atomic
 group: execute
+after_loss: repeatable
 description: |-
   The people's contact rules and quiet hours, from the file and kept by command
 runner: shell
