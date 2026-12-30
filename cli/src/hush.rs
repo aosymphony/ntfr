@@ -63,7 +63,9 @@ pub enum DeliverCmd {
     /// notifier's state; this sends each gathering whose window is over as
     /// ONE message to the route's channels (how many events, the list, the
     /// highest severity) and forgets it — one whose every delivery failed is
-    /// kept and tried again. Run it on a schedule (every minute). Exit 1 when
+    /// kept and tried again. It also tells what a route with `later = true`
+    /// held back, once the silence, the window or the hours are over and the
+    /// problem is still open. Run it on a schedule (every minute). Exit 1 when
     /// a digest could not be delivered.
     Digests {
         /// true = a DRY RUN: the digests due are shown — nothing sent, nothing forgotten.
@@ -146,7 +148,11 @@ pub fn list(all: bool, json: bool) -> Result<ExitCode, String> {
 pub fn deliver(path: &Path, cmd: DeliverCmd) -> Result<ExitCode, String> {
     let DeliverCmd::Digests { dry_run, json } = cmd;
     let cfg = crate::load(path)?;
+    let mut cfg = cfg;
+    cfg.address_of = Some(crate::people::address_of);
     let rows = ntfr_lib::digest::deliver_due(&cfg, &ntfr_lib::state::path(), Utc::now(), dry_run);
+    let mut rows = rows;
+    rows.extend(ntfr_lib::later::tell(&cfg, &ntfr_lib::state::path(), Utc::now(), dry_run, &|ev| ntfr_lib::routes::Effective::load(&cfg, &ev.source, ev.fields.get("family").map(String::as_str))));
     let failed = rows.iter().any(|r| !r.ok);
     if json {
         println!("{}", json!({ "dry_run": dry_run, "digests": rows, "ok": !failed }));

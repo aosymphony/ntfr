@@ -95,12 +95,13 @@ impl Desk {
 /// acknowledges its problem.
 pub fn moni_acknowledge(trigger: &str, asset: &str, comment: &str, by: &str) -> Result<String, String> {
     let bin = std::env::var("AO_MONI_BIN").ok().filter(|b| !b.trim().is_empty()).unwrap_or_else(|| "aoex-moni".into());
-    let out = std::process::Command::new(&bin)
-        .args(["acknowledge", "problem", "--trigger", trigger, "--asset", asset, "--comment", comment, "--by", by])
-        .stdin(std::process::Stdio::null())
-        .output()
-        .map_err(|e| format!("{bin}: {e}"))?;
-    let said = format!("{}{}", String::from_utf8_lossy(&out.stdout), String::from_utf8_lossy(&out.stderr)).trim().to_string();
+    // at most a minute: a moni that hangs holds up no run of `sync tickets`
+    let out = match fndn_prim::call::Call::program(&bin).args(["acknowledge", "problem", "--trigger", trigger, "--asset", asset, "--comment", comment, "--by", by]).timeout(std::time::Duration::from_secs(60)).run() {
+        fndn_prim::call::Outcome::Exited(e) => e,
+        fndn_prim::call::Outcome::TimedOut { after, .. } => return Err(format!("{bin}: no answer within {} s", after.as_secs())),
+        fndn_prim::call::Outcome::Absent(e) | fndn_prim::call::Outcome::Failed(e) => return Err(e),
+    };
+    let said = format!("{}{}", out.stdout_text(), out.stderr_text()).trim().to_string();
     if out.status.success() {
         Ok(said)
     } else if said.contains("already acknowledged") {

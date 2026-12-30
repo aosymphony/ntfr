@@ -841,7 +841,8 @@ fn run(cli: Cli) -> Result<ExitCode, String> {
             let st_path = ntfr_lib::state::path();
             let stateful = names.iter().any(|n| cfg.channel.get(n).is_some_and(|c| c.stateful()));
             let ds = if stateful {
-                let (ds, _) = ntfr_lib::state::with(&st_path, chrono::Utc::now().timestamp(), |st| cfg.deliver_with(&ev, &names, st));
+                let _turn = ntfr_lib::state::turn(&st_path, &ev.dedup_key());
+                let (ds, _) = ntfr_lib::state::outside(&st_path, chrono::Utc::now().timestamp(), |st| cfg.deliver_with(&ev, &names, st));
                 ds
             } else {
                 cfg.deliver(&ev, &names)
@@ -962,7 +963,7 @@ fn sync_tickets(path: &Path, channel: Option<&str>, dry_run: bool, json: bool) -
         let desks = cfg.channel.iter().filter(|(n, _)| channel.is_none_or(|c| c == *n));
         desks.filter_map(|(n, c)| match c { ntfr_lib::Channel::Desk(d) => d.to.as_ref().map(|t| t.sync(n, st, dry_run, &ntfr_lib::desk::moni_acknowledge)), _ => None }).flatten().collect()
     };
-    let rows = if dry_run { all(&mut ntfr_lib::State::read(&st_path)) } else { ntfr_lib::state::with(&st_path, chrono::Utc::now().timestamp(), all).0 };
+    let rows = if dry_run { all(&mut ntfr_lib::State::read(&st_path)) } else { ntfr_lib::state::outside(&st_path, chrono::Utc::now().timestamp(), all).0 };
     let failed = rows.iter().any(|r| r.action == "error");
     if json {
         println!("{}", json!({ "dry_run": dry_run, "tickets": rows, "ok": !failed }));
@@ -1138,7 +1139,7 @@ fn sync_acks(path: &Path, channel: Option<&str>, dry_run: bool, json: bool) -> R
     let st_path = ntfr_lib::state::path();
     let now = chrono::Utc::now().timestamp();
     let (ack, note) = (&ntfr_lib::desk::moni_acknowledge, &ntfr_lib::splunkback::moni_note);
-    let rows = if dry_run { ntfr_lib::ackback::sync(&cfg, &mut ntfr_lib::State::read(&st_path), channel, true, ack, note, now) } else { ntfr_lib::state::with(&st_path, now, |st| ntfr_lib::ackback::sync(&cfg, st, channel, false, ack, note, now)).0 };
+    let rows = if dry_run { ntfr_lib::ackback::sync(&cfg, &mut ntfr_lib::State::read(&st_path), channel, true, ack, note, now) } else { ntfr_lib::state::outside(&st_path, now, |st| ntfr_lib::ackback::sync(&cfg, st, channel, false, ack, note, now)).0 };
     let failed = rows.iter().any(|r| r.action == "error");
     if json {
         println!("{}", json!({ "dry_run": dry_run, "alerts": rows, "ok": !failed }));
@@ -1458,8 +1459,8 @@ mod tests {
     fn list_notices_says_the_level_who_was_told_and_who_acknowledged() {
         use ntfr_lib::rota::{Ack, Notice, Told};
         let mut n = Notice { policy: "ops".into(), dedup_key: "moni.problem:disk/h1".into(), event: json!({ "event": "moni.problem.opened", "title": "disk full" }), opened: 0, ..Default::default() };
-        n.told.insert(0, Told { at: 60, person: Some("alice".into()), channels: vec!["sms-alice".into()], followups: Vec::new() });
-        n.told.insert(1, Told { at: 120, person: None, channels: vec!["lead".into()], followups: Vec::new() });
+        n.told.insert(0, Told { at: 60, person: Some("alice".into()), channels: vec!["sms-alice".into()], ..Default::default() });
+        n.told.insert(1, Told { at: 120, person: None, channels: vec!["lead".into()], ..Default::default() });
         let v = notice_json(&n);
         assert_eq!((v["policy"].as_str(), v["dedup_key"].as_str(), v["title"].as_str(), v["level"].as_u64()), (Some("ops"), Some("moni.problem:disk/h1"), Some("disk full"), Some(1)));
         assert_eq!((v["opened"].as_str(), v["told"][0]["person"].as_str(), v["told"][1]["channels"][0].as_str()), (Some("1970-01-01T00:00:00Z"), Some("alice"), Some("lead")));
