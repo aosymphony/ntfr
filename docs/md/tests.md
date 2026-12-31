@@ -13,11 +13,11 @@ The gate `check-command-tests` reads the same model; the rules are in [`command-
 
 | suite | where | tests |
 |---|---|---|
-| CLI scenarios | `specs/test/cli/scenarios.tab` | 15 cases in 15 scenario files |
-| CLI scenarios, tier journey | `specs/test/cli/scenarios.tab` | 7 |
+| CLI scenarios | `specs/test/cli/scenarios.tab` | 16 cases in 16 scenario files |
+| CLI scenarios, tier journey | `specs/test/cli/scenarios.tab` | 8 |
 | CLI scenarios, tier journey-fake | `specs/test/cli/scenarios.tab` | 7 |
 | CLI scenarios, tier single | `specs/test/cli/scenarios.tab` | 1 |
-| unit tests | `#[test]` in the crates' `src/` | 162 |
+| unit tests | `#[test]` in the crates' `src/` | 164 |
 | integration tests | `#[test]` in the crates' `tests/` | 8 |
 
 ### Rust tests per crate
@@ -27,7 +27,7 @@ The gate `check-command-tests` reads the same model; the rules are in [`command-
 | `aoex-ntfr` | 9 | 7 | 0 |
 | `aoex-ntfr-enterprise` | 1 | 0 | 0 |
 | `ntfr-dest-itsm` | 26 | 1 | 0 |
-| `ntfr-lib` | 126 | 0 | 0 |
+| `ntfr-lib` | 128 | 0 | 0 |
 
 ## 2. The commands and their tests
 
@@ -55,6 +55,7 @@ A scenario with cases names them; `exit` in the check column means only the exit
 | `add silence` | unit | `aoex-ntfr` `a_silence_is_given_by_its_end_or_its_length` | test | a silence is given by its end or its length |
 | `add silence` | unit | `ntfr-lib` `a_problem_still_open_when_its_silence_ends_is_told_once` | test | a problem still open when its silence ends is told once |
 | `add silence` | unit | `ntfr-lib` `a_silence_holds_back_what_it_matches_for_its_time_and_is_taken_out` | test | a silence holds back what it matches for its time and is taken out |
+| `channels` | cli | `notify-broker` | asserted | aoex ntfr send through a broker channel — the notice is an event on the workflow engine's bus. |
 | `channels` | cli | `notify-config-place` | asserted | aoex ntfr show config — the central file and the state are ntfr's |
 | `channels` | cli | `notify-intake-acklink` | exit | aoex ntfr — receive alerts (Alertmanager webhook, mail from stdin), the signed acknowledge link (acknowledge link, a forged token refused), the listener serve on the loopback for three requests, a person's contact rules… |
 | `channels` | cli | `notify-more-channels` | asserted | aoex ntfr — google-chat, rocketchat, discord, telegram, splunk-oncall and splunk-hec deliver to a local HTTP sink |
@@ -89,13 +90,13 @@ A scenario with cases names them; `exit` in the check column means only the exit
 | `escalate notices` | unit | 1 more in `ntfr-lib` | test | |
 | `events` | cli | `events` | asserted | ntfr events — the standard events with their kinds and meaning, text and JSON alike, without any configuration |
 | `events` | cli | `icsf:desk-messages` (desk-messages) | asserted | opened, assigned, commented, resolved, closed, an SLA clock at risk and breached, an approval asked and decided — each is a standard event of aoex ntfr events and reaches mail, chat and sms by its routes |
+| `events` | unit | `ntfr-lib` `a_notice_is_one_event_of_the_bus_and_the_same_one_when_sent_again` | test | a notice is one event of the bus and the same one when sent again |
 | `events` | unit | `ntfr-lib` `a_webhook_posts_the_event_signed_and_with_its_token` | test | a webhook posts the event signed and with its token |
 | `events` | unit | `ntfr-lib` `splunk_hec_posts_the_event_with_a_splunk_token` | test | splunk hec posts the event with a splunk token |
 | `events` | unit | `ntfr-lib` `an_event_and_a_route_under_the_old_name_meet_those_under_the_new_one` | test | an event and a route under the old name meet those under the new one |
 | `events` | unit | `ntfr-lib` `the_desks_standard_events_are_its_own_and_people_need_a_mail_channel` | test | the desks standard events are its own and people need a mail channel |
 | `events` | unit | `ntfr-lib` `globs_and_standard_events` | test | globs and standard events |
-| `events` | unit | `ntfr-lib` `a_v2c_trap_carries_the_event` | test | a v2c trap carries the event |
-| `events` | unit | 2 more in `ntfr-dest-itsm` | test | |
+| `events` | unit | 3 more in `ntfr-dest-itsm`, `ntfr-lib` | test | |
 | `events` | integration | `hlth:admission-alert` (admission-alert) | exit | hlth serve — a file system nears and crosses the level at which the node takes no new work: hlth.admission.warn, then hlth.admission.fail arrive at a stand-in webhook through the real notifier and its shipped route hlth… |
 | `events` | integration | `icsf:desk-messages` (desk-messages) | asserted | opened, assigned, commented, resolved, closed, an SLA clock at risk and breached, an approval asked and decided — each is a standard event of aoex ntfr events and reaches mail, chat and sms by its routes |
 | `get policy` | cli | `mobs:set-policy-through-the-suite` (set-policy-through-the-suite) | asserted | aoex mobs ntfr set policy + get policy + delete policy and routes --policy through the suite — the routes of the workflow engine stored as the policy wfen-routes (dry run first, then version 1 in the member's store), re… |
@@ -153,6 +154,7 @@ A scenario with cases names them; `exit` in the check column means only the exit
 | `routes` | integration | `icsf:moni-incident` (moni-incident) | asserted | moni problems through ntfr's icsf channel — one incident per correlated group, noted per member, resolved by the last member. |
 | `routes` | integration | `mobs:set-policy-through-the-suite` (set-policy-through-the-suite) | asserted | aoex mobs ntfr set policy + get policy + delete policy and routes --policy through the suite — the routes of the workflow engine stored as the policy wfen-routes (dry run first, then version 1 in the member's store), re… |
 | `routes` | integration | `pkgm:notifications` (notifications) | asserted | pkgm's own notices — a differing restore, a refused expiry, expired packages and a pack refused by the encryption rule each reach the notifier's route |
+| `send` | cli | `notify-broker` | asserted | aoex ntfr send through a broker channel — the notice is an event on the workflow engine's bus. |
 | `send` | cli | `notify-hlth-route` | asserted | ntfr's shipped route hlth-alertmanager — silent without an alertmanager channel, with one a health check's fail and its recovery arrive at POST /api/v2/alerts with node, component and check as labels |
 | `send` | cli | `notify-migr-route` | asserted | ntfr's shipped route migr-alertmanager — silent without an alertmanager channel, with one a migr event and its resolution arrive at POST /api/v2/alerts with the --label fields as labels |
 | `send` | cli | `notify-more-channels` | asserted | aoex ntfr — google-chat, rocketchat, discord, telegram, splunk-oncall and splunk-hec deliver to a local HTTP sink |
