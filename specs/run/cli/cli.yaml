@@ -462,8 +462,11 @@ commands:
           notifier's state; this sends each gathering whose window is over
           as ONE message to the route's channels (how many events, the
           list, the highest severity) and forgets it — one whose every
-          delivery failed is kept and tried again. Run it on a schedule
-          (every minute). Exit 1 when a digest could not be delivered.
+          delivery failed is kept and tried again. It also tells what a
+          route with `later = true` held back, once the silence, the
+          window or the hours are over and the problem is still open. Run
+          it on a schedule (every minute). Exit 1 when a digest could not
+          be delivered.
         parameters:
           dry-run:
             help: |-

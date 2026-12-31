@@ -8,7 +8,7 @@ aoex\-ntfr\-deliver\-digests \- Send every digest and group whose window is over
 .SH DESCRIPTION
 Send every digest and group whose window is over, as one message each.
 .PP
-A route with `digest` or `group_by` gathers its events in the notifier\*(Aqs state; this sends each gathering whose window is over as ONE message to the route\*(Aqs channels (how many events, the list, the highest severity) and forgets it — one whose every delivery failed is kept and tried again. Run it on a schedule (every minute). Exit 1 when a digest could not be delivered.
+A route with `digest` or `group_by` gathers its events in the notifier\*(Aqs state; this sends each gathering whose window is over as ONE message to the route\*(Aqs channels (how many events, the list, the highest severity) and forgets it — one whose every delivery failed is kept and tried again. It also tells what a route with `later = true` held back, once the silence, the window or the hours are over and the problem is still open. Run it on a schedule (every minute). Exit 1 when a digest could not be delivered.
 .SH OPTIONS
 .TP
 \fB\-\-dry\-run\fR [\fI<DRY_RUN>\fR] [default: false]
