@@ -69,7 +69,7 @@ A route needs `channels` or `channel_kinds`.
 `runbook` is the link to the instructions for what the route tells about: every notification the route sends carries it as its field `runbook` — a line of a mail's and a chat message's body, a field of the structured destinations, `fields.runbook` in a message template.
 `{name}` in the link is the event's field of that name (`{run}`, `{card}`, `{asset}`), `{source}` the family and `{kind}` what happened; the values are percent-encoded, a field the event does not carry is empty.
 When several routes send one event, the link of the first route that names one is carried; an event that brings its own field `runbook` keeps it.
-The link is http(s) without blanks; `aoex ntfr check routes` refuses another.
+The link is http(s) without blanks; `aoex ntfr routes` names another as a problem.
 
 An event pattern is a glob over the event's full name (`wfen.run.failed`) or its kind (`run.failed`): a bare kind selects that kind in every family.
 A standard event stands for the kinds the families raise for it; a kind written with its family is that family's only.
