@@ -61,6 +61,7 @@ use serde::Deserialize;
 use serde_json::{json, Value};
 
 pub mod acklink;
+pub mod broker;
 pub mod channels;
 pub mod contact;
 mod chat;

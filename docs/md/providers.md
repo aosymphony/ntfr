@@ -35,6 +35,7 @@ topic: providers
 | `splunk-hec` | Splunk | HTTP Event Collector `POST /services/collector/event` |
 | `syslog` | a syslog collector or SIEM | RFC 5424 over UDP, TCP or TLS; CEF with `format = "cef"` |
 | `snmp` | a network management station (an SNMP notification receiver) | SNMPv2c trap or inform, SNMPv3 trap (USM: SHA-1, SHA-256 or SHA-512 authentication, AES-128 privacy) over UDP |
+| `broker` | the workflow engine's bus: a trigger starts a card | `aoex wfen send broker` |
 | `icsf` | AO's own ICT service management | `via = cli` (`aoex-icsf incident …`, `AO_ICSF_BIN`) or `via = rest` |
 
 - `send --webhook-url U` and `send --mail-to A` reach a destination ad hoc, without a channel.

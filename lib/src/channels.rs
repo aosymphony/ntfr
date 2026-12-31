@@ -704,6 +704,8 @@ pub enum Channel {
     SplunkHec(SplunkHec),
     Syslog(Syslog),
     Snmp(Snmp),
+    /// a bus of the workflow engine: a trigger on it starts a card ([`crate::broker`])
+    Broker(crate::broker::Broker),
     /// a service desk ([`crate::desk`]): a ticket per alert
     #[serde(skip)]
     Desk(crate::desk::Desk),
@@ -725,7 +727,7 @@ pub(crate) fn read_all<'de, D: serde::Deserializer<'de>>(d: D) -> Result<BTreeMa
 }
 
 /// Every `kind`, for the messages that list them.
-pub const KINDS: &str = "smtp | webhook | slack | teams | mattermost | matrix | pagerduty | opsgenie | alertmanager | twilio | sns | ntfy | gotify | google-chat | rocketchat | discord | telegram | splunk-oncall | splunk-hec | syslog | snmp | icsf | servicenow | jira-sm | jira | bmc";
+pub const KINDS: &str = "smtp | webhook | slack | teams | mattermost | matrix | pagerduty | opsgenie | alertmanager | twilio | sns | ntfy | gotify | google-chat | rocketchat | discord | telegram | splunk-oncall | splunk-hec | syslog | snmp | broker | icsf | servicenow | jira-sm | jira | bmc";
 
 impl Channel {
     pub fn kind(&self) -> &'static str {
@@ -752,6 +754,7 @@ impl Channel {
             Channel::SplunkHec(_) => "splunk-hec",
             Channel::Syslog(_) => "syslog",
             Channel::Snmp(_) => "snmp",
+            Channel::Broker(_) => "broker",
             Channel::Desk(d) => d.kind,
         }
     }
@@ -797,6 +800,7 @@ impl Channel {
             Channel::SplunkHec(h) => format!("hec {}{}", shown_url(&h.url), h.index.as_deref().map(|i| format!(" index {i}")).unwrap_or_default()),
             Channel::Syslog(s) => format!("{} {} ({})", transport_word(s.transport), s.address, if s.format == SyslogFormat::Cef { "cef" } else { "rfc5424" }),
             Channel::Snmp(s) => format!("{} {} {}{}", if s.version == SnmpVersion::V3 { "v3" } else { "v2c" }, if s.inform { "inform" } else { "trap" }, s.address, if s.priv_password.is_some() { " (encrypted)" } else { "" }),
+            Channel::Broker(b) => format!("bus {} of the workflow engine", b.bus()),
             Channel::Desk(d) => d.to.as_ref().map(|t| t.target()).unwrap_or_else(|| "not installed: ntfr.enterprise".into()),
         }
     }
@@ -906,6 +910,7 @@ impl Channel {
                 secret(&mut out, "priv_password", s.priv_password.as_ref());
                 out.extend(crate::snmp::problems(s));
             }
+            Channel::Broker(b) => out.extend(b.problems()),
             Channel::Desk(d) => out.extend(d.to.iter().flat_map(|t| t.problems())),
         }
         if let Channel::Alertmanager(a) = self {
@@ -1001,6 +1006,7 @@ pub fn send_with(c: &Channel, name: &str, ev: &Event, st: &mut State) -> Result<
         Channel::SplunkHec(h) => crate::chat::splunk_hec(h, ev),
         Channel::Syslog(s) => crate::syslog::send(s, ev),
         Channel::Snmp(s) => crate::snmp::send(s, ev),
+        Channel::Broker(b) => crate::broker::send(b, ev),
         Channel::Desk(d) => d.there()?.send(name, ev, st),
     }
 }

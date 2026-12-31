@@ -1300,7 +1300,7 @@ const EXAMPLE: &str = r#"# $AO_HOME/config/ntfr/notify.toml — secrets by refer
 [channel.ops-mail]
 kind = "smtp"                  # smtp | webhook | slack | teams | mattermost | matrix | pagerduty | opsgenie
 host = "mail.example.com"      #   | alertmanager | twilio | sns | ntfy | gotify | google-chat | rocketchat | discord
-                               #   | telegram | splunk-oncall | splunk-hec | syslog | snmp | icsf | servicenow | jira-sm | jira | bmc
+                               #   | telegram | splunk-oncall | splunk-hec | syslog | snmp | broker | icsf | servicenow | jira-sm | jira | bmc
 port = 587
 tls = "starttls"               # none | starttls | tls
 from = "ao@example.com"
