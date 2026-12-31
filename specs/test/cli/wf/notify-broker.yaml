@@ -1,0 +1,34 @@
+# AO workflow — scenario: notify-broker
+#
+# A NOTICE STARTS A CARD: a channel of kind broker puts the notice onto a bus
+# of the real workflow engine; the event is there with its type, its subject
+# and the notice as payload. A notice with the same message id is no second
+# event for a trigger; a bus nobody could name is refused when it is read.
+name: notify-broker
+description: |-
+  Scenario: aoex ntfr send through a broker channel — the notice is an event on the workflow engine's bus.
+runner: shell
+variables:
+  SCRATCH: ''   # the sandbox estate and captured output. Required.
+sandbox:
+  env:
+    SCRATCH: $CASE_TMP
+    AO_HOME: $CASE_TMP/appl
+    AO_DATA: $CASE_TMP/data
+    AO_NOTIFY_CONFIG: $CASE_TMP/notify.toml
+tier: journey
+tasks:
+- name: the-notice-is-on-the-bus
+  command: >-
+    set -e; mkdir -p "$AO_HOME" "$AO_DATA";
+    printf '[channel.cards]\nkind = "broker"\nbus = "estate"\n\n[[route]]\nevents = ["patch.failed"]\nchannels = ["cards"]\n' > "$AO_NOTIFY_CONFIG";
+    aoex ntfr send --event iclm.patch.failed --severity error --title "web-01 not patched" --label host=web-01 --message-id m-1 --output json > "${SCRATCH}/sent.json";
+    grep -q '"kind": *"broker"' "${SCRATCH}/sent.json" && grep -q 'on the bus estate' "${SCRATCH}/sent.json" || exit 1;
+    aoex wfen tail broker --bus estate --from 1 --limit 50 --format json > "${SCRATCH}/bus.json";
+    grep -q 'ao.notice.iclm.patch.failed' "${SCRATCH}/bus.json" && grep -q 'web-01 not patched' "${SCRATCH}/bus.json" && grep -q 'm-1' "${SCRATCH}/bus.json"
+- name: a-wrong-bus-is-refused
+  depends_on: [the-notice-is-on-the-bus]
+  command: >-
+    printf '[channel.cards]\nkind = "broker"\nbus = "../x"\n' > "$AO_NOTIFY_CONFIG";
+    rc=0; aoex ntfr channels > "${SCRATCH}/bad.out" 2>&1 || rc=$?;
+    grep -q "small letters" "${SCRATCH}/bad.out"
