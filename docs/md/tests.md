@@ -17,7 +17,7 @@ The gate `check-command-tests` reads the same model; the rules are in [`command-
 | CLI scenarios, tier journey | `specs/test/cli/scenarios.tab` | 7 |
 | CLI scenarios, tier journey-fake | `specs/test/cli/scenarios.tab` | 7 |
 | CLI scenarios, tier single | `specs/test/cli/scenarios.tab` | 1 |
-| unit tests | `#[test]` in the crates' `src/` | 139 |
+| unit tests | `#[test]` in the crates' `src/` | 160 |
 | integration tests | `#[test]` in the crates' `tests/` | 8 |
 
 ### Rust tests per crate
@@ -27,7 +27,7 @@ The gate `check-command-tests` reads the same model; the rules are in [`command-
 | `aoex-ntfr` | 8 | 7 | 0 |
 | `aoex-ntfr-enterprise` | 1 | 0 | 0 |
 | `ntfr-dest-itsm` | 26 | 1 | 0 |
-| `ntfr-lib` | 104 | 0 | 0 |
+| `ntfr-lib` | 125 | 0 | 0 |
 
 ## 2. The commands and their tests
 
@@ -53,6 +53,7 @@ A scenario with cases names them; `exit` in the check column means only the exit
 | `add quiet-hours` | unit | `ntfr-lib` `a_persons_rules_choose_by_urgency_and_quiet_hours_hold_back_the_rest` | test | a persons rules choose by urgency and quiet hours hold back the rest |
 | `add silence` | cli | `notify-silence-digest` | asserted | aoex ntfr — message templates (preview and send), add/list/remove silence, moni maintenance windows and inhibition holding events back, a digest gathered and sent by deliver digests, the Opsgenie end-of-support note. |
 | `add silence` | unit | `aoex-ntfr` `a_silence_is_given_by_its_end_or_its_length` | test | a silence is given by its end or its length |
+| `add silence` | unit | `ntfr-lib` `a_problem_still_open_when_its_silence_ends_is_told_once` | test | a problem still open when its silence ends is told once |
 | `add silence` | unit | `ntfr-lib` `a_silence_holds_back_what_it_matches_for_its_time_and_is_taken_out` | test | a silence holds back what it matches for its time and is taken out |
 | `channels` | cli | `notify-config-place` | asserted | aoex ntfr show config — the central file and the state are ntfr's |
 | `channels` | cli | `notify-intake-acklink` | exit | aoex ntfr — receive alerts (Alertmanager webhook, mail from stdin), the signed acknowledge link (acknowledge link, a forged token refused), the listener serve on the loopback for three requests, a person's contact rules… |
@@ -75,9 +76,17 @@ A scenario with cases names them; `exit` in the check column means only the exit
 | `deliver digests` | cli | `notify-silence-digest` | asserted | aoex ntfr — message templates (preview and send), add/list/remove silence, moni maintenance windows and inhibition holding events back, a digest gathered and sent by deliver digests, the Opsgenie end-of-support note. |
 | `deliver digests` | unit | `ntfr-lib` `a_digest_gathers_a_window_and_a_group_gathers_per_label` | test | a digest gathers a window and a group gathers per label |
 | `deliver digests` | unit | `ntfr-lib` `deliver_digests_sends_the_due_ones_once_and_keeps_the_failed` | test | deliver digests sends the due ones once and keeps the failed |
+| `deliver digests` | unit | `ntfr-lib` `a_problem_still_open_when_its_silence_ends_is_told_once` | test | a problem still open when its silence ends is told once |
+| `deliver digests` | unit | `ntfr-lib` `an_event_out_of_the_routes_hours_waits_for_them` | test | an event out of the routes hours waits for them |
+| `deliver digests` | unit | `ntfr-lib` `a_digest_for_people_reaches_each_of_them_with_their_own` | test | a digest for people reaches each of them with their own |
 | `escalate notices` | cli | `notify-oncall` | asserted | aoex ntfr — show on-call, a route with escalation and fallback, list deliveries, list notices, escalate notices, sync acknowledgements from a PagerDuty stand-in, list failing-channels, the resolution closes the notice |
 | `escalate notices` | unit | `ntfr-lib` `a_level_reaches_the_person_on_duty_and_a_notice_is_due_after_its_wait` | test | a level reaches the person on duty and a notice is due after its wait |
 | `escalate notices` | unit | `ntfr-lib` `the_tick_tells_the_next_level_once_when_its_wait_is_over` | test | the tick tells the next level once when its wait is over |
+| `escalate notices` | unit | `ntfr-lib` `a_level_that_reached_nobody_is_told_again_and_the_next_one_still_comes` | test | a level that reached nobody is told again and the next one still comes |
+| `escalate notices` | unit | `ntfr-lib` `a_notice_whose_policy_is_gone_is_said` | test | a notice whose policy is gone is said |
+| `escalate notices` | unit | `ntfr-lib` `two_ticks_at_once_tell_a_level_once` | test | two ticks at once tell a level once |
+| `escalate notices` | unit | `ntfr-lib` `a_level_that_opens_an_incident_keeps_it_to_be_closed` | test | a level that opens an incident keeps it to be closed |
+| `escalate notices` | unit | 1 more in `ntfr-lib` | test | |
 | `events` | cli | `events` | asserted | ntfr events — the standard events with their kinds and meaning, text and JSON alike, without any configuration |
 | `events` | cli | `icsf:desk-messages` (desk-messages) | asserted | opened, assigned, commented, resolved, closed, an SLA clock at risk and breached, an approval asked and decided — each is a standard event of aoex ntfr events and reaches mail, chat and sms by its routes |
 | `events` | unit | `ntfr-lib` `a_webhook_posts_the_event_signed_and_with_its_token` | test | a webhook posts the event signed and with its token |
@@ -163,7 +172,7 @@ A scenario with cases names them; `exit` in the check column means only the exit
 | `send` | unit | `ntfr-lib` `an_event_is_kept_in_the_correlators_form_for_the_families_named_only` | test | an event is kept in the correlators form for the families named only |
 | `send` | unit | `ntfr-lib` `twilio_sends_a_form_per_number_with_basic_auth` | test | twilio sends a form per number with basic auth |
 | `send` | unit | `ntfr-lib` `a_route_mails_the_accounts_the_event_names_and_never_shows_an_address` | test | a route mails the accounts the event names and never shows an address |
-| `send` | unit | 7 more in `ntfr-dest-itsm`, `ntfr-lib` | test | |
+| `send` | unit | 11 more in `ntfr-dest-itsm`, `ntfr-lib` | test | |
 | `send` | integration | `icsf:moni-incident` (moni-incident) | asserted | moni problems through ntfr's icsf channel — one incident per correlated group, noted per member, resolved by the last member. |
 | `send` | integration | `aoex-ntfr` `a_letter_is_its_subject_and_its_text_and_the_answer_names_neither_the_reader_nor_the_link` | test | a letter is its subject and its text and the answer names neither the reader nor the link |
 | `send` | integration | `aoex-ntfr` `a_letter_that_is_refused_says_the_step_and_the_code_alone` | test | a letter that is refused says the step and the code alone |
