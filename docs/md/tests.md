@@ -17,17 +17,17 @@ The gate `check-command-tests` reads the same model; the rules are in [`command-
 | CLI scenarios, tier journey | `specs/test/cli/scenarios.tab` | 7 |
 | CLI scenarios, tier journey-fake | `specs/test/cli/scenarios.tab` | 7 |
 | CLI scenarios, tier single | `specs/test/cli/scenarios.tab` | 1 |
-| unit tests | `#[test]` in the crates' `src/` | 160 |
+| unit tests | `#[test]` in the crates' `src/` | 162 |
 | integration tests | `#[test]` in the crates' `tests/` | 8 |
 
 ### Rust tests per crate
 
 | crate | unit | integration | ignored |
 |---|---|---|---|
-| `aoex-ntfr` | 8 | 7 | 0 |
+| `aoex-ntfr` | 9 | 7 | 0 |
 | `aoex-ntfr-enterprise` | 1 | 0 | 0 |
 | `ntfr-dest-itsm` | 26 | 1 | 0 |
-| `ntfr-lib` | 125 | 0 | 0 |
+| `ntfr-lib` | 126 | 0 | 0 |
 
 ## 2. The commands and their tests
 
@@ -180,6 +180,7 @@ A scenario with cases names them; `exit` in the check column means only the exit
 | `send` | integration | `ntfr-dest-itsm` `a_problem_opens_an_incident_comes_back_acknowledged_and_is_resolved` | test | a problem opens an incident comes back acknowledged and is resolved |
 | `serve` | cli | `notify-intake-acklink` | asserted | aoex ntfr — receive alerts (Alertmanager webhook, mail from stdin), the signed acknowledge link (acknowledge link, a forged token refused), the listener serve on the loopback for three requests, a person's contact rules… |
 | `serve` | unit | `aoex-ntfr` `the_listener_takes_a_keyed_intake_and_asks_before_it_acknowledges` | test | the listener takes a keyed intake and asks before it acknowledges |
+| `serve` | unit | `aoex-ntfr` `an_alert_nobody_was_told_is_not_taken` | test | an alert nobody was told is not taken |
 | `serve` | unit | `ntfr-lib` `the_key_is_checked_in_constant_time_and_a_plain_key_is_refused` | test | the key is checked in constant time and a plain key is refused |
 | `serve` | integration | `aoex-ntfr` `serve_answers_the_keyed_intake_over_http_and_refuses_what_it_must` | test | serve answers the keyed intake over http and refuses what it must |
 | `serve` | integration | `aoex-ntfr` `serve_parallel_clients_stress` | test | serve parallel clients stress |
