@@ -280,4 +280,20 @@ mod tests {
         assert_eq!(h("GET", "/ack", "t=forged.x", "", b"").0, 403);
         assert_eq!(h("GET", "/elsewhere", "", "", b"").0, 404);
     }
+
+    /// The channel is down: the sender keeps its alert and brings it again.
+    // tests: serve
+    #[test]
+    fn an_alert_nobody_was_told_is_not_taken() {
+        std::env::set_var("AO_SERVE_TEST_KEY", "k3y");
+        let d = std::env::temp_dir().join(format!("ntfr-intake-{}", std::process::id()));
+        // a file where the state's folder would be: nothing outside this test is written
+        std::fs::write(&d, "").unwrap();
+        std::env::set_var("AO_NOTIFY_STATE", d.join("state.json"));
+        let cfg = Config::parse("[intake.prom]\nformat = \"alertmanager\"\nsource = \"prom\"\nkey = \"env:AO_SERVE_TEST_KEY\"\n[channel.down]\nkind = \"webhook\"\nurl = \"http://127.0.0.1:1/x\"\nretries = 0\n[[route]]\nname = \"all\"\nevents = [\"*\"]\nchannels = [\"down\"]\n").unwrap();
+        let alert = br#"{"alerts": [{"status": "firing", "labels": {"alertname": "DiskFull", "instance": "h1", "severity": "critical"}, "annotations": {"summary": "disk full"}, "fingerprint": "f-not-taken"}]}"#;
+        let (code, _, body) = handle(&cfg, "POST", "/intake/prom", "", &[("authorization".to_string(), "Bearer k3y".to_string())], alert, 1000);
+        assert!(code == 502 && body.contains("\"events\":1"), "{code} {body}");
+        std::fs::remove_file(&d).unwrap();
+    }
 }

@@ -453,9 +453,11 @@ mod tests {
             let q = p.clone();
             let w = s.spawn(move || with(&q, 2, |st| st.set_open("b", "k", Open::default())));
             std::thread::sleep(std::time::Duration::from_millis(2500));
-            assert!(!w.is_finished(), "it writes beside the holder");
+            // (said only once both are over: a test that fails must not wait for ever)
+            let beside = w.is_finished();
             release.send(()).unwrap();
             w.join().unwrap();
+            assert!(!beside, "it writes beside the holder");
         });
         assert_eq!(State::load(&p).unwrap().open.len(), 2, "both are kept");
     }

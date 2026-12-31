@@ -421,6 +421,26 @@ mod tests {
         assert!(e.contains("550 no such user"), "{e}");
     }
 
+    /// `localhost` is ::1 and 127.0.0.1, and the relay listens on the second only.
+    #[test]
+    fn the_next_address_of_a_host_is_tried() {
+        use std::net::ToSocketAddrs;
+        let l = TcpListener::bind("127.0.0.1:0").unwrap();
+        let port = l.local_addr().unwrap().port();
+        if ("localhost", port).to_socket_addrs().unwrap().next().is_none_or(|a| a.is_ipv4()) {
+            eprintln!("SKIP: localhost has no second address before 127.0.0.1 here");
+            return;
+        }
+        std::thread::spawn(move || {
+            let (mut s, _) = l.accept().unwrap();
+            s.write_all(b"554 not today\r\n").unwrap();
+        });
+        let mut s = smtp(port);
+        s.host = "localhost".into();
+        let e = send(&s, &Event::new("ao", "test", Severity::Info, "t")).unwrap_err();
+        assert!(e.contains("554 not today"), "the relay was reached: {e}");
+    }
+
     /// The mailbox of one who left is refused: the others get the mail, and
     /// the delivery says who did not.
     #[test]
