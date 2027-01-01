@@ -1,0 +1,94 @@
+# pictures of the documents: data of op/ao scripts/build/deck/kinddraw.py; drawn into img/. Change the data, never the SVG.
+nt-way:
+  kind: flow
+  desc: The way of an event from the family that raises it to the channels and the delivery log
+  head: "One notifier for every family: the way of an event"
+  steps:
+    - {t: A family, s: [hands over an event, it owns no channels, of its own], c: product}
+    - {t: Held back, s: [by a silence, a maintenance window, or another alert], c: slate}
+    - {t: Routes, s: [which events, from which severity, in which hours], c: blue}
+    - {t: Channels, s: [mail, chat, on call, service desk, webhook], c: amber}
+    - {t: The delivery log, s: [every delivery is kept, good or failed], c: green}
+  notes:
+    - {t: A resolution is never held back, s: [it goes where its trigger went]}
+nt-layers:
+  kind: stack
+  desc: The three layers of routes; for one event the highest layer with a matching route decides
+  head: "Three layers of routes: the highest one that matches decides"
+  arrows: true
+  layers:
+    - {t: family, s: ["the family that raised the event: routes only"], c: blue}
+    - {t: product, s: ["the family the event is for, when another family raised it"], c: violet}
+    - {t: global, s: ["the central file: the channels, the calendars and the default routes"], c: slate}
+nt-route-rules:
+  kind: decision
+  desc: What a route of a higher layer does to a route of the same name in a lower layer
+  head: "Routes of the same name in two layers"
+  hit: first
+  ask: [The default route, The route of the higher layer]
+  answer: [In force for the family]
+  widths: [3, 4, 4]
+  rules:
+    - ["is forced", "-", "the default route, whatever the layers above say"]
+    - ["is not forced", "has the same name and off = true", "none: the route is switched off"]
+    - ["is not forced", "has the same name", "the route of the higher layer replaces it"]
+    - ["is not forced", "there is none of that name", "the default route, inherited"]
+nt-resolve:
+  kind: sequence
+  desc: A trigger opens an alert at the on-call service and the resolve of the same key closes it
+  head: "Trigger and resolve: the resolve goes where its trigger went"
+  who:
+    - {id: f, t: A family, c: product}
+    - {id: n, t: The notifier, c: blue}
+    - {id: p, t: On-call service, c: amber}
+  talk:
+    - [f, n, "run.failed: a trigger"]
+    - {f: n, t: n, l: "route, severity, hours, throttle"}
+    - [n, p, "open, with a dedup key"]
+    - [f, n, "run.recovered: a resolve"]
+    - {f: n, t: n, l: "the same route takes it; hours and throttle do not hold it"}
+    - [n, p, "close what the same key opened"]
+  foot: "Destinations that cannot close an alert carry the resolve as a message headed [RESOLVED]."
+nt-retry:
+  kind: decision
+  desc: When a delivery to a web destination is tried again
+  head: "Is a failed delivery tried again?"
+  hit: first
+  ask: [What happened]
+  answer: [Tried again]
+  widths: [6, 5]
+  rules:
+    - ["the connection was not made, or the answer is 408, 429 or a 5xx", "yes, with a growing pause"]
+    - ["a time-out, a broken connection, 502 or 504: it may have arrived", "only where the destination takes a key against doubles"]
+    - ["a redirect", "no: it is an error, write the new address into the file"]
+  foot: "The defaults: 10 seconds for an answer, two more tries."
+nt-fallback:
+  kind: state
+  desc: How a channel comes to count as failing and how it leaves that state
+  head: "A channel that keeps failing"
+  gap: 170
+  rowgap: 60
+  top: 40
+  cols: [0.3, 1, 1, 1]
+  nodes:
+    s: {at: [0, 0], shape: start}
+    g: {at: [1, 0], shape: state, t: delivers, c: green}
+    f: {at: [2, 0], shape: state, t: failed, s: [the fallback channels, are told too], c: amber}
+    k: {at: [3, 0], shape: state, t: keeps failing, s: [a problem is open, in monitoring], c: rose}
+  edges:
+    - {f: s, t: g}
+    - {f: g, t: f, l: a delivery fails}
+    - {f: f, t: k, l: three times in a row}
+    - {f: k, t: g, l: a good delivery, out: b, in: b}
+    - {f: f, t: g, l: a good delivery, out: t, in: t}
+  foot: Three in a row is the default. A failed delivery is reported even when a fallback stood in for it.
+nt-escalation:
+  kind: gantt
+  desc: An example of an escalation policy with three levels; an acknowledgement stops the next level
+  head: "Escalation: the next level is told when nobody acknowledged (an example)"
+  axis: {from: 0, to: 40, ticks: [[0, "the trigger"], [10, "10 min"], [30, "30 min"]]}
+  rows:
+    - {t: Level 0, s: [the person on duty], bars: [{from: 0, to: 10, t: told at once, c: blue}]}
+    - {t: Level 1, s: [the next rota], bars: [{from: 10, to: 30, t: "told after its wait, if nobody acknowledged", c: amber}]}
+    - {t: Level 2, s: [channels], bars: [{from: 30, to: 40, t: told last, c: rose}]}
+  foot: "The waits are an example; each level names its own. An acknowledgement stops it, and the resolution goes to every level that was told."
