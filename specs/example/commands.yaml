@@ -50,7 +50,7 @@ commands:
     shows: 'the shortest call'
     proof: parsed
   - title: 'JSON instead of text; add a comment'
-    call: 'aoex ntfr add override --rota ops --member bob --from 2090-12-24T00:00 --to 2090-12-27T00:00 --by carol --comment ''checked by the night shift'' --json'
+    call: 'aoex ntfr add override --rota ops --member bob --from 2090-12-24T00:00 --to 2090-12-27T00:00 --by carol --comment ''checked by the night shift'' --json true'
     shows: '`--comment`, `--json true`'
     proof: run
     scenario: notify-overrides

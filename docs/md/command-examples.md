@@ -497,7 +497,7 @@ aoex ntfr add override \
   --to 2090-12-27T00:00 \
   --by carol \
   --comment 'checked by the night shift' \
-  --json
+  --json true
 ```
 
 Shows: `--comment`, `--json true`. Tested in [`notify-overrides`](../../specs/test/cli/wf/notify-overrides.yaml).
