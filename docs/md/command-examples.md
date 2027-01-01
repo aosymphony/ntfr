@@ -134,13 +134,13 @@ aoex ntfr list deliveries --output json
 
 Shows: `--output json`. Result: JSON; its fields include `deliveries[].event`, `deliveries[].severity`, `deliveries[].route`. Tested in [`notify-oncall`](../../specs/test/cli/wf/notify-oncall.yaml).
 
-**Only this channel's**
+**Only the failed deliveries**
 
 ```sh
-aoex ntfr list deliveries --channel hook
+aoex ntfr list deliveries --failed true
 ```
 
-Shows: `--channel`. Result: JSON; its fields include `deliveries[].event`, `deliveries[].severity`, `deliveries[].route`. Checked against the command's parameters.
+Shows: `--failed true`. Result: JSON; its fields include `deliveries[].event`, `deliveries[].severity`, `deliveries[].route`. Tested in [`notify-oncall`](../../specs/test/cli/wf/notify-oncall.yaml).
 
 ### ntfr list failing-channels
 
@@ -304,7 +304,7 @@ aoex ntfr routes --family icsf
 
 Shows: `--family`. Result: The text `mail (mail to its requester, assignee)`. Tested in [`notify-people`](../../specs/test/cli/wf/notify-people.yaml).
 
-**The answer as JSON, for a script; The product layer between ao and the family**
+**The answer as JSON, for a script; with the product layer between ao and the family**
 
 ```sh
 aoex ntfr routes \
@@ -326,7 +326,7 @@ aoex ntfr routes --family prot --routes-file new.toml
 
 Shows: `--routes-file`. Checked against the command's parameters.
 
-**Only one severity**
+**With the severity of the --event**
 
 ```sh
 aoex ntfr routes --family migr --event migr.job.failed --severity critical
@@ -346,7 +346,7 @@ aoex ntfr test
 
 Result: The text `by reference`. Tested in [`notify`](../../specs/test/cli/wf/notify.yaml).
 
-**Only one family; The event to test**
+**With the family whose effective routes the test goes through; with the event to test**
 
 ```sh
 aoex ntfr test --family moni --event problem.opened --severity critical
@@ -372,7 +372,7 @@ Shows: `--field`, `--output json`. Tested in [`notify-routes`](../../specs/test/
 aoex ntfr sync acknowledgements
 ```
 
-Result: The text ` triggered +— +none`. Tested in [`notify-overrides`](../../specs/test/cli/wf/notify-overrides.yaml).
+Result: Exit 1 when an alert could not be read or a problem not acknowledged. Tested in [`notify-oncall`](../../specs/test/cli/wf/notify-oncall.yaml).
 
 **See what would happen, and change nothing**
 
@@ -392,7 +392,7 @@ aoex ntfr sync tickets
 
 Result: Exit 1 when a ticket could not be read or a problem not acknowledged. Checked against the command's parameters.
 
-**The service-desk channel to sync**
+**With the service-desk channel to sync**
 
 ```sh
 aoex ntfr sync tickets --channel hook
@@ -418,7 +418,7 @@ aoex ntfr serve
 
 Checked against the command's parameters.
 
-**The loopback address and port to listen on**
+**Set the listen**
 
 ```sh
 aoex ntfr serve --listen 127.0.0.1:8080
@@ -487,7 +487,7 @@ aoex ntfr add override --rota ops --member bob --from 2027-01-01 --to 2027-03-31
 
 Checked against the command's parameters.
 
-**JSON instead of text; add a comment**
+**JSON instead of text; add a comment for the record**
 
 ```sh
 aoex ntfr add override \
@@ -522,7 +522,7 @@ aoex ntfr add quiet-hours --person alice --from 2027-01-01 --to 2027-03-31
 
 Checked against the command's parameters.
 
-**The time zone**
+**With the time zone**
 
 ```sh
 aoex ntfr add quiet-hours --person alice --from 22:00 --to 07:00 --timezone Europe/Berlin
@@ -658,7 +658,7 @@ aoex ntfr send --event icsf.incident.opened --title 'Example for the documentati
 
 Result: The text `the route needs an smtp channel`. Tested in [`notify-people`](../../specs/test/cli/wf/notify-people.yaml).
 
-**The answer as JSON, for a script; only one severity**
+**The answer as JSON, for a script; set the severity**
 
 ```sh
 aoex ntfr send \
@@ -671,7 +671,7 @@ aoex ntfr send \
 
 Shows: `--severity`, `--field`, `--output json`. Result: The text `"channel":"pager"`. Tested in [`notify-routes`](../../specs/test/cli/wf/notify-routes.yaml).
 
-**A named fact that also IDENTIFIES the alert, KEY=VALUE; The caller's id of this MESSAGE**
+**With a named fact that also IDENTIFIES the alert, KEY=VALUE; with the caller's id of this MESSAGE**
 
 ```sh
 aoex ntfr send \
@@ -699,7 +699,7 @@ aoex ntfr send \
 
 Shows: `--at`. Result: The text `this message was sent before, nothing sent`. Tested in [`notify-people`](../../specs/test/cli/wf/notify-people.yaml).
 
-**The body; empty = no body; Send to this channel, past the routes**
+**With the body; empty = no body; send to this channel, past the routes**
 
 ```sh
 aoex ntfr send \
@@ -716,13 +716,13 @@ aoex ntfr send \
 
 Shows: `--text`, `--channel`. Tested in [`notify-snmp`](../../specs/test/cli/wf/notify-snmp.yaml).
 
-**A call that is refused**
+**A call that ends with an error**
 
 ```sh
 aoex ntfr send --event icsf.incident.opened --title 'Example for the documentation' --at yesterday
 ```
 
-Shows: a call the command does not accept. Result: The text `--at yesterday: an RFC 3339 time`. Tested in [`notify-people`](../../specs/test/cli/wf/notify-people.yaml).
+Shows: a call that fails. Result: The text `--at yesterday: an RFC 3339 time`. Tested in [`notify-people`](../../specs/test/cli/wf/notify-people.yaml).
 
 ## Decide
 
@@ -772,7 +772,7 @@ aoex ntfr acknowledge notice --dedup-key moni.problem:disk/h2
 
 Result: Exit 1 when no open notice has the key. Checked against the command's parameters.
 
-**The answer as JSON, for a script; add a comment**
+**The answer as JSON, for a script; add a comment for the record**
 
 ```sh
 aoex ntfr acknowledge notice \

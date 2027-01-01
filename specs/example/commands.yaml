@@ -23,7 +23,7 @@ commands:
     shows: 'the shortest call'
     result: 'Exit 1 when no open notice has the key'
     proof: parsed
-  - title: 'The answer as JSON, for a script; add a comment'
+  - title: 'The answer as JSON, for a script; add a comment for the record'
     call: 'aoex ntfr acknowledge notice --dedup-key moni.problem:disk/h2 --by carol --comment ''checked by the night shift'' --output json'
     shows: '`--comment`, `--output json`'
     proof: run
@@ -49,7 +49,7 @@ commands:
     call: 'aoex ntfr add override --rota ops --member bob --from 2027-01-01 --to 2027-03-31'
     shows: 'the shortest call'
     proof: parsed
-  - title: 'JSON instead of text; add a comment'
+  - title: 'JSON instead of text; add a comment for the record'
     call: 'aoex ntfr add override --rota ops --member bob --from 2090-12-24T00:00 --to 2090-12-27T00:00 --by carol --comment ''checked by the night shift'' --json true'
     shows: '`--comment`, `--json true`'
     proof: run
@@ -59,7 +59,7 @@ commands:
     call: 'aoex ntfr add quiet-hours --person alice --from 2027-01-01 --to 2027-03-31'
     shows: 'the shortest call'
     proof: parsed
-  - title: 'The time zone'
+  - title: 'With the time zone'
     call: 'aoex ntfr add quiet-hours --person alice --from 22:00 --to 07:00 --timezone Europe/Berlin'
     shows: '`--timezone`'
     proof: run
@@ -156,11 +156,12 @@ commands:
     result: 'JSON; its fields include `deliveries[].event`, `deliveries[].severity`, `deliveries[].route`'
     proof: run
     scenario: notify-oncall
-  - title: 'Only this channel''s'
-    call: 'aoex ntfr list deliveries --channel hook'
-    shows: '`--channel`'
+  - title: 'Only the failed deliveries'
+    call: 'aoex ntfr list deliveries --failed true'
+    shows: '`--failed true`'
     result: 'JSON; its fields include `deliveries[].event`, `deliveries[].severity`, `deliveries[].route`'
-    proof: parsed
+    proof: run
+    scenario: notify-oncall
   list failing-channels:
   - title: 'The channels whose last deliveries failed'
     call: 'aoex ntfr list failing-channels'
@@ -280,7 +281,7 @@ commands:
     result: 'The text `mail (mail to its requester, assignee)`'
     proof: run
     scenario: notify-people
-  - title: 'The answer as JSON, for a script; The product layer between ao and the family'
+  - title: 'The answer as JSON, for a script; with the product layer between ao and the family'
     call: 'aoex ntfr routes --family wfen --product prot --event run.failed --field card=backup-db --field run=nightly-eu --output json'
     shows: '`--product`, `--event`, `--field`, `--output json`'
     proof: run
@@ -290,7 +291,7 @@ commands:
     shows: '`--routes-file`'
     proof: parsed
     from: 'docs/md/configs.md'
-  - title: 'Only one severity'
+  - title: 'With the severity of the --event'
     call: 'aoex ntfr routes --family migr --event migr.job.failed --severity critical'
     shows: '`--severity`'
     proof: run
@@ -302,13 +303,13 @@ commands:
     result: 'The text `the route needs an smtp channel`'
     proof: run
     scenario: notify-people
-  - title: 'The answer as JSON, for a script; only one severity'
+  - title: 'The answer as JSON, for a script; set the severity'
     call: 'aoex ntfr send --event wfen.run.failed --severity error --title ''run nightly-7 failed'' --field run=nightly-7 --output json'
     shows: '`--severity`, `--field`, `--output json`'
     result: 'The text `"channel":"pager"`'
     proof: run
     scenario: notify-routes
-  - title: 'A named fact that also IDENTIFIES the alert, KEY=VALUE; The caller''s id of this MESSAGE'
+  - title: 'With a named fact that also IDENTIFIES the alert, KEY=VALUE; with the caller''s id of this MESSAGE'
     call: 'aoex ntfr send --event iclm.patch.failed --severity error --title ''web-01 not patched'' --label host=web-01 --message-id m-1 --output json'
     shows: '`--label`, `--message-id`'
     result: 'The text `on the bus estate`'
@@ -320,14 +321,14 @@ commands:
     result: 'The text `this message was sent before, nothing sent`'
     proof: run
     scenario: notify-people
-  - title: 'The body; empty = no body; Send to this channel, past the routes'
+  - title: 'With the body; empty = no body; send to this channel, past the routes'
     call: 'aoex ntfr send --event pkgm.pack.failed --severity error --title ''pack p7 failed'' --text ''target full'' --field package=p7 --channel trap --channel inform --channel v3 --channel v3priv'
     shows: '`--text`, `--channel`'
     proof: run
     scenario: notify-snmp
-  - title: 'A call that is refused'
+  - title: 'A call that ends with an error'
     call: 'aoex ntfr send --event icsf.incident.opened --title ''Example for the documentation'' --at yesterday'
-    shows: 'a call the command does not accept'
+    shows: 'a call that fails'
     result: 'The text `--at yesterday: an RFC 3339 time`'
     proof: run
     scenario: notify-people
@@ -337,7 +338,7 @@ commands:
     call: 'aoex ntfr serve'
     shows: 'the shortest call'
     proof: parsed
-  - title: 'The loopback address and port to listen on'
+  - title: 'Set the listen'
     call: 'aoex ntfr serve --listen 127.0.0.1:8080'
     shows: '`--listen`'
     proof: parsed
@@ -367,9 +368,9 @@ commands:
   - title: 'Read back what people did with the alerts in PagerDuty, Opsgenie, Splunk On-Call and Alertmanager'
     call: 'aoex ntfr sync acknowledgements'
     shows: 'the shortest call'
-    result: 'The text ` triggered +— +none`'
+    result: 'Exit 1 when an alert could not be read or a problem not acknowledged'
     proof: run
-    scenario: notify-overrides
+    scenario: notify-oncall
   - title: 'See what would happen, and change nothing'
     call: 'aoex ntfr sync acknowledgements --dry-run true'
     shows: '`--dry-run true`'
@@ -382,7 +383,7 @@ commands:
     shows: 'the shortest call'
     result: 'Exit 1 when a ticket could not be read or a problem not acknowledged'
     proof: parsed
-  - title: 'The service-desk channel to sync'
+  - title: 'With the service-desk channel to sync'
     call: 'aoex ntfr sync tickets --channel hook'
     shows: '`--channel`'
     result: 'The text `a webhook channel, no service desk`'
@@ -401,7 +402,7 @@ commands:
     result: 'The text `by reference`'
     proof: run
     scenario: notify
-  - title: 'Only one family; The event to test'
+  - title: 'With the family whose effective routes the test goes through; with the event to test'
     call: 'aoex ntfr test --family moni --event problem.opened --severity critical'
     shows: '`--family`, `--event`, `--severity`'
     proof: run
