@@ -697,7 +697,7 @@ aoex ntfr send \
   --at 2026-01-05T09:00:00Z
 ```
 
-Shows: `--at`. Result: The text `PROBLEM: mail: the account carl has no mail address`. Tested in [`notify-people`](../../specs/test/cli/wf/notify-people.yaml).
+Shows: `--at`. Result: The text `this message was sent before, nothing sent`. Tested in [`notify-people`](../../specs/test/cli/wf/notify-people.yaml).
 
 **The body; empty = no body; Send to this channel, past the routes**
 

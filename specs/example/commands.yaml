@@ -317,7 +317,7 @@ commands:
   - title: 'When the event happened'
     call: 'aoex ntfr send --event icsf.incident.opened --title ''INC-1 printer'' --field incident=INC-1 --field requester=anna,carl --message-id INC-1.0 --at 2026-01-05T09:00:00Z'
     shows: '`--at`'
-    result: 'The text `PROBLEM: mail: the account carl has no mail address`'
+    result: 'The text `this message was sent before, nothing sent`'
     proof: run
     scenario: notify-people
   - title: 'The body; empty = no body; Send to this channel, past the routes'
