@@ -4,6 +4,10 @@ kind: architecture
 
 # Notifications — the shared notifier, family ntfr
 
+![The way of an event](../diagrams/kinds/img/nt-way.svg)
+
+The picture shows the way of an event from the family that raises it to the channels and the delivery log.
+
 One notifier, family `ntfr`, carries every family's notifications.
 A family that has to tell a person something hands the notifier an *event*; it owns no channels of its own.
 
@@ -17,6 +21,14 @@ A family that has to tell a person something hands the notifier an *event*; it o
 | the scenarios | `specs/test/cli/wf/notify.yaml`, `notify-more-channels.yaml`, `notify-snmp.yaml`, `notify-routes.yaml`, `notify-config-place.yaml` |
 
 ## The configuration per family
+
+![The three layers of routes](../diagrams/kinds/img/nt-layers.svg)
+
+The picture shows the three layers; for one event the highest layer with a matching route decides.
+
+![Routes of the same name in two layers](../diagrams/kinds/img/nt-route-rules.svg)
+
+The table shows, read from the top, which route is in force when two layers have one of the same name.
 
 The central file holds the **channels** (every destination, secrets by reference), the **calendars** (business hours) and the **default routes** (layer `ao`).
 Family ao's routes are the defaults of every family.
@@ -202,6 +214,10 @@ A trigger and its resolution share it: `moni.problem.opened` and `moni.problem.r
 
 ### Trigger and resolve
 
+![A resolve goes where its trigger went](../diagrams/kinds/img/nt-resolve.svg)
+
+The picture shows a trigger that opens an alert and the resolve that closes it.
+
 An event is a *trigger* or a *resolve* (`--action trigger | resolve`).
 A kind ending in `.resolved`, `.released`, `.recovered` or `.cleared` is a resolve by default.
 A resolve goes where its trigger went: a route's pattern of the same stem takes it (`run.failed` takes `run.recovered`), its severity floor does not hold it back, and it passes the time window and the throttle.
@@ -297,6 +313,10 @@ later = true                           # told when the silence ends
 - An event waits up to 35 days.
 
 ## Destinations
+
+![When a failed delivery is tried again](../diagrams/kinds/img/nt-retry.svg)
+
+The table shows when a delivery to a web destination is tried again.
 
 Every destination is a `[channel.<name>]` with a `kind`.
 A secret is a reference; every web destination takes `timeout_secs` (default 10) and `retries` (default 2, with a growing pause, `Retry-After` up to 5 s honoured): a connection that was not made, 408, 429 and a 5xx are tried again.
@@ -593,6 +613,10 @@ The AO problem resolves when its check recovers; a ticket closed in the desk bef
 
 ## The delivery log, the fallback, a channel that keeps failing
 
+![A channel that keeps failing](../diagrams/kinds/img/nt-fallback.svg)
+
+The picture shows how a channel comes to count as failing and how it leaves that state.
+
 Every delivery is kept: one JSON line in `$AO_DATA/state/ntfr/deliveries/deliveries-YYYY-MM-DD.jsonl` (beside the state file; `AO_NOTIFY_LOG` names another directory).
 A record holds the time, the event, its severity, action and dedup key, the subject, the route, the channel and its kind, ok or not, what the far end said or why it failed.
 A fallback delivery names the channel it stood in for; an escalation's delivery names the policy, the level and the person.
@@ -618,6 +642,10 @@ fallback = ["ops-mail"]
 ```
 
 ## On call and escalation
+
+![An example of an escalation in three levels](../diagrams/kinds/img/nt-escalation.svg)
+
+The picture shows an example with three levels: each level is told when its wait is over and nobody acknowledged.
 
 The central file may name PEOPLE with the channels that reach them, ROTAS of people in turn, and ESCALATION POLICIES of levels.
 A rota: `timezone`, `members` (in turn), `turn` (`week` or `day`), `handover` (local `HH:MM`, default `09:00`), `start` (the date the first member's first turn begins), and `[[rota.<name>.override]]` stand-ins (`member`, local `from` and `to`).
